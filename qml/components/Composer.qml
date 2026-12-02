@@ -746,7 +746,7 @@ Column {
             // at its one-line place from the bottom, as Send (the author, 12-02)
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(emojiButton.height - (sendButton.oneLine + height) / 2)
+                y: Math.round(emojiButton.height - ((sendButton.oneLine || sendButton.height) + height) / 2)
                 text: "🙂"
                 font.pixelSize: Theme.fontSizeLarge
                 opacity: emojiButton.highlighted || composer.emojiOpen ? 1.0 : Theme.opacityHigh
@@ -783,12 +783,15 @@ Column {
             // the label keeps its one-line place, measured from the bottom,
             // so a long message never pushes it out of view (the author,
             // 12-02: bottom-aligned, not centred on the message's height)
-            property real oneLine: Theme.itemSizeSmall
-            onHeightChanged: if (height > 0 && input._editor.lineCount <= 1) oneLine = height
+            // the smallest height seen is the one-line height: the line count
+            // lags behind a whole text put in at once (an edit), which made a
+            // tall height count as one line (the author, 12-02)
+            property real oneLine: 0
+            onHeightChanged: if (height > 0 && (oneLine === 0 || height < oneLine)) oneLine = height
             Label {
                 id: sendLabel
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(sendButton.height - (sendButton.oneLine + height) / 2)
+                y: Math.round(sendButton.height - ((sendButton.oneLine || sendButton.height) + height) / 2)
                 //% "React"
                 text: composer.mode === "react" ? qsTrId("rustrx-bt-react")
                 //% "Save"

@@ -503,7 +503,12 @@ Page {
         }
         positioned = true
         rustrx.perf("room_positioned")
-        if (markerRow >= 0) {
+        if (markerRow === 0) {
+            // nothing newer than the last read message: the room opens at its
+            // end, the message field in view (centring a message taller than
+            // the screen pushed the field out, the author 12-02)
+            viewAtBeginning("readmarker newest")
+        } else if (markerRow > 0) {
             viewAt("readmarker", markerRow, ListView.Center)
         } else if (seekPages > 0) {
             //% "Older unread messages are further back"
