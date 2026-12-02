@@ -433,8 +433,10 @@ ListItem {
         } else if (msgType === "image" || msgType === "sticker") {
             // (a full file that is no picture drawn here leaves the thumbnail, UC2)
             var full = model.media_path && model.media_path.length && rustrx.isPicture(model.media_path) ? model.media_path : ""
+            // a swipe there goes through this list's other pictures
             pageStack.push(Qt.resolvedUrl("../pages/ImagePage.qml"), { roomId: roomId, eventId: eventId, mime: model.mime || "",
-                           source: full || model.thumb_path || "", fullLoaded: !!(model.media_path && model.media_path.length) })
+                           source: full || model.thumb_path || "", fullLoaded: !!(model.media_path && model.media_path.length),
+                           rows: msg.ListView.view ? msg.ListView.view.model : null })
         } else if (isMedia || isFile) {
             openMedia()
         } else if (!plainLine) {
@@ -487,6 +489,10 @@ ListItem {
     // tap (the page sets mediaAutoload, app.mediaLoadsIn); one's own are
     // always shown
     property bool mediaAutoload: true
+    // how a picture without a bubble gets its rounded corners: "layer" (a
+    // layer and RoundMask), "off" (square, for measuring the layer's cost;
+    // the room page's dconf debugPictureRounding)
+    property string pictureRounding: "layer"
     property bool heldAsked
     readonly property bool held: isMedia && !own && !mediaAutoload && !heldAsked
                                  && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
@@ -983,7 +989,7 @@ ListItem {
                                 // beside it, and the rounded corners on its own
                                 height: Math.min(maxWidth, Math.max(Theme.itemSizeLarge, maxWidth * aspect))
                                 width: sized ? Math.min(maxWidth, height / aspect) : maxWidth
-                                layer.enabled: bubble.bare
+                                layer.enabled: bubble.bare && msg.pictureRounding === "layer"
                                 layer.effect: RoundMask { radiusPx: Theme.paddingLarge / 2 }
 
                                 // without a bubble: a shade where it is still loading

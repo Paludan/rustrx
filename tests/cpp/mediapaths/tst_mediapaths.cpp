@@ -46,6 +46,30 @@ private slots:
         // a second clear has nothing left to ask
         QVERIFY(t.model.clearMediaPaths().isEmpty());
     }
+
+    // TimelineModel::pictureIds: what a swipe in the full-screen viewer
+    // goes through (ImagePage). Planted-bug: videos taken (VideoPage
+    // plays them, the viewer cannot). Planted-bug: a local echo taken (no
+    // event id to fetch or save). Planted-bug: the opened sticker left out
+    // (the viewer would open on nothing). Planted-bug: oldest first (a
+    // swipe left would go to newer ones in the chat, older in the gallery).
+    void pictureIdsForTheViewer()
+    {
+        Timeline t;
+        auto row = [](const char *id, const char *type) {
+            QVariantMap m = message(id);
+            m.insert("type", type);
+            return m;
+        };
+        QVariantMap echo = row("", "image");
+        echo.insert("id", "txn1");
+        QVariantMap date{ { "id", "d1" }, { "kind", "date" }, { "type", "image" }, { "event_id", "$date" } };
+        // oldest first, as the core sends them
+        t.model.setItems({ row("$1", "image"), row("$2", "text"), row("$3", "video"), date,
+                           row("$5", "sticker"), row("$6", "image"), echo });
+        QCOMPARE(t.model.pictureIds(QString()), QStringList({ "$6", "$1" }));
+        QCOMPARE(t.model.pictureIds("$5"), QStringList({ "$6", "$5", "$1" }));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMediaPaths)

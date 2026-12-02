@@ -20,6 +20,7 @@
 #include "CoreEvent.h"
 #include "DevHook.h"
 #include "Media.h"
+#include "MemProbe.h"
 #include "OpenCheck.h"
 #include "PrivateSettings.h"
 #include "RoomLists.h"
@@ -55,6 +56,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QQuickItemGrabResult>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QWindow>
@@ -238,10 +240,16 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     QDir().mkpath(dataDir);
     m_posted.create();
     checkDevMode();
+    m_trim = new QTimer(this);
+    m_trim->setSingleShot(true);
+    m_trim->setInterval(Keys::kTrimAfterMs);
+    connect(m_trim, &QTimer::timeout, this, []() { MemProbe::trim(); });
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
-            if (st != Qt::ApplicationActive)
+            if (st != Qt::ApplicationActive) {
+                m_trim->start();
                 return;
+            }
             checkDevMode();
             for (Account *a : m_accounts)
                 askRecentDmPresence(a);
@@ -1135,6 +1143,27 @@ QString Rustrx::dev(const QString &json)
         else if (what == QLatin1String("hangup"))
             m_voip->hangup();
         out["voip"] = QJsonObject::fromVariantMap(m_voip->status());
+    } else if (req.contains("memory")) {
+        // measuring on the phones: the process, the heap and the window's
+        // textures; "trim" runs malloc_trim(0) between two readings
+        auto figures = []() {
+            QVariantMap f = MemProbe::processFigures();
+            f.insert(QStringLiteral("heap"), MemProbe::heapFigures());
+            QVariantList scenes;
+            for (QWindow *w : QGuiApplication::topLevelWindows())
+                if (QQuickWindow *qw = qobject_cast<QQuickWindow *>(w))
+                    scenes.append(MemProbe::sceneFigures(qw->contentItem()));
+            f.insert(QStringLiteral("scene"), scenes);
+            return QJsonObject::fromVariantMap(f);
+        };
+        out["memory"] = figures();
+        if (req.value("trim").toBool()) {
+            QElapsedTimer took;
+            took.start();
+            out["trim_released"] = MemProbe::trim();
+            out["trim_ms"] = took.elapsed();
+            out["after"] = figures();
+        }
     } else if (req.contains("rooms")) {
         QJsonArray rooms;
         const QHash<QString, QVariantMap> &byId = m_cur->lists->roomsById();
@@ -1332,6 +1361,7 @@ void Rustrx::closeRoom()
     m_openRoomId.clear();
     m_timeline->clear();
     emit openRoomChanged();
+    m_trim->start();
 }
 
 void Rustrx::openThread(const QString &roomId, const QString &root)

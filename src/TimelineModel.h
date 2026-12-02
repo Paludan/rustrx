@@ -75,6 +75,11 @@ public:
     // the first row of a kind ("readmarker"), or -1; without get()'s copy
     // of every row (the room page asks on each change of the count)
     Q_INVOKABLE int rowOfKind(const QString &kind) const;
+    // the pictures (m.image) a swipe in the full-screen viewer goes
+    // through, by event id, newest first as the rows: sent ones only (a
+    // swipe needs the id); `opened` is among them whatever its kind (a
+    // sticker opened by a tap)
+    Q_INVOKABLE QStringList pictureIds(const QString &opened) const;
     // the newest message our own read receipt is on (-1: not loaded)
     Q_INVOKABLE int rowOwnRead() const;
     // the newest of our own messages its menu offers Edit for (a sent text,

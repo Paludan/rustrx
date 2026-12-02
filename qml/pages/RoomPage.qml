@@ -435,6 +435,8 @@ Page {
     // the room's pictures load by themselves, its links get previews (the settings)
     readonly property bool mediaLoads: app.mediaLoadsIn(roomInfo)
     readonly property bool linkPreviews: app.linkPreviewsIn(roomInfo)
+    // for measuring a bare picture's layer (MessageDelegate.pictureRounding)
+    DebugValue { id: debugPictureRounding; name: "debugPictureRounding"; defaultValue: "" }
 
     // the header stays put; the list runs underneath it
     PageHeader {
@@ -841,6 +843,7 @@ Page {
             roomName: page.roomName
             mediaAutoload: page.mediaLoads
             linkPreviews: page.linkPreviews
+            pictureRounding: debugPictureRounding.value.length ? debugPictureRounding.value : "layer"
             // a row that grows or shrinks (a picture, a menu), for the trace
             property real cpH
             onHeightChanged: {

@@ -70,7 +70,8 @@ Page {
         // (a full file that is no picture drawn here leaves the thumbnail, UC2)
         var full = row.media_path && row.media_path.length && rustrx.isPicture(row.media_path) ? row.media_path : ""
         pageStack.push(Qt.resolvedUrl("ImagePage.qml"), { roomId: roomId, eventId: row.event_id, mime: row.mime || "",
-                       source: full || row.thumb_path || "", fullLoaded: !!(row.media_path && row.media_path.length) })
+                       source: full || row.thumb_path || "", fullLoaded: !!(row.media_path && row.media_path.length),
+                       rows: rustrx.galleryPictures })
     }
 
     // a file: a copy into its folder, opened from there where its name and

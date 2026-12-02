@@ -16,6 +16,9 @@
 // One kind per request, each with the keys it may carry:
 //   {"quit": true}                       a clean exit before an install
 //   {"state": true}, {"rooms": true}     what the app shows, read only
+//   {"memory": true, "trim"}             the process's memory, the GPU mappings and
+//                                        the window's textures (MemProbe.h); with
+//                                        "trim": true, malloc_trim(0) and the figures after
 //   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account, "room_id", "tab", "account", "token"}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
@@ -39,6 +42,7 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "quit", {}, {} },
         { "state", {}, {} },
         { "rooms", {}, {} },
+        { "memory", {}, { "trim" } },
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account" }, { "room_id", "tab", "account", "token" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "status" }, { "room_id", "invitee", "tone", "aec", "speaker" } },

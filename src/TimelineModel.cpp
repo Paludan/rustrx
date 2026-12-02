@@ -856,6 +856,21 @@ int TimelineModel::rowOfKind(const QString &kind) const
     return -1;
 }
 
+QStringList TimelineModel::pictureIds(const QString &opened) const
+{
+    QStringList ids;
+    for (const QVariant &v : m_items) {
+        const QVariantMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("event_id")).toString();
+        if (id.isEmpty())
+            continue;
+        if (id == opened || (m.value(QStringLiteral("type")).toString() == QLatin1String("image")
+                             && m.value(QStringLiteral("kind")).toString() == QLatin1String("event")))
+            ids.append(id);
+    }
+    return ids;
+}
+
 int TimelineModel::rowLastEditable() const
 {
     for (int i = 0; i < m_items.size(); ++i) {

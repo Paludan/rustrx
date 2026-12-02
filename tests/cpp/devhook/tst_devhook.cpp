@@ -23,7 +23,8 @@ class TestDevHook : public QObject
 
 private slots:
     // Planted-bug: "voip" missing from the kinds (every call test
-    // refused). Planted-bug: "tab" missing from ui's keys.
+    // refused). Planted-bug: "tab" missing from ui's keys. Planted-bug:
+    // "trim" missing from memory's keys (the trim reading refused).
     void theToolingsRequestsPass_data()
     {
         QTest::addColumn<QString>("json");
@@ -31,6 +32,8 @@ private slots:
                  "{\"quit\":true}",
                  "{\"state\":true}",
                  "{\"rooms\":true}",
+                 "{\"memory\":true}",
+                 "{\"memory\":true,\"trim\":true}",
                  "{\"ui\":\"activate\"}",
                  "{\"ui\":\"open_room\",\"room_id\":\"!r:example.org\"}",
                  "{\"ui\":\"settings\",\"tab\":\"account\"}",
@@ -82,6 +85,8 @@ private slots:
                  "{\"state\":true,\"rooms\":true}",
                  "{\"rooms\":true,\"room_id\":\"!r:example.org\"}",
                  "{\"secret\":true}",
+                 "{\"memory\":true,\"path\":\"/tmp/x\"}",
+                 "{\"memory\":true,\"rooms\":true}",
              })
             QTest::newRow(j) << QString::fromLatin1(j);
     }

@@ -937,6 +937,8 @@ private:
     // perf: settled, once per window start
     QTimer *m_settle = nullptr;
     int m_settleCount = -1;
+    // malloc_trim after a room is left or the app goes to the background
+    QTimer *m_trim = nullptr;
 };
 
 #endif

@@ -73,6 +73,7 @@ HEADERS += src/Rustrx.h \
     src/Wipe.h \
     src/CoreEvent.h \
     src/DevHook.h \
+    src/MemProbe.h \
     src/Perf.h \
     src/RoundAvatar.h \
     src/AvatarProvider.h \

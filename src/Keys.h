@@ -218,6 +218,13 @@ static const int kShutdownMs = 3000;
 // (tokio's blocking threads come and go for every store access); a
 // measured 55 arenas held 242 MB for 83 MB in use. Two keep it close.
 static const int kMallocArenas = 2;
+// the heap's free pages back to the system (malloc_trim) this long after a
+// room is left or the app goes to the background, once the closed page's
+// items are gone: on the C2 it gave back 6.6 and 10.4 MB of RssAnon
+// (65.5 -> 58.9, 66.8 -> 56.4 MB) in 3 ms, about 1.4 MB of it used again
+// 10 s later and 4 to 5 MB on opening a room again (0.8.8, the dev hook's
+// {"memory": true, "trim": true})
+static const int kTrimAfterMs = 3000;
 // a push-woken process quits this long after the last push, at the latest
 // after kPushMaxLifeMs; a classic call ringing there holds both, and the
 // process quits kPushIdleMs after its ring ended (main.cpp)

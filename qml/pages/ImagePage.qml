@@ -19,22 +19,32 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 
-// One picture, full screen: pinch or double tap to zoom. Shows the
-// thumbnail at once and swaps in the full image when it has arrived.
+// Pictures, full screen: pinch or double tap to zoom; a swipe left or
+// right goes to the next older or newer picture of the list it was opened
+// from (the chat, a thread, Media and files), as Jolla Gallery's full
+// screen view goes through its grid. A zoomed picture pans; it zooms out
+// before a swipe moves on. Only the picture shown fetches its full file;
+// the one coming in during a swipe shows what is already there.
 Page {
     id: page
 
     property string roomId
+    // the picture opened, and what the opener had of it
     property string eventId
     property string source
     property bool fullLoaded
-    property bool exporting
-    // a GIF moves here, always and looping (AnimatedImage; Image shows the
-    // first frame only), once its full file is in
     property string mime
-    readonly property bool isGif: mime === "image/gif"
-    // the full picture could not be fetched: no spinner forever (0.8 audit)
-    property string failure
+    // the list it was opened from (rustrx.timeline, rustrx.thread,
+    // rustrx.galleryPictures): its pictures are the swipe's; none: this one only
+    property var rows: null
+    readonly property bool listed: !!rows && typeof rows.pictureIds === "function"
+    readonly property bool fromGallery: rows === rustrx.galleryPictures
+    // the picture shown, for the save
+    readonly property string shownId: view.currentItem ? view.currentItem.eventId : eventId
+    // one save at a time; its event, for the notice when it is done
+    property string exportingId
+    // on the picture opened (no fetch for the one shown before that)
+    property bool opened
 
     // A photo is decoded at most this large, not whole: a 12 MP one took
     // 48 MB and its texture as much again, a 50 MP one was past many GPUs'
@@ -44,151 +54,282 @@ Page {
     // decoded again at up to deepSize, which every phone's GPU takes.
     readonly property int fitSize: Math.ceil(Math.min(Screen.width, Screen.height) * Tunables.imageTapZoom)
     readonly property int deepSize: 4096
-    // zoomed past what fitSize holds, once: the larger decode stays
-    property bool deepWanted
-    readonly property bool scaledDown: image.status === Image.Ready && !deep.visible
-                                       && Math.max(image.implicitWidth, image.implicitHeight) >= fitSize - 1
-    readonly property bool pastSharp: scaledDown && image.paintedWidth > image.implicitWidth * 1.1
-    onPastSharpChanged: if (pastSharp) deepWanted = true
 
     allowedOrientations: Orientation.All
 
-    Component.onCompleted: if (!fullLoaded) rustrx.getMedia(roomId, eventId, false)
-
-    Connections {
-        target: rustrx.timeline
-        // the full image is in the cache
-        onMediaChanged: {
-            if (eventId !== page.eventId || page.fullLoaded) return
-            var path = rustrx.timeline.mediaPath(eventId)
-            if (!path.length) return
-            // a file that is no picture drawn here (audit UC2): the thumbnail stays
-            if (rustrx.isPicture(path)) page.source = path
-            page.fullLoaded = true
-            page.failure = ""
+    // a row's picture: { thumb_path, media_path, mime, has_thumb }
+    function rowOf(id) {
+        if (listed) {
+            var row = rows.rowOfEvent(id)
+            if (row >= 0) return rows.get(row)
+            // gone from the list (removed, or the list moved on): what is in the cache
+            return { media_path: rows.mediaPath(id) }
         }
+        return {}
+    }
+
+    // the list's pictures, newest first, into the swipe; once more when the
+    // list grows: newer ones before the first, older ones after the last.
+    // One the list drops stays (its file is still there).
+    ListModel { id: pictures }
+    function drawable(row) {
+        var shown = row.thumb_path || row.media_path || ""
+        return !shown.length || rustrx.isPicture(shown)
+    }
+    function sync() {
+        var ids = listed ? rows.pictureIds(eventId) : [eventId]
+        var i
+        if (!pictures.count) {
+            for (i = 0; i < ids.length; ++i)
+                if (ids[i] === eventId || drawable(rowOf(ids[i]))) pictures.append({ eventId: ids[i] })
+            return
+        }
+        var first = ids.indexOf(pictures.get(0).eventId)
+        var last = ids.indexOf(pictures.get(pictures.count - 1).eventId)
+        for (i = first - 1; i >= 0; --i)
+            if (drawable(rowOf(ids[i]))) pictures.insert(0, { eventId: ids[i] })
+        if (last >= 0)
+            for (i = last + 1; i < ids.length; ++i)
+                if (drawable(rowOf(ids[i]))) pictures.append({ eventId: ids[i] })
+    }
+    // not while a swipe runs, and the one shown put back in place after:
+    // twice on the C2 a picture stayed half off screen after a swipe (the
+    // cause not confirmed; an insert mid-swipe is the suspect)
+    property bool syncWanted
+    function syncNow() {
+        if (view.moving) { syncWanted = true; return }
+        syncWanted = false
+        sync()
+        if (view.currentIndex >= 0) view.positionViewAtIndex(view.currentIndex, ListView.Beginning)
+    }
+    Timer { id: syncLater; interval: 0; onTriggered: page.syncNow() }
+    Connections {
+        target: page.listed ? page.rows : null
+        onCountChanged: syncLater.restart()
+    }
+
+    Component.onCompleted: {
+        sync()
+        for (var i = 0; i < pictures.count; ++i)
+            if (pictures.get(i).eventId === eventId) {
+                view.currentIndex = i
+                view.positionViewAtIndex(i, ListView.Beginning)
+                break
+            }
+        opened = true
+    }
+
+    // Media and files: near the oldest one loaded, the next page of older ones
+    function wantOlder() {
+        if (fromGallery && view.currentIndex >= pictures.count - 2 && rustrx.galleryMore && !rustrx.galleryLoading)
+            rustrx.mediaMore()
     }
 
     Connections {
         target: rustrx
         onMediaExported: {
-            if (!exporting || eventId !== page.eventId) return
-            exporting = false
+            if (!page.exportingId.length || eventId !== page.exportingId) return
+            page.exportingId = ""
             //: %1 the file path
             //% "Saved to %1"
             Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
-        // the error names no event; one fetch or export runs here at a time
+        // the error names no event: it is the picture shown's while it
+        // waits (only that one fetches), or the save's
         onErrorOccurred: if (cmd === "get_media") {
-            if (!page.exporting && !page.fullLoaded) page.failure = app.friendlyError(cmd, message)
-            page.exporting = false
-        } else if (cmd === "place_saved") page.exporting = false
+            if (!page.exportingId.length && view.currentItem) view.currentItem.failed(app.friendlyError(cmd, message))
+            page.exportingId = ""
+        } else if (cmd === "place_saved") page.exportingId = ""
     }
 
-    SilicaFlickable {
-        id: flick
+    ListView {
+        id: view
         anchors.fill: parent
-        // the picture is as big as the content; zooming resizes the content
-        // around a point (resizeContent), so that point stays put
-        contentWidth: width
-        contentHeight: height
-        clip: true
-        // a turn of the phone starts over at the whole picture
-        onWidthChanged: zoomTo(1, Qt.point(0, 0))
-        onHeightChanged: zoomTo(1, Qt.point(0, 0))
+        orientation: ListView.Horizontal
+        snapMode: ListView.SnapOneItem
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        // the opening position, and a turn of the phone, without a slide
+        highlightMoveDuration: 0
+        boundsBehavior: Flickable.StopAtBounds
+        flickDeceleration: Theme.flickDeceleration
+        maximumFlickVelocity: Theme.maximumFlickVelocity
+        // a zoomed picture pans and pinches instead
+        interactive: count > 1 && !!currentItem && !currentItem.zoomed && !currentItem.pinching
+        // only the picture shown, and the one coming in during a swipe
+        cacheBuffer: 0
+        model: pictures
+        onCurrentIndexChanged: page.wantOlder()
+        onMovementEnded: if (page.syncWanted) page.syncNow()
+        onWidthChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Beginning)
 
-        function zoomTo(factor, at) {
-            var f = Math.max(1, Math.min(Tunables.imageMaxZoom, factor))
-            resizeContent(width * f, height * f, at)
-            returnToBounds()
-        }
+        delegate: Item {
+            id: slide
+            width: view.width
+            height: view.height
 
-        PullDownMenu {
-            MenuItem {
-                //: a picture's, video's or file's menu: a copy into Pictures, Videos, Music, Documents or Downloads
-                //% "Save"
-                text: qsTrId("rustrx-me-save")
-                enabled: !page.exporting
-                onClicked: { page.exporting = true; rustrx.exportMedia(page.roomId, page.eventId) }
+            readonly property string eventId: model.eventId
+            readonly property bool current: ListView.isCurrentItem
+            // shown and still: the fetch of the full file starts
+            readonly property bool settled: current && !view.moving && page.opened
+            property var row: page.rowOf(eventId)
+            readonly property string mime: eventId === page.eventId && page.mime.length ? page.mime : (row.mime || "")
+            readonly property bool isGif: mime === "image/gif"
+            readonly property bool fullLoaded: !!(row.media_path && row.media_path.length)
+                                               || (eventId === page.eventId && page.fullLoaded)
+            // (a full file that is no picture drawn here leaves the thumbnail, UC2)
+            readonly property string source: row.media_path && row.media_path.length && rustrx.isPicture(row.media_path)
+                                             ? row.media_path
+                                             : (row.thumb_path || (eventId === page.eventId ? page.source : ""))
+            property bool asked
+            // the full picture could not be fetched: no spinner forever (0.8 audit)
+            property string failure
+            function failed(text) { if (asked && !fullLoaded) failure = text }
+
+            readonly property bool zoomed: flick.contentWidth > flick.width + 1
+            readonly property bool pinching: pinchArea.pinch.active
+
+            // zoomed past what fitSize holds, once: the larger decode stays
+            // while the picture is shown
+            property bool deepWanted
+            readonly property bool scaledDown: image.status === Image.Ready && !deep.visible
+                                               && Math.max(image.implicitWidth, image.implicitHeight) >= page.fitSize - 1
+            readonly property bool pastSharp: scaledDown && image.paintedWidth > image.implicitWidth * 1.1
+            onPastSharpChanged: if (pastSharp) deepWanted = true
+
+            function fetch() {
+                if (!settled || asked || fullLoaded) return
+                asked = true
+                if (row.has_thumb && !(row.thumb_path && row.thumb_path.length))
+                    rustrx.getMedia(page.roomId, eventId, true)
+                rustrx.getMedia(page.roomId, eventId, false)
             }
-        }
+            onSettledChanged: fetch()
+            Component.onCompleted: fetch()
+            // swiped away: whole again, and the larger decode let go
+            onCurrentChanged: if (!current) {
+                flick.zoomTo(1, Qt.point(0, 0))
+                deepWanted = false
+            }
 
-        Image {
-            id: image
-            width: flick.contentWidth
-            height: flick.contentHeight
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            autoTransform: true
-            smooth: true
-            sourceSize.width: page.fitSize
-            sourceSize.height: page.fitSize
-            // under a moving GIF it lets go (a transparent one showed the still
-            // through), and under the larger decode
-            source: page.source.length && !gif.visible && !deep.visible ? rustrx.picture(page.source) : ""
+            Connections {
+                target: page.listed ? page.rows : rustrx.timeline
+                // the full image (or its thumbnail) is in the cache
+                onMediaChanged: {
+                    if (eventId !== slide.eventId) return
+                    slide.row = page.listed ? page.rowOf(slide.eventId)
+                                            : { media_path: rustrx.timeline.mediaPath(slide.eventId) }
+                    if (slide.fullLoaded) slide.failure = ""
+                }
+            }
 
-            PinchArea {
+            SilicaFlickable {
+                id: flick
                 anchors.fill: parent
-                property real startZoom: 1
-                onPinchStarted: startZoom = flick.contentWidth / flick.width
-                onPinchUpdated: {
-                    // follow the fingers as they move, zoom around their centre
-                    flick.contentX += pinch.previousCenter.x - pinch.center.x
-                    flick.contentY += pinch.previousCenter.y - pinch.center.y
-                    var f = Math.max(1, Math.min(Tunables.imageMaxZoom, startZoom * pinch.scale))
-                    flick.resizeContent(flick.width * f, flick.height * f, pinch.center)
+                // the picture is as big as the content; zooming resizes the content
+                // around a point (resizeContent), so that point stays put
+                contentWidth: width
+                contentHeight: height
+                clip: true
+                // a turn of the phone starts over at the whole picture
+                onWidthChanged: zoomTo(1, Qt.point(0, 0))
+                onHeightChanged: zoomTo(1, Qt.point(0, 0))
+
+                function zoomTo(factor, at) {
+                    var f = Math.max(1, Math.min(Tunables.imageMaxZoom, factor))
+                    resizeContent(width * f, height * f, at)
+                    returnToBounds()
                 }
-                onPinchFinished: flick.returnToBounds()
-                MouseArea {
-                    anchors.fill: parent
-                    onDoubleClicked: flick.zoomTo(flick.contentWidth > flick.width ? 1 : Tunables.imageTapZoom,
-                                                  Qt.point(mouse.x, mouse.y))
+
+                PullDownMenu {
+                    MenuItem {
+                        //: a picture's, video's or file's menu: a copy into Pictures, Videos, Music, Documents or Downloads
+                        //% "Save"
+                        text: qsTrId("rustrx-me-save")
+                        enabled: !page.exportingId.length
+                        onClicked: { page.exportingId = slide.eventId; rustrx.exportMedia(page.roomId, slide.eventId) }
+                    }
+                }
+
+                Image {
+                    id: image
+                    width: flick.contentWidth
+                    height: flick.contentHeight
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    autoTransform: true
+                    smooth: true
+                    sourceSize.width: page.fitSize
+                    sourceSize.height: page.fitSize
+                    // under a moving GIF it lets go (a transparent one showed the still
+                    // through), and under the larger decode
+                    source: slide.source.length && !gif.visible && !deep.visible ? rustrx.picture(slide.source) : ""
+
+                    PinchArea {
+                        id: pinchArea
+                        anchors.fill: parent
+                        property real startZoom: 1
+                        onPinchStarted: startZoom = flick.contentWidth / flick.width
+                        onPinchUpdated: {
+                            // follow the fingers as they move, zoom around their centre
+                            flick.contentX += pinch.previousCenter.x - pinch.center.x
+                            flick.contentY += pinch.previousCenter.y - pinch.center.y
+                            var f = Math.max(1, Math.min(Tunables.imageMaxZoom, startZoom * pinch.scale))
+                            flick.resizeContent(flick.width * f, flick.height * f, pinch.center)
+                        }
+                        onPinchFinished: flick.returnToBounds()
+                        MouseArea {
+                            anchors.fill: parent
+                            onDoubleClicked: flick.zoomTo(flick.contentWidth > flick.width ? 1 : Tunables.imageTapZoom,
+                                                          Qt.point(mouse.x, mouse.y))
+                        }
+                    }
+                }
+
+                // the same picture decoded larger, for a deep zoom
+                Image {
+                    id: deep
+                    width: flick.contentWidth
+                    height: flick.contentHeight
+                    visible: status === Image.Ready
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    autoTransform: true
+                    smooth: true
+                    sourceSize.width: page.deepSize
+                    sourceSize.height: page.deepSize
+                    source: slide.deepWanted && slide.fullLoaded && !slide.isGif && slide.source.length ? rustrx.picture(slide.source) : ""
+                }
+
+                // Qt 5.6's AnimatedImage ignores sourceSize: a GIF decodes at its own
+                // size; only the one shown
+                AnimatedImage {
+                    id: gif
+                    width: flick.contentWidth
+                    height: flick.contentHeight
+                    visible: status === Image.Ready
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    smooth: true
+                    source: slide.current && slide.isGif && slide.fullLoaded && slide.source.length ? rustrx.picture(slide.source) : ""
+                    playing: Qt.application.active && page.status === PageStatus.Active
+                }
+
+                // while the full picture comes, and while it is saved
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    size: BusyIndicatorSize.Large
+                    running: slide.current && ((!slide.fullLoaded && !slide.failure.length) || page.exportingId === slide.eventId)
+                    visible: running
+                }
+
+                Note {
+                    kind: "error"
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: Theme.paddingLarge
+                    text: slide.failure
                 }
             }
-        }
-
-        // the same picture decoded larger, for a deep zoom
-        Image {
-            id: deep
-            width: flick.contentWidth
-            height: flick.contentHeight
-            visible: status === Image.Ready
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            autoTransform: true
-            smooth: true
-            sourceSize.width: page.deepSize
-            sourceSize.height: page.deepSize
-            source: page.deepWanted && page.fullLoaded && !page.isGif && page.source.length ? rustrx.picture(page.source) : ""
-        }
-
-        // Qt 5.6's AnimatedImage ignores sourceSize: a GIF decodes at its own size
-        AnimatedImage {
-            id: gif
-            width: flick.contentWidth
-            height: flick.contentHeight
-            visible: status === Image.Ready
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            cache: false
-            smooth: true
-            source: page.isGif && page.fullLoaded && page.source.length ? rustrx.picture(page.source) : ""
-            playing: Qt.application.active && page.status === PageStatus.Active
-        }
-
-        // while the full picture comes, and while it is saved
-        BusyIndicator {
-            anchors.centerIn: parent
-            size: BusyIndicatorSize.Large
-            running: (!page.fullLoaded && !page.failure.length) || page.exporting
-            visible: running
-        }
-
-        Note {
-            kind: "error"
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.paddingLarge
-            text: page.failure
         }
     }
 }
