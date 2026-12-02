@@ -239,6 +239,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         },
     };
     let counts = room.unread_notification_counts();
+    // the SDK's counts, kept when it unloads the receipt's message (core/unread.rs)
+    let ours = crate::core::unread::counts(room).await;
     let avatar = avatar_file(avatar_dir, room);
     let mut avatar_meta = std::fs::metadata(&avatar).ok();
     // a picture cached by 0.8.3 is shown at once (a direct chat's, from
@@ -364,7 +366,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "in_call": room.has_active_room_call(),
         "is_fav": room.is_favourite(),
         "is_low": room.is_low_priority(),
-        "unread": room.num_unread_messages(),
+        "unread": ours.unread,
         // "Mark as unread" (m.marked_unread): unread with no count
         "marked_unread": room.is_marked_unread(),
         // how big the room is, for the room page (its member list loads later)
@@ -372,8 +374,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         // the server's counts, or the ones computed here from the push rules
         // and read receipts when those are higher (the server's stayed at 0
         // for a room set to "all messages")
-        "notifications": counts.notification_count.max(room.num_unread_notifications()),
-        "highlights": counts.highlight_count.max(room.num_unread_mentions()),
+        "notifications": counts.notification_count.max(ours.notifications),
+        "highlights": counts.highlight_count.max(ours.mentions),
         "ts": room.latest_event_timestamp().map(ms),
         // what a notification's reaction answers
         "latest_event_id": latest_event_id(room).map(|e| e.to_string()),

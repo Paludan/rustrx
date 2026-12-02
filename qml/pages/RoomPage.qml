@@ -539,9 +539,14 @@ Page {
             viewAtBeginning("readmarker newest")
         } else if (markerRow > 0) {
             viewAt("readmarker", markerRow, ListView.Center)
-        } else if (seekPages > 0) {
-            //% "Older unread messages are further back"
-            Notices.show(qsTrId("rustrx-no-unread-further-back"), Notice.Short)
+        } else {
+            // no line in reach: the newest end, said outright, not left to
+            // wherever the seek's pages put the view (Matrix HQ was reported
+            // opening at its start, 12-02)
+            viewAtBeginning("readmarker not found")
+            if (seekPages > 0)
+                //% "Older unread messages are further back"
+                Notices.show(qsTrId("rustrx-no-unread-further-back"), Notice.Short)
         }
         readOnArrival()
     }

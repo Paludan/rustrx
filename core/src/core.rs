@@ -275,6 +275,7 @@ mod sync;
 mod threads;
 mod timeline;
 mod trust;
+pub(crate) mod unread;
 mod verification;
 
 pub(crate) use spaces::join_rule_name;

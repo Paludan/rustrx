@@ -339,7 +339,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### Room object
 `room_id`, `name`, `topic`, `alias`, `avatar_path` (a cached file), `avatar_v`, `has_avatar`,
 `state` (`joined`, `invited`), `is_dm`, `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `encrypted`,
-`unread`, `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights`, `ts` (last activity, ms), `latest_event_id`,
+`unread` (counted from our read receipt over the events in memory as the SDK counts them, core/src/core/unread.rs: exact while the receipt is in memory and kept when the SDK unloads it, the last count plus what came since; short of the receipt the highest floor known, which never falls back when the room is closed: the SDK 0.20 count then fell to the messages of its last chunk), `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights` (the server's, or ours counted the same way when higher), `ts` (last activity, ms), `latest_event_id`,
 `preview`, `preview_sender`, `preview_sender_avatar` (in a group, the cached picture of
 the latest message's sender, a file per picture shared by every room; null until the core has
 it, and the row comes again when it arrives; never for direct chats, invitations or one's own

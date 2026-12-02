@@ -574,7 +574,8 @@ impl Core {
         // Sliding sync brings a short window; fill the first screen, and
         // reach the unread line in the same page where the count says it
         // is further back (the room page's seek went 30 at a time)
-        let first = first_page(room.num_unread_messages());
+        // the count that does not fall back to the last chunk's (unread.rs)
+        let first = first_page(super::unread::counts(&room).await.unread);
         let tl = timeline.clone();
         self.spawn_timeline_work(async move {
             let _ = tl.paginate_backwards(first).await;
