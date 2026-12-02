@@ -1434,7 +1434,11 @@ ListItem {
                                     else if (model.send_state === "sending") t += " · " + qsTrId("rustrx-la-sending")
                                     //% "edited"
                                     if (model.edited) t += " · " + qsTrId("rustrx-la-edited")
-                                    if (msg.unverified)
+                                    // sent in clear in an encrypted room: said as such, as
+                                    // the details do (the author, 12-02)
+                                    if (model.shield === "red:SentInClear")
+                                        t += " · " + qsTrId("rustrx-la-details-clear")
+                                    else if (msg.unverified)
                                         //: a message from a device the sender has not verified
                                         //% "unverified device"
                                         t += " · " + qsTrId("rustrx-la-shield-red")

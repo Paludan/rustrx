@@ -734,12 +734,11 @@ Column {
         }
     }
 
-    // the centre of the text field's last line, from the top of the row:
-    // Silica draws the underline _bottomMargin above the field's bottom,
-    // and the last line ends on it (TextBase.qml); Send and the emoji
-    // button hold their labels there
-    readonly property real lastLineCentre: Math.round(input.height - input._bottomMargin
-                                                      - input._editor.cursorRectangle.height / 2)
+    // the text field's underline, from the top of the row: Silica draws it
+    // _bottomMargin above the field's bottom (TextBase.qml). Send and the
+    // emoji button rest their labels' bottoms on it (the author, 12-02:
+    // in line with the hairline, a margin to the keyboard below)
+    readonly property real underlineY: Math.round(input.height - input._bottomMargin)
 
     Row {
         width: parent.width
@@ -750,10 +749,10 @@ Column {
             width: Theme.itemSizeSmall
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.emojiClicked()
-            // on the text field's last line, as Send (the author, 12-02)
+            // its bottom on the text field's underline, as Send (the author, 12-02)
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: composer.lastLineCentre - Math.round(height / 2)
+                y: composer.underlineY - height
                 text: "🙂"
                 font.pixelSize: Theme.fontSizeLarge
                 opacity: emojiButton.highlighted || composer.emojiOpen ? 1.0 : Theme.opacityHigh
@@ -787,13 +786,12 @@ Column {
             width: Math.max(Theme.itemSizeLarge, sendLabel.implicitWidth + 2 * Theme.paddingLarge)
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.send()
-            // the label is held on the text field's last line, right above its
-            // underline, whatever the field's height (the author, 12-02: hard
-            // anchored to the bottom, in line with the underline)
+            // the label's bottom rests on the text field's underline, whatever
+            // the field's height (the author, 12-02: hard anchored)
             Label {
                 id: sendLabel
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: composer.lastLineCentre - Math.round(height / 2)
+                y: composer.underlineY - height
                 //% "React"
                 text: composer.mode === "react" ? qsTrId("rustrx-bt-react")
                 //% "Save"
