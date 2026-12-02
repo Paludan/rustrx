@@ -734,6 +734,13 @@ Column {
         }
     }
 
+    // the centre of the text field's last line, from the top of the row:
+    // Silica draws the underline _bottomMargin above the field's bottom,
+    // and the last line ends on it (TextBase.qml); Send and the emoji
+    // button hold their labels there
+    readonly property real lastLineCentre: Math.round(input.height - input._bottomMargin
+                                                      - input._editor.cursorRectangle.height / 2)
+
     Row {
         width: parent.width
 
@@ -743,10 +750,10 @@ Column {
             width: Theme.itemSizeSmall
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.emojiClicked()
-            // at its one-line place from the bottom, as Send (the author, 12-02)
+            // on the text field's last line, as Send (the author, 12-02)
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(emojiButton.height - ((sendButton.oneLine || sendButton.height) + height) / 2)
+                y: composer.lastLineCentre - Math.round(height / 2)
                 text: "🙂"
                 font.pixelSize: Theme.fontSizeLarge
                 opacity: emojiButton.highlighted || composer.emojiOpen ? 1.0 : Theme.opacityHigh
@@ -780,18 +787,13 @@ Column {
             width: Math.max(Theme.itemSizeLarge, sendLabel.implicitWidth + 2 * Theme.paddingLarge)
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.send()
-            // the label keeps its one-line place, measured from the bottom,
-            // so a long message never pushes it out of view (the author,
-            // 12-02: bottom-aligned, not centred on the message's height)
-            // the smallest height seen is the one-line height: the line count
-            // lags behind a whole text put in at once (an edit), which made a
-            // tall height count as one line (the author, 12-02)
-            property real oneLine: 0
-            onHeightChanged: if (height > 0 && (oneLine === 0 || height < oneLine)) oneLine = height
+            // the label is held on the text field's last line, right above its
+            // underline, whatever the field's height (the author, 12-02: hard
+            // anchored to the bottom, in line with the underline)
             Label {
                 id: sendLabel
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.round(sendButton.height - ((sendButton.oneLine || sendButton.height) + height) / 2)
+                y: composer.lastLineCentre - Math.round(height / 2)
                 //% "React"
                 text: composer.mode === "react" ? qsTrId("rustrx-bt-react")
                 //% "Save"
