@@ -64,7 +64,6 @@ Page {
             }
 
             // the way into the settings search (the author's spec, 12-01)
-            SettingsSearchField { }
             Note {
                 //% "A message with one of these words notifies you like a mention, in every app of this account. Whole words, in upper or lower case alike."
                 text: qsTrId("rustrx-la-keywords-intro")

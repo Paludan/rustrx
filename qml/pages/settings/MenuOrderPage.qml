@@ -99,7 +99,6 @@ Page {
             PageHeader { title: qsTrId("rustrx-la-menu-order") }
 
             // the way into the settings search (the author's spec, 12-01)
-            SettingsSearchField { }
             Note {
                 kind: "intro"
                 //% "Hold an entry, then drag it. Those above More… are in the long-press menu, the others on its More… page."

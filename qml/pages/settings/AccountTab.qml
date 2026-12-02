@@ -248,7 +248,6 @@ SilicaFlickable {
         Item { width: 1; height: settings.tabTop(tab) }
 
         // the way into the settings search (the author's spec, 12-01)
-        SettingsSearchField { }
 
         // one's own picture; a tap takes a selfie or picks one (0.8)
         PictureChoice {

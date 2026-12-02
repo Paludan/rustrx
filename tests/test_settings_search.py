@@ -79,10 +79,17 @@ def test_entries_show_their_items_own_texts():
         assert e["place"][0] == dict(gen.TABS.values())[e["tab"]], e["key"]
 
 
-def test_every_settings_page_has_the_field_and_its_entries_a_jump():
-    for name in list(gen.TABS) + [p for p in gen.PAGES if p != "LinkDevicePage.qml"]:
+def test_the_search_opens_from_the_tab_bar_and_its_entries_jump():
+    # the author, 12-02: a magnifying glass in line with the tabs, as the
+    # main page's filter icon, and no search field on the pages
+    # (planted-bug: put the field back on a page, or drop the button)
+    for name in list(gen.TABS) + list(gen.PAGES):
         src = (SETTINGS / name).read_text(encoding="utf-8")
-        assert "SettingsSearchField { }" in src, name
+        assert "SettingsSearchField" not in src, name
+    settings_page = (ROOT / "qml/pages/SettingsPage.qml").read_text(encoding="utf-8")
+    button = settings_page[settings_page.index('objectName: "settingsSearchButton"'):]
+    assert 'pageStack.push(Qt.resolvedUrl("settings/SettingsSearchPage.qml"))' in button[:900]
+    assert "icon-m-search" in button[:1600]
     for name in {e["file"] for e in index()}:
         src = (SETTINGS / name).read_text(encoding="utf-8")
         assert "SettingsJump {" in src and "searchJump.go(" in src, name

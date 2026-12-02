@@ -300,8 +300,8 @@ and a message's long-press menu can be put in your own order.
 - Status: Settings > Account > Status (Automatic, Online, Away, Offline)
   and a status message; a person's page shows theirs. Privacy's "Show me
   as online" still decides whether others see it.
-- Settings in four tabs, each tab and page (but Link a new device)
-  starting with "Search settings": it lists every setting, narrowed as you type (by name,
+- Settings in four tabs, with a magnifying glass beside them that opens
+  the settings search: it lists every setting, narrowed as you type (by name,
   description, choices and the tab, section and page names, so "Priv"
   finds all of Privacy), and a tap takes you to the setting and lights it
   for a second; nothing is changed from the search. Account (Accounts

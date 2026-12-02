@@ -185,12 +185,42 @@ Page {
         // back leaves Settings, as on any page (the author's find)
         wrapMode: PagedView.NoWrap
 
-        header: TabBar {
-            model: tabModel
-            delegate: TabButton {
-                title: page.tabTitle(model.kind)
-                // four tabs: a size smaller, as on the main page
-                titleFontSize: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) : Theme.fontSizeLarge
+        // the tabs, and at their right a magnifying glass that opens the
+        // settings search, placed as the main page's filter icon (the author,
+        // 12-02: in line with the tabs, not a field on every page)
+        header: Item {
+            width: parent ? parent.width : page.width
+            height: tabBar.height
+
+            TabBar {
+                id: tabBar
+                width: parent.width
+                model: tabModel
+                delegate: TabButton {
+                    title: page.tabTitle(model.kind)
+                    // four tabs: a size smaller, as on the main page
+                    titleFontSize: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) : Theme.fontSizeLarge
+                }
+            }
+            MouseArea {
+                id: searchButton
+                objectName: "settingsSearchButton"
+                // centred on the tabs' row, as the filter icon: the bar adds a
+                // top margin for a camera cutout above it
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: tabBar.topMargin / 2 }
+                width: Theme.itemSizeSmall
+                height: Theme.itemSizeSmall
+                onClicked: pageStack.push(Qt.resolvedUrl("settings/SettingsSearchPage.qml"))
+                // as wide as the filter icon's top bar, in its colours
+                readonly property real scale_: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) / Theme.fontSizeLarge : 1
+                Icon {
+                    anchors.centerIn: parent
+                    width: Math.round(Theme.iconSizeExtraSmall * 1.5 * searchButton.scale_)
+                    height: width
+                    sourceSize { width: width; height: height }
+                    source: "image://theme/icon-m-search"
+                    color: searchButton.pressed ? Theme.highlightColor : Theme.secondaryColor
+                }
             }
         }
 

@@ -86,7 +86,6 @@ SilicaFlickable {
         Item { width: 1; height: settings.tabTop(tab) }
 
         // the way into the settings search (the author's spec, 12-01)
-        SettingsSearchField { }
 
         //% "Notifications"
         SectionHeader { text: qsTrId("rustrx-se-notifications") }

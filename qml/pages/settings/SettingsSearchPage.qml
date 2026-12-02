@@ -78,6 +78,8 @@ Page {
         id: field
         y: Theme.paddingLarge
         width: parent.width
+        //: placeholder of the settings search field
+        //% "Search settings"
         placeholderText: qsTrId("rustrx-ph-search-settings")
         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         onTextChanged: page.typed = text

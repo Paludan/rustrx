@@ -75,7 +75,6 @@ Page {
             PageHeader { title: qsTrId("rustrx-se-encryption") }
 
             // the way into the settings search (the author's spec, 12-01)
-            SettingsSearchField { }
 
             StateLine {
                 level: rustrx.verificationState === "verified" ? "good"
