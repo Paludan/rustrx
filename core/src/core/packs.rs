@@ -56,19 +56,24 @@ fn pack_json(id: &str, source: &str, content: &Value) -> Option<Value> {
 
 /// A message's text with its `:shortcode:` custom emoji: the body keeps the
 /// shortcode, the formatted body gets the picture (as the spec has it).
+/// A text or an /me (an /me's emoji stayed shortcodes, sent and edited).
 pub(crate) fn with_emotes(content: &mut RoomMessageEventContent, emotes: &HashMap<String, String>) {
-    let MessageType::Text(t) = &mut content.msgtype else { return };
+    let (body, formatted) = match &mut content.msgtype {
+        MessageType::Text(t) => (&t.body, &mut t.formatted),
+        MessageType::Emote(t) => (&t.body, &mut t.formatted),
+        _ => return,
+    };
     let used: Vec<(&String, &String)> = emotes
         .iter()
-        .filter(|(code, url)| url.starts_with("mxc://") && t.body.contains(&format!(":{code}:")))
+        .filter(|(code, url)| url.starts_with("mxc://") && body.contains(&format!(":{code}:")))
         .collect();
     if used.is_empty() {
         return;
     }
-    let mut html = match &t.formatted {
+    let mut html = match &*formatted {
         Some(f) if f.format == MessageFormat::Html => f.body.clone(),
         // a message that had no formatting of its own
-        _ => escape_html(&t.body).replace('\n', "<br>"),
+        _ => escape_html(body).replace('\n', "<br>"),
     };
     for (code, url) in used {
         let code = escape_html(code);
@@ -77,7 +82,7 @@ pub(crate) fn with_emotes(content: &mut RoomMessageEventContent, emotes: &HashMa
             &format!("<img data-mx-emoticon src=\"{url}\" alt=\":{code}:\" title=\":{code}:\" height=\"{EMOTE_HTML_HEIGHT}\">"),
         );
     }
-    t.formatted = Some(FormattedBody::html(html));
+    *formatted = Some(FormattedBody::html(html));
 }
 
 /// How long a room's packs (and another room's pack turned on everywhere)

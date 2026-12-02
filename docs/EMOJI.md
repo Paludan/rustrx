@@ -107,10 +107,10 @@ empty field and a pack image whose usage includes "sticker", a tap sends
 it; the menu entry says "Stickers and emoji" then.
 
 Gaps:
-- a `/me` message (m.emote) carries no HTML into the timeline yet, so a
-  custom emoji there still shows as its shortcode;
-- an edit sends the body only, so a custom emoji in an edited message
-  loses its picture;
+- a `/me` message (m.emote) is sent with its custom emoji in the HTML
+  (other clients show the pictures, also after an edit, which stays an
+  m.emote), but Rustrx's timeline draws an /me from its body, so a custom
+  emoji there still shows as its shortcode here;
 - with sliding sync a room's own packs still need its whole state from
   the server once per room and day (see below);
 - a custom emoji reaction carries no shortcode into the timeline, so

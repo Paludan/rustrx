@@ -1373,3 +1373,51 @@ def test_a_device_removal_finishes_after_the_sign_in_page():
     retry = retry[:retry.index("}")]
     assert "devicesColumn.confirming = null" in retry
     assert 'cmd: "delete_device", device_id: c.deviceId, password: "", session: c.session' in retry
+
+
+def test_room_and_member_rows_use_rowtexts():
+    """A5: the room list's row and the member list's row carry their two
+    lines through RowTexts (styled names with emoji, the room list's
+    sizes, its preview led by the state icons), as the other lists do;
+    the second line's elide stays off lineCount (the _elideText binding
+    loop at start) and a plain title stays plain text. The member list
+    names roles as the permissions page does, capitalised.
+    Planted-bug: put the Column with nameLabel back in RoomDelegate.qml,
+    decide elide from lineCount in RowTexts, show the lowercase
+    rustrx-la-power-admin tag again in MembersPage.qml."""
+    rows = code(ROOT / "qml/components/RowTexts.qml")
+    assert "lineCount" not in rows.replace("maximumLineCount", "")
+    assert "elide: texts.descriptionLines > 1 ? Text.ElideRight : Text.ElideNone" in rows
+    assert "texts.richText ? Text.StyledText : Text.PlainText" in rows
+    room = code(ROOT / "qml/components/RoomDelegate.qml")
+    assert "RowTexts {" in room and "id: nameLabel" not in room and "id: preview" not in room
+    for key in ("richText: true", "titleSize: nameSize", "titleBold: hasUnread", "richDescription: true",
+                "descriptionIndent:", "keepSecondLine: true", "lead: Row {"):
+        assert key in room, key
+    members = code(ROOT / "qml/pages/MembersPage.qml")
+    assert "RowTexts {" in members and "richText: true" in members
+    assert "rustrx-la-power-" not in members
+    for role in ("rustrx-la-role-creator", "rustrx-la-role-admin", "rustrx-la-role-moderator"):
+        assert role in members, role
+    assert "rustrx-la-power-" not in read("translations/harbour-rustrx.ts")
+
+
+def test_verification_page_ends_on_a_message():
+    """Every way a verification ends leaves a message, not a spinner: a
+    self-verification whose request never went out says why in place;
+    a cancel (either side, the 10-minute timeout) and done get the Done
+    button; the camera goes back to the page when the flow ends and says
+    so when a code is not this verification's.
+    Planted-bug: drop the verification_request_self branch of
+    VerificationPage's onErrorOccurred (the page waited for good), or the
+    "cancelled" check in QrScanPage's onVerification (the camera stayed
+    open over a cancelled verification)."""
+    page = code(ROOT / "qml/pages/VerificationPage.qml")
+    assert 'cmd === "verification_request_self" && page.waiting' in page
+    assert "error: page.failure" in page
+    assert 'property bool finished: phase === "done" || phase === "cancelled"' in page
+    done = page[page.index('text: qsTrId("rustrx-bt-done")') - 200:page.index('text: qsTrId("rustrx-bt-done")')]
+    assert "visible: page.finished" in done
+    scan = code(ROOT / "qml/pages/QrScanPage.qml")
+    assert '(data.state === "cancelled" || data.state === "done")' in scan
+    assert 'cmd === "verification_scan_qr"' in scan and "rustrx-la-qr-scan-not-verification" in scan

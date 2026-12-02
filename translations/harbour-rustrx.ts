@@ -732,14 +732,6 @@
         <extracomment>years, keep the suffix to one or two characters</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-power-admin">
-        <source>admin</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-la-power-moderator">
-        <source>moderator</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-me-invite">
         <source>Invite someone</source>
         <translation type="unfinished"></translation>
@@ -2693,10 +2685,6 @@
     </message>
     <message id="rustrx-la-perm-upgrade">
         <source>Upgrade the room</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-la-power-owner">
-        <source>owner</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-reason-optional">

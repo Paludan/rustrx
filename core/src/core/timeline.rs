@@ -816,24 +816,17 @@ impl Core {
         let rooms = self.room_pills(rooms).await;
         let tl = self.timeline_holding(&room, event_id.as_deref()).await?;
         let id = Self::item_id(event_id, txn_id)?;
-        // a picture's, video's or file's edit is its caption: the file stays
-        let (old_html, media) = match &id {
-            TimelineEventItemId::EventId(e) => tl.item_by_event_id(e).await.map_or((None, false), |item| {
-                let html = |f: Option<&matrix_sdk::ruma::events::room::message::FormattedBody>| f.map(|f| f.body.clone());
-                match item.content().as_message().map(|m| m.msgtype()) {
-                    Some(MessageType::Text(t)) => (html(t.formatted.as_ref()), false),
-                    Some(MessageType::Emote(t)) => (html(t.formatted.as_ref()), false),
-                    Some(MessageType::Image(c)) => (html(c.formatted_caption()), true),
-                    Some(MessageType::Video(c)) => (html(c.formatted_caption()), true),
-                    Some(MessageType::File(c)) => (html(c.formatted_caption()), true),
-                    Some(MessageType::Audio(c)) => (html(c.formatted_caption()), true),
-                    _ => (None, false),
-                }
-            }),
-            TimelineEventItemId::TransactionId(_) => (None, false),
+        // a picture's, video's or file's edit is its caption: the file
+        // stays; an /me stays an /me (it became plain text)
+        let item = match &id {
+            TimelineEventItemId::EventId(e) => tl.item_by_event_id(e).await,
+            TimelineEventItemId::TransactionId(_) => {
+                tl.items().await.iter().rev().filter_map(|i| i.as_event()).find(|e| e.identifier() == id).cloned()
+            }
         };
-        let content = edit_content(body, old_html.as_deref(), emotes, mentions, &rooms);
-        let edited = if media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) };
+        let target = EditTarget::of(item.as_ref().and_then(|i| i.content().as_message()).map(|m| m.msgtype()));
+        let content = edit_content(body, target.old_html.as_deref(), target.emote, emotes, mentions, &rooms);
+        let edited = if target.media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) };
         tl.edit(&id, edited).await?;
         Ok(())
     }
@@ -1769,6 +1762,31 @@ fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&Hash
     content
 }
 
+/// What an edit keeps of the message as it is: its HTML (pills, custom
+/// emoji), whether it is a caption (a file's edit keeps the file) and
+/// whether it is an /me.
+struct EditTarget {
+    old_html: Option<String>,
+    media: bool,
+    emote: bool,
+}
+
+impl EditTarget {
+    fn of(msgtype: Option<&MessageType>) -> Self {
+        let html = |f: Option<&matrix_sdk::ruma::events::room::message::FormattedBody>| f.map(|f| f.body.clone());
+        let (old_html, media, emote) = match msgtype {
+            Some(MessageType::Text(t)) => (html(t.formatted.as_ref()), false, false),
+            Some(MessageType::Emote(t)) => (html(t.formatted.as_ref()), false, true),
+            Some(MessageType::Image(c)) => (html(c.formatted_caption()), true, false),
+            Some(MessageType::Video(c)) => (html(c.formatted_caption()), true, false),
+            Some(MessageType::File(c)) => (html(c.formatted_caption()), true, false),
+            Some(MessageType::Audio(c)) => (html(c.formatted_caption()), true, false),
+            _ => (None, false, false),
+        };
+        EditTarget { old_html, media, emote }
+    }
+}
+
 /// An edit's new content: as a new message, with the custom emoji and
 /// people given, plus those of the message as it was (`old_html`) whose
 /// shortcode or name the new text still has. The edit field picks no
@@ -1877,7 +1895,7 @@ fn same_media_after_edit(original: Option<&Value>, latest_edit: Option<&Value>) 
     }
 }
 
-fn edit_content(body: &str, old_html: Option<&str>, emotes: Option<&HashMap<String, String>>,
+fn edit_content(body: &str, old_html: Option<&str>, emote: bool, emotes: Option<&HashMap<String, String>>,
                 mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> RoomMessageEventContent {
     let mut all_emotes: HashMap<String, String> = old_html.map(emotes_in_html).unwrap_or_default();
     if let Some(given) = emotes {
@@ -1895,7 +1913,7 @@ fn edit_content(body: &str, old_html: Option<&str>, emotes: Option<&HashMap<Stri
             all_rooms.push(pill);
         }
     }
-    message_content(body, true, false, Some(&all_emotes), &all_mentions, &all_rooms)
+    message_content(body, true, emote, Some(&all_emotes), &all_mentions, &all_rooms)
 }
 
 /// An attribute's value in one HTML tag (double or single quotes).
@@ -2328,7 +2346,7 @@ mod tests {
     #[test]
     fn a_caption_edit_keeps_its_formatting_and_mentions() {
         let ann = vec![MentionArg { user_id: "@ann:s".into(), name: "Ann".into() }];
-        match caption_edit(edit_content("hi **Ann**", None, None, &ann, &[])) {
+        match caption_edit(edit_content("hi **Ann**", None, false, None, &ann, &[])) {
             EditedContent::MediaCaption { caption, formatted_caption, mentions } => {
                 assert_eq!(caption.as_deref(), Some("hi **Ann**"));
                 let html = formatted_caption.expect("formatted").body;
@@ -2662,7 +2680,7 @@ mod tests {
                    vec![("@ann:a.org", "Ann"), ("@bob:b.org", "Bob & co")]);
 
         let given: HashMap<String, String> = [("cat".to_owned(), "mxc://a.org/c".to_owned())].into();
-        let c = edit_content("hi Ann :wave: :cat:", Some(old), Some(&given), &[], &[]);
+        let c = edit_content("hi Ann :wave: :cat:", Some(old), false, Some(&given), &[], &[]);
         let h = html(&c);
         assert!(h.contains("<a href=\"https://matrix.to/#/@ann:a.org\">Ann</a>"), "{h}");
         assert!(h.contains("src=\"mxc://a.org/w\""), "{h}");
@@ -2672,9 +2690,38 @@ mod tests {
         assert!(m.user_ids.contains(&UserId::parse("@ann:a.org").unwrap()));
         assert!(!m.user_ids.contains(&UserId::parse("@bob:b.org").unwrap()), "Bob is no longer in the text");
         // a message without HTML of its own is edited as a new one
-        let plain = edit_content("plain ||x||", None, None, &[], &[]);
+        let plain = edit_content("plain ||x||", None, false, None, &[], &[]);
         assert!(html(&plain).contains("data-mx-spoiler"));
         assert!(plain.mentions.is_none());
+    }
+
+    /// An /me stays an /me when edited: m.new_content (and the edit's
+    /// fallback body) is m.emote with the new text, markdown and custom
+    /// emoji as for a text; a text stays a text. Planted-bugs: pass `false`
+    /// for emote in edit_content (the edit went out as m.text and the
+    /// message showed as plain text); match MessageType::Emote as a text
+    /// in EditTarget::of; drop the Emote arm in packs::with_emotes (an
+    /// /me's custom emoji stayed shortcodes).
+    #[test]
+    fn an_edited_emote_stays_an_emote() {
+        use matrix_sdk::ruma::events::room::message::ReplacementMetadata;
+        let was = RoomMessageEventContent::emote_markdown("waves at <b>Ann</b>").msgtype;
+        let target = EditTarget::of(Some(&was));
+        assert!(target.emote && !target.media);
+        assert!(!EditTarget::of(Some(&RoomMessageEventContent::text_plain("x").msgtype)).emote);
+        assert!(!EditTarget::of(None).emote);
+        let given: HashMap<String, String> = [("wave".to_owned(), "mxc://a.org/w".to_owned())].into();
+        let c = edit_content("waves **twice** :wave:", target.old_html.as_deref(), target.emote, Some(&given), &[], &[]);
+        let id = matrix_sdk::ruma::event_id!("$orig:a.org").to_owned();
+        let sent = serde_json::to_value(c.make_replacement(ReplacementMetadata::new(id, None))).unwrap();
+        assert_eq!(sent["msgtype"], "m.emote", "{sent}");
+        assert_eq!(sent["m.new_content"]["msgtype"], "m.emote", "{sent}");
+        assert_eq!(sent["m.new_content"]["body"], "waves **twice** :wave:", "{sent}");
+        let html = sent["m.new_content"]["formatted_body"].as_str().unwrap_or("");
+        assert!(html.contains("<strong>twice</strong>") && html.contains("mxc://a.org/w"), "{sent}");
+        assert_eq!(sent["m.relates_to"]["rel_type"], "m.replace");
+        let text = edit_content("plain", None, false, None, &[], &[]);
+        assert_eq!(text.msgtype.msgtype(), "m.text");
     }
 
     /// A room picked with # becomes a link to it where its name is first
@@ -2718,7 +2765,7 @@ mod tests {
         let rooms = room_pills_in_html(old);
         assert_eq!(rooms, vec![pill("https://matrix.to/#/%23sfos%3Amatrix.org", "#sfos:matrix.org"),
                                pill("https://matrix.to/#/!x?via=a.org&via=b.org", "Lounge")]);
-        let c = edit_content("now #sfos:matrix.org only", Some(old), None, &[], &[]);
+        let c = edit_content("now #sfos:matrix.org only", Some(old), false, None, &[], &[]);
         let h = html(&c);
         assert!(h.contains(">#sfos:matrix.org</a>"), "{h}");
         assert!(!h.contains("!x"), "{h}");

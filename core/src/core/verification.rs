@@ -32,6 +32,17 @@ fn verification_code(data: &str) -> Result<QrVerificationData> {
     QrVerificationData::from_bytes(bytes).map_err(|e| anyhow!("not a verification code: {e}"))
 }
 
+/// A scanned code for this verification (`flow`); a login code, a link
+/// or another verification's code is an error, which the camera page
+/// says before it looks again.
+fn code_for_flow(flow: &str, data: &str) -> Result<QrVerificationData> {
+    let code = verification_code(data)?;
+    if code.flow_id() != flow {
+        bail!("this code belongs to another verification");
+    }
+    Ok(code)
+}
+
 /// A QR verification's state for the log.
 fn qr_state_name(state: &QrVerificationState) -> &'static str {
     match state {
@@ -55,6 +66,18 @@ fn sas_state_name(state: &SasState) -> &'static str {
         SasState::Done { .. } => "done",
         SasState::Cancelled(_) => "cancelled",
     }
+}
+
+/// Whether to agree to an emoji comparison in this state: Started is only
+/// ever the other side's start (one of ours begins as Created), whoever
+/// sent the request. `we_started` is the request's, which the SDK hands
+/// on to the comparison; it says nothing about who started that. Asking
+/// for it left dodoradio's verifications from Rustrx on Beeper waiting
+/// (11-21): Rustrx requested and started, the other device's start
+/// crossed it and replaced it (its device ID sorts first), and nobody
+/// accepted that one.
+fn accepts_their_start(state: &SasState, _we_started: bool) -> bool {
+    matches!(state, SasState::Started { .. })
 }
 
 /// A request's state for the log, without its contents.
@@ -300,9 +323,10 @@ impl Core {
                                      "emojis": emojis, "decimals": decimals}));
                 }
                 // the other side started the comparison (Element's "Start" after
-                // the request was accepted here): agree to it, or both wait.
-                // Only the emojis that follow decide; nothing is trusted yet
-                SasState::Started { .. } if !sas.we_started() => {
+                // the request was accepted here, or its start crossing ours):
+                // agree to it, or both wait. Only the emojis that follow
+                // decide; nothing is trusted yet
+                ref s if accepts_their_start(s, sas.we_started()) => {
                     tracing::info!(%flow, "sas started by the other side, accepting");
                     if let Err(e) = sas.accept().await {
                         self.error("verification_accept", &anyhow!("{e}"));
@@ -395,10 +419,7 @@ impl Core {
     /// goes out at once and "qr_verification" "reciprocated" follows. A code
     /// that is not this verification's is an error, and the camera looks on.
     pub(crate) async fn verification_scan_qr(&self, flow: &str, data: &str) -> Result<()> {
-        let code = verification_code(data)?;
-        if code.flow_id() != flow {
-            bail!("this code belongs to another verification");
-        }
+        let code = code_for_flow(flow, data)?;
         self.request(flow).await?.scan_qr_code(code).await?.context("this verification cannot take a code now")?;
         Ok(())
     }
@@ -458,6 +479,11 @@ SHARED_SECRET!";
         assert_eq!(back.flow_id(), "$test:localhost");
         // a login code or a link is no verification code
         assert!(verification_code("aHR0cHM6Ly9leGFtcGxlLm9yZw==").is_err());
+        // another verification's code is refused before the SDK sees it
+        // (planted-bug: drop the flow check in code_for_flow)
+        assert!(code_for_flow("$test:localhost", &b64).is_ok());
+        assert!(code_for_flow("$other:localhost", &b64).is_err());
+        assert!(code_for_flow("$test:localhost", "aHR0cHM6Ly9leGFtcGxlLm9yZw==").is_err());
 
         use VerificationMethod::*;
         assert_eq!(qr_ways(&[SasV1, QrCodeShowV1, QrCodeScanV1, ReciprocateV1]), (true, true));
@@ -465,6 +491,29 @@ SHARED_SECRET!";
         assert_eq!(qr_ways(&[SasV1, QrCodeScanV1, ReciprocateV1]), (true, false));
         assert_eq!(qr_ways(&[SasV1, QrCodeShowV1, QrCodeScanV1]), (false, false));
         assert!(our_methods().contains(&QrCodeScanV1));
+    }
+
+    /// The other side's start is agreed to whoever sent the request: the
+    /// Beeper case is a request from here (the SDK's we_started() is true
+    /// for the comparison too) whose start the other device's replaced.
+    /// Our own start (Created) and later states are left alone.
+    /// Planted-bug: accept only `if !we_started` (0.7 to 0.8.7: the
+    /// crossed start was never accepted and both sides waited).
+    #[test]
+    fn their_start_is_accepted_whoever_requested() {
+        use matrix_sdk::ruma::events::key::verification::start::SasV1ContentInit;
+        let protocols = || SasV1ContentInit {
+            key_agreement_protocols: vec![],
+            hashes: vec![],
+            message_authentication_codes: vec![],
+            short_authentication_string: vec![],
+        }
+        .into();
+        for we_started in [true, false] {
+            assert!(accepts_their_start(&SasState::Started { protocols: protocols() }, we_started), "{we_started}");
+            assert!(!accepts_their_start(&SasState::Created { protocols: protocols() }, we_started));
+            assert!(!accepts_their_start(&SasState::Confirmed, we_started));
+        }
     }
 
     fn raw(v: Value) -> Raw<OriginalSyncRoomMessageEvent> {

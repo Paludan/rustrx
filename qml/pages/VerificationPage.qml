@@ -47,6 +47,8 @@ ShortPage {
     property string qrModules
     // the camera page is on top: going there is not going back
     property bool scanning
+    // asking for a self-verification failed: said in place of the spinner
+    property string failure
 
     onStatusChanged: {
         if (status === PageStatus.Active) scanning = false
@@ -124,6 +126,7 @@ ShortPage {
         // done ends in the large green check, as the QR login does
         FlowStatus {
             text: page.stateText()
+            error: page.failure
             done: page.phase === "done"
             busy: page.phase === "waiting" || page.phase === "created"
                   || (page.phase === "ready" && !page.qrShow && !page.qrScan)
@@ -287,7 +290,12 @@ ShortPage {
             if (data.state === "cancelled") reason = data.reason || ""
         }
         // no code could be made for this verification: the emoji remain
-        onErrorOccurred: if (cmd === "verification_show_qr" && page.phase === "ready") page.showFailed = true
+        onErrorOccurred: {
+            if (cmd === "verification_show_qr" && page.phase === "ready") page.showFailed = true
+            // no request went out: the page said "Waiting…" with its
+            // spinner for good (the error notice was gone in seconds)
+            if (cmd === "verification_request_self" && page.waiting) page.failure = app.friendlyError(cmd, message)
+        }
         onSas: {
             if (data.flow_id !== flowId) return
             phase = data.state

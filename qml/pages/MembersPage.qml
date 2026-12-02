@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import "../components"
 import "../markup.js" as Markup
 
 // A room's members, a search on top that narrows them by name or Matrix
@@ -73,13 +74,12 @@ Page {
         return qsTrId("rustrx-se-members-banned")
     }
 
-    function powerLabel(m) {
-        //% "owner"
-        if (m.role === "creator") return qsTrId("rustrx-la-power-owner")
-        //% "admin"
-        if (m.role === "admin" || m.power === "infinite" || m.power >= Tunables.powerAdmin) return qsTrId("rustrx-la-power-admin")
-        //% "moderator"
-        if (m.role === "moderator" || m.power >= Tunables.powerModerator) return qsTrId("rustrx-la-power-moderator")
+    // the people with a role: owner, admin or moderator (by their level
+    // where the server names no role); members have none
+    function roleName(m) {
+        if (m.role === "creator") return qsTrId("rustrx-la-role-creator")
+        if (m.role === "admin" || m.power === "infinite" || m.power >= Tunables.powerAdmin) return qsTrId("rustrx-la-role-admin")
+        if (m.role === "moderator" || m.power >= Tunables.powerModerator) return qsTrId("rustrx-la-role-moderator")
         return ""
     }
 
@@ -141,26 +141,29 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("UserPage.qml"),
                                           { userId: modelData.user_id, roomId: page.roomId, name: modelData.name || "" })
 
-                Column {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * x
-                    anchors.verticalCenter: parent.verticalCenter
-                    Label {
-                        width: parent.width
-                        truncationMode: TruncationMode.Fade
-                        textFormat: Text.StyledText
-                        text: rustrx.emojify(Markup.escaped(modelData.name || modelData.user_id),
-                                             Math.round(font.pixelSize * Tunables.emojiScaleList))
-                              + (page.powerLabel(modelData).length ? "  ·  " + page.powerLabel(modelData) : "")
-                        color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
+                RowTexts {
+                    anchors {
+                        left: parent.left
+                        leftMargin: Theme.horizontalPageMargin
+                        right: role.visible ? role.left : parent.right
+                        rightMargin: role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
                     }
-                    Label {
-                        width: parent.width
-                        truncationMode: TruncationMode.Fade
-                        text: modelData.user_id
-                        font.pixelSize: Theme.fontSizeExtraSmall
-                        color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    }
+                    richText: true
+                    text: rustrx.emojify(Markup.escaped(modelData.name || modelData.user_id),
+                                         Math.round(Theme.fontSizeMedium * Tunables.emojiScaleList))
+                    description: modelData.user_id
+                    highlighted: row.highlighted
+                }
+                // the role at the row's end, as the room's permissions page
+                // lists its staff (it was a lowercase tag after the name)
+                Label {
+                    id: role
+                    anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                    visible: text.length > 0
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.secondaryHighlightColor
+                    text: page.roleName(modelData)
                 }
 
                 Component {

@@ -37,6 +37,9 @@ ListItem {
     // from the page, measured once for all rows: the height of the
     // preview's first line
     property real previewLineHeight
+    // the preview's state icons: size and colour
+    readonly property color previewIconColor: highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+    readonly property real previewIconSize: Theme.fontSizeSmall * Tunables.metaTextScale
     // how the picture is rounded (Tunables.avatarRounding, the page's debug
     // override): "layer" a layer with RoundMask, "texture" RoundMaskTexture
     // over the hidden Image, "provider" pre-rounded by image://rxavatar,
@@ -373,7 +376,14 @@ ListItem {
         }
     }
 
-    Column {
+    // the name (emoji in it as Twemoji pictures, rendered by the model),
+    // then the last message (1 to 3 lines, the last faded). The room's
+    // state leads the preview's first line: a handset while a call runs, a
+    // crossed-out speaker when muted, a lock when encrypted, a check when
+    // one's own last message was read. Only the first line makes room for
+    // them, so the lines below start at the left edge. The topic or the
+    // state where there is no message yet.
+    RowTexts {
         id: textColumn
         anchors {
             left: avatar.right
@@ -383,118 +393,83 @@ ListItem {
         }
         // centred beside the picture in a one-line row, from the top when taller
         y: rowMargin + Math.max(0, (Theme.iconSizeLarge - height) / 2)
-
-        Label {
-            id: nameLabel
-            width: parent.width
-            // emoji in the name as Twemoji pictures, rendered by the model
-            textFormat: Text.StyledText
-            text: model.name_html
-            truncationMode: TruncationMode.Fade
-            font.pixelSize: nameSize
-            font.bold: hasUnread
-            color: item.highlighted ? Theme.highlightColor : Theme.primaryColor
-        }
-
-        // the last message (1 to 3 lines, the last faded). The room's state
-        // leads its first line: a handset while a call runs, a crossed-out
-        // speaker when muted, a lock when
-        // encrypted, a check when one's own last message was read. Only the
-        // first line makes room for them (lineLaidOut), so the lines below
-        // start at the left edge. The topic or the state where there is no
-        // message yet.
-        Item {
-            width: parent.width
-            height: preview.height
-            readonly property color iconColor: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-            readonly property real iconSize: Theme.fontSizeSmall * Tunables.metaTextScale
-
-            Row {
-                id: statusIcons
-                spacing: Theme.paddingSmall
-                // centred on the preview's first line
-                y: (item.previewLineHeight - height) / 2
-                // a call is running in the room: the plain handset, as the
-                // room page shows it (the incoming-call arrow read as "someone
-                // is calling you", 0.8 audit)
-                Image {
-                    visible: model.in_call === true && !invited
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "image://theme/icon-m-call?" + Theme.highlightColor
-                    sourceSize.width: parent.parent.iconSize
-                    sourceSize.height: parent.parent.iconSize
-                }
-                // muted: the crossed-out speaker; the stop sign read as
-                // "blocked", next to Ignored users (0.8 audit). Its glyph
-                // fills more of its canvas than the lock: a tenth smaller
-                Image {
-                    visible: model.muted === true && !invited
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "image://theme/icon-m-speaker-mute?" + parent.parent.iconColor
-                    sourceSize.width: Math.round(parent.parent.iconSize * 0.9)
-                    sourceSize.height: Math.round(parent.parent.iconSize * 0.9)
-                }
-                Image {
-                    visible: model.encrypted && !invited
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "image://theme/icon-s-secure?" + parent.parent.iconColor
-                    sourceSize.width: parent.parent.iconSize
-                    sourceSize.height: parent.parent.iconSize
-                }
-                // one's own last message was read
-                Label {
-                    visible: model.own_read === true && !invited
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "\u2713"
-                    font.pixelSize: Theme.fontSizeSmall * Tunables.readCheckScale
-                    color: item.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor
-                }
+        highlighted: item.highlighted
+        richText: true
+        text: model.name_html
+        titleSize: nameSize
+        titleBold: hasUnread
+        richDescription: true
+        descriptionSize: Theme.fontSizeSmall * Tunables.metaTextScale
+        descriptionLines: Math.max(1, Math.min(Tunables.previewLinesMax, app.previewLines))
+        keepSecondLine: true
+        // what the first line leaves free for the icons
+        descriptionIndent: statusIcons.width > 0 ? statusIcons.width + Theme.paddingSmall : 0
+        lead: Row {
+            id: statusIcons
+            spacing: Theme.paddingSmall
+            // centred on the preview's first line
+            y: (item.previewLineHeight - height) / 2
+            // a call is running in the room: the plain handset, as the
+            // room page shows it (the incoming-call arrow read as "someone
+            // is calling you", 0.8 audit)
+            Image {
+                visible: model.in_call === true && !invited
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-call?" + Theme.highlightColor
+                sourceSize.width: item.previewIconSize
+                sourceSize.height: item.previewIconSize
             }
-
+            // muted: the crossed-out speaker; the stop sign read as
+            // "blocked", next to Ignored users (0.8 audit). Its glyph
+            // fills more of its canvas than the lock: a tenth smaller
+            Image {
+                visible: model.muted === true && !invited
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-speaker-mute?" + item.previewIconColor
+                sourceSize.width: Math.round(item.previewIconSize * 0.9)
+                sourceSize.height: Math.round(item.previewIconSize * 0.9)
+            }
+            Image {
+                visible: model.encrypted && !invited
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-s-secure?" + item.previewIconColor
+                sourceSize.width: item.previewIconSize
+                sourceSize.height: item.previewIconSize
+            }
+            // one's own last message was read
             Label {
-                id: preview
-                // what the first line leaves free for the icons
-                readonly property real indent: statusIcons.width > 0 ? statusIcons.width + Theme.paddingSmall : 0
-                width: parent.width
-                wrapMode: Text.Wrap
-                maximumLineCount: Math.max(1, Math.min(Tunables.previewLinesMax, app.previewLines))
-                truncationMode: TruncationMode.Fade
-                // what Silica's Fade does here (the last of several lines
-                // elided, one line cut), but not decided from lineCount:
-                // that read the layout its own choice changes, a binding
-                // loop on _elideText in every row at start
-                elide: maximumLineCount > 1 ? Text.ElideRight : Text.ElideNone
-                font.pixelSize: Theme.fontSizeSmall * Tunables.metaTextScale
-                color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                textFormat: Text.StyledText
-                onLineLaidOut: if (line.number === 0) { line.x += indent; line.width -= indent }
-                text: {
-                    // a new indent needs a new layout (Qt 5.6 has no forceLayout)
-                    var unused = indent
-                    //% "Invitation. Tap to accept or decline."
-                    if (invited) return qsTrId("rustrx-la-invitation")
-                    // a space: its topic, else how many rooms it holds
-                    //: %n the rooms in a space
-                    //% "%n rooms"
-                    if (model.is_space) return model.topic && model.topic.length ? Markup.escaped(model.topic).replace(/\s+/g, " ")
-                                                                                   : qsTrId("rustrx-la-space-rooms", model.children || 0)
-                    //% "Replaced by a new room. Tap to go there."
-                    if (model.replaced_by && model.replaced_by.length) return qsTrId("rustrx-la-replaced")
-                    if (model.preview && model.preview.length) {
-                        var who = model.preview_sender
-                                  ? "<font color=\"" + (item.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor)
-                                    + "\">" + Markup.escaped(model.preview_sender) + ":</font> " : ""
-                        // the message with its emoji as pictures, rendered by the
-                        // model: a press (the highlight) only redoes the sender's colour
-                        return who + model.preview_html
-                    }
-                    if (model.topic && model.topic.length) return Markup.escaped(model.topic).replace(/\s+/g, " ")
-                    return model.encrypted
-                            //% "Encrypted"
-                            ? qsTrId("rustrx-la-encrypted")
-                            : ""
-                }
+                visible: model.own_read === true && !invited
+                anchors.verticalCenter: parent.verticalCenter
+                text: "\u2713"
+                font.pixelSize: Theme.fontSizeSmall * Tunables.readCheckScale
+                color: item.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor
             }
+        }
+        description: {
+            // a new indent needs a new layout (Qt 5.6 has no forceLayout)
+            var unused = descriptionIndent
+            //% "Invitation. Tap to accept or decline."
+            if (invited) return qsTrId("rustrx-la-invitation")
+            // a space: its topic, else how many rooms it holds
+            //: %n the rooms in a space
+            //% "%n rooms"
+            if (model.is_space) return model.topic && model.topic.length ? Markup.escaped(model.topic).replace(/\s+/g, " ")
+                                                                           : qsTrId("rustrx-la-space-rooms", model.children || 0)
+            //% "Replaced by a new room. Tap to go there."
+            if (model.replaced_by && model.replaced_by.length) return qsTrId("rustrx-la-replaced")
+            if (model.preview && model.preview.length) {
+                var who = model.preview_sender
+                          ? "<font color=\"" + (item.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor)
+                            + "\">" + Markup.escaped(model.preview_sender) + ":</font> " : ""
+                // the message with its emoji as pictures, rendered by the
+                // model: a press (the highlight) only redoes the sender's colour
+                return who + model.preview_html
+            }
+            if (model.topic && model.topic.length) return Markup.escaped(model.topic).replace(/\s+/g, " ")
+            return model.encrypted
+                    //% "Encrypted"
+                    ? qsTrId("rustrx-la-encrypted")
+                    : ""
         }
     }
 

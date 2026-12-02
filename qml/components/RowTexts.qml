@@ -20,26 +20,67 @@ import Sailfish.Silica 1.0
 // The two text lines of a list row: a title and a smaller second line,
 // faded at the end, lit while the row is pressed. Six rows had drifted
 // apart in sizes and colours (0.8 audit). Anchor it in the row; set
-// `highlighted` from the row.
+// `highlighted` from the row. The room list and the member list set the
+// rest: names with their emoji as pictures, the room list's sizes, and
+// its preview of up to three lines led by the room's state icons.
 Column {
+    id: texts
     property alias text: first.text
     property alias description: second.text
     property bool highlighted
     // a title in the row's accent (the shown account, a joined room)
     property bool accent
+    // styled text (a name with its emoji as pictures, escaped by the
+    // caller) in the title and in the second line
+    property bool richText
+    property bool richDescription
+    // the title's size, bold (the room list: a tad larger, bold while unread)
+    property real titleSize: Theme.fontSizeMedium
+    property bool titleBold
+    // the second line's size and how many lines it may wrap to (the last
+    // one ends in "…" as Silica's Fade does it, one line fades)
+    property real descriptionSize: Theme.fontSizeExtraSmall
+    property int descriptionLines: 1
+    // room at the start of the second line's first line for what leads it
+    // (`lead`, placed at the second line's top left)
+    property real descriptionIndent
+    property alias lead: leadSlot.data
+    // the second line's height kept while it is empty (the room list's
+    // rows keep their shape for a room with nothing to preview)
+    property bool keepSecondLine
 
     Label {
         id: first
         width: parent.width
+        textFormat: texts.richText ? Text.StyledText : Text.PlainText
         truncationMode: TruncationMode.Fade
-        color: parent.highlighted || parent.accent ? Theme.highlightColor : Theme.primaryColor
+        font.pixelSize: texts.titleSize
+        font.bold: texts.titleBold
+        color: texts.highlighted || texts.accent ? Theme.highlightColor : Theme.primaryColor
     }
-    Label {
-        id: second
-        visible: text.length > 0
+    Item {
         width: parent.width
-        truncationMode: TruncationMode.Fade
-        font.pixelSize: Theme.fontSizeExtraSmall
-        color: parent.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+        height: second.height
+        visible: second.text.length > 0 || texts.keepSecondLine
+
+        Item { id: leadSlot }
+        Label {
+            id: second
+            width: parent.width
+            textFormat: texts.richDescription ? Text.StyledText : Text.PlainText
+            wrapMode: texts.descriptionLines > 1 || texts.richDescription ? Text.Wrap : Text.NoWrap
+            maximumLineCount: Math.max(1, texts.descriptionLines)
+            truncationMode: TruncationMode.Fade
+            // what Silica's Fade does (the last of several lines elided, one
+            // line cut), but not decided from lineCount: that reads the
+            // layout its own choice changes, a binding loop on _elideText
+            elide: texts.descriptionLines > 1 ? Text.ElideRight : Text.ElideNone
+            font.pixelSize: texts.descriptionSize
+            color: texts.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+            onLineLaidOut: if (line.number === 0 && texts.descriptionIndent > 0) {
+                line.x += texts.descriptionIndent
+                line.width -= texts.descriptionIndent
+            }
+        }
     }
 }
