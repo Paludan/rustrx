@@ -38,6 +38,10 @@ notifying on its own, and shows them apart or all in one list. What cannot
 be undone sits apart, under a "Danger Zone" header at the end of its page,
 and a message's long-press menu can be put in your own order.
 
+![Rustrx 0.8.8 on the Jolla Phone 2026: chat effects over a chat, hearts, then confetti, then snow, sent with /hearts, /confetti and /snowfall; Settings' Accounts tab with Left rooms, Connection and the new Custom emoji section holding Create emoji from image and Emoji and sticker packs, the magnifying glass beside the tabs; the settings search for "share" listing Share the debug log and others with their place; the Accounts tab's own picture, status "Automatic", a status message and the security ring](screenshots/rustrx-0.8.8-effects-settings.jpg)
+
+![Rustrx 0.8.8 on the Jolla Phone 2026: the room list's filter menu with Unread, Mentions and Filter by space; ":sm" in the message field listing matching emoji; "#" listing rooms to mention; a room's page with Jump to a date and Media and files; the camera, which records videos too; a voice message being recorded](screenshots/rustrx-0.8.8-filters-composer-camera.jpg)
+
 ![Rustrx 0.8.5: Settings' Accounts tab ending in Debug log, and "Danger Zone" above "Log out now"; a room's page with "Ring me in this room", and "Danger Zone" above "Leave room"; a message's long-press menu with the reactions row, Reply, Reply in thread, Copy text, Select text, Copy link and More…; the "Longpress option order" page with Edit, Reply and Reply in thread above the More… line and the other entries below it; the menu after reordering, with Reply and Reply in thread above More…](screenshots/rustrx-0.8.5-danger-zone-menu-order.jpg)
 
 ![Rustrx 0.7.0 on the Pro¹-X: the account menu with three accounts above all accounts' rooms in one list, each row with its account's colour as a bar at its edge; Link a new device showing its QR code with "Valid for 56 s"; the account service's "Access granted" page in the browser after the new phone was let in](screenshots/rustrx-0.7.0-accounts-qr.jpg)
