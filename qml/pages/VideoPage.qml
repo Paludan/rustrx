@@ -56,6 +56,9 @@ Page {
         source: page.source.length ? "file://" + page.source : ""
         autoPlay: true
         onErrorChanged: if (error !== MediaPlayer.NoError) console.warn("video: player error", error, errorString)
+        // it showed frames once: a later error is not "cannot be played"
+        property bool played
+        onPositionChanged: if (position > 0) played = true
         MouseArea {
             anchors.fill: parent
             onClicked: video.playbackState === MediaPlayer.PlayingState ? video.pause() : video.play()
@@ -80,10 +83,12 @@ Page {
         // metadata track: "meta/x-gst-fourcc-mebx decoder"; dodoradio, and
         // a red text over a running video, Paludan): only a video that does
         // not play says so
-        visible: video.status === MediaPlayer.InvalidMedia
+        // and once it has played, never: at its end the player stops with
+        // that error still set (dodoradio, 0.8.8.1)
+        visible: !video.played && (video.status === MediaPlayer.InvalidMedia
                  || (video.error !== MediaPlayer.NoError && video.playbackState !== MediaPlayer.PlayingState
                      && video.status !== MediaPlayer.Loaded && video.status !== MediaPlayer.Buffered
-                     && video.status !== MediaPlayer.Buffering)
+                     && video.status !== MediaPlayer.Buffering))
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
         color: Theme.errorColor
