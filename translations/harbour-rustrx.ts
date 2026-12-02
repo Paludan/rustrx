@@ -4488,6 +4488,11 @@
         <extracomment>camera page while verifying: the code seen belongs to something else</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-qr-scan-keys-mismatch">
+        <source>This code does not match the other device&apos;s keys. It may come from a different device, or someone may be pretending to be it. Do not verify: go back and cancel.</source>
+        <extracomment>camera page while verifying: the code is this verification&apos;s, but its keys are not the other device&apos;s</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-qr-scan-verify">
         <source>Point the camera at the QR code the other device shows.</source>
         <extracomment>camera page while verifying, at the bottom</extracomment>

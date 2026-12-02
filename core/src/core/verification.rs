@@ -43,6 +43,22 @@ fn code_for_flow(flow: &str, data: &str) -> Result<QrVerificationData> {
     Ok(code)
 }
 
+/// The error text the camera page knows a code with the wrong keys by
+/// (the author, 12-02: its own text). The code is this verification's,
+/// but the keys in it are not the ones the other device has: a different
+/// device, or someone pretending to be it. The SDK does not cancel then.
+pub(crate) const KEYS_MISMATCH: &str = "keys-mismatch: the code's keys are not the other device's";
+
+/// A scan refused for its keys, as the marker above; other refusals keep
+/// the SDK's own text.
+fn scan_refusal(e: &matrix_sdk::Error) -> Option<&'static str> {
+    match e {
+        matrix_sdk::Error::QrCodeScanError(s)
+            if matches!(**s, matrix_sdk_base::crypto::ScanError::KeyMismatch { .. }) => Some(KEYS_MISMATCH),
+        _ => None,
+    }
+}
+
 /// A QR verification's state for the log.
 fn qr_state_name(state: &QrVerificationState) -> &'static str {
     match state {
@@ -420,7 +436,12 @@ impl Core {
     /// that is not this verification's is an error, and the camera looks on.
     pub(crate) async fn verification_scan_qr(&self, flow: &str, data: &str) -> Result<()> {
         let code = code_for_flow(flow, data)?;
-        self.request(flow).await?.scan_qr_code(code).await?.context("this verification cannot take a code now")?;
+        let scanned = self.request(flow).await?.scan_qr_code(code).await;
+        let scanned = scanned.map_err(|e| match scan_refusal(&e) {
+            Some(marker) => anyhow!(marker),
+            None => anyhow::Error::from(e),
+        })?;
+        scanned.context("this verification cannot take a code now")?;
         Ok(())
     }
 
@@ -440,6 +461,19 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A code with the wrong keys gets the marker the camera page shows
+    /// its own text for; another scan error keeps the SDK's text.
+    /// Planted-bug: return None for KeyMismatch in scan_refusal.
+    #[test]
+    fn wrong_keys_are_told_apart() {
+        use matrix_sdk_base::crypto::ScanError;
+        let wrong = matrix_sdk::Error::from(ScanError::KeyMismatch { expected: "a".into(), found: "b".into() });
+        assert_eq!(scan_refusal(&wrong), Some(KEYS_MISMATCH));
+        let other = matrix_sdk::Error::from(ScanError::MissingCrossSigningIdentity(
+            matrix_sdk::ruma::owned_user_id!("@a:localhost")));
+        assert_eq!(scan_refusal(&other), None);
+    }
 
     /// A verification code (the SDK's own example) drawn as Rustrx draws
     /// it, read back by the scanner's decoder, and sent on padded as Qt's

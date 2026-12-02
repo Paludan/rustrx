@@ -177,3 +177,47 @@ void ShareAdaptor::copied(const QStringList &files, const QString &text)
 {
     m_owner->receiveShare(files, text);
 }
+
+QVariant ShareAdaptor::unwrap(const QVariant &v)
+{
+    if (v.userType() == qMetaTypeId<QDBusVariant>())
+        return unwrap(v.value<QDBusVariant>().variant());
+    if (v.userType() == qMetaTypeId<QDBusArgument>()) {
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        if (arg.currentType() == QDBusArgument::ArrayType) {
+            if (arg.currentSignature() == QLatin1String("ay")) {
+                // the bus takes up to a GB: reading stops just past the
+                // share's cap, and share() refuses what got there
+                QByteArray bytes;
+                arg.beginArray();
+                while (!arg.atEnd() && bytes.size() <= Keys::kShareMaxBytes) {
+                    uchar b = 0;
+                    arg >> b;
+                    bytes.append(char(b));
+                }
+                arg.endArray();
+                return bytes;
+            }
+            if (arg.currentSignature().startsWith(QLatin1String("a{"))) {
+                QVariantMap map;
+                arg >> map;
+                return map;
+            }
+            QVariantList list;
+            arg.beginArray();
+            while (!arg.atEnd()) {
+                QVariant item;
+                arg >> item;
+                list << unwrap(item);
+            }
+            arg.endArray();
+            return list;
+        }
+        if (arg.currentType() == QDBusArgument::MapType) {
+            QVariantMap map;
+            arg >> map;
+            return map;
+        }
+    }
+    return v;
+}

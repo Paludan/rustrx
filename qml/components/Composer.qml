@@ -764,9 +764,15 @@ Column {
             width: Math.max(Theme.itemSizeLarge, sendLabel.implicitWidth + 2 * Theme.paddingLarge)
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.send()
+            // the label keeps its one-line place, measured from the bottom,
+            // so a long message never pushes it out of view (the author,
+            // 12-02: bottom-aligned, not centred on the message's height)
+            property real oneLine: Theme.itemSizeSmall
+            onHeightChanged: if (height > 0 && input._editor.lineCount <= 1) oneLine = height
             Label {
                 id: sendLabel
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(sendButton.height - (sendButton.oneLine + height) / 2)
                 //% "React"
                 text: composer.mode === "react" ? qsTrId("rustrx-bt-react")
                 //% "Save"

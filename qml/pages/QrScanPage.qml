@@ -95,9 +95,18 @@ Page {
             pageStack.pop()
         }
         onErrorOccurred: if (page.verifyFlow.length && cmd === "verification_scan_qr" && page.sent) {
-            //: camera page while verifying: the code seen belongs to something else
-            //% "This is not the other device's verification code."
-            page.refusal = qsTrId("rustrx-la-qr-scan-not-verification")
+            // the right verification's code with keys that are not the other
+            // device's (core KEYS_MISMATCH, the author 12-02): its own text
+            if (message.indexOf("keys-mismatch:") === 0) {
+                //: camera page while verifying: the code is this verification's, but its keys are not the other device's
+                //% "This code does not match the other device's keys. It may come from a different device, or someone may be pretending to be it. Do not verify: go back and cancel."
+                page.refusal = qsTrId("rustrx-la-qr-scan-keys-mismatch")
+                return          // no second look: the text stays until Back
+            } else {
+                //: camera page while verifying: the code seen belongs to something else
+                //% "This is not the other device's verification code."
+                page.refusal = qsTrId("rustrx-la-qr-scan-not-verification")
+            }
             again.restart()
         }
         onLoginError: {
