@@ -77,9 +77,10 @@ public:
     void setRoomAvatar(const QString &roomId, const QString &path);
     void setOwnAvatar(const QString &path);
     void setOwnRoomAvatar(const QString &roomId, const QString &path);
-    // a picture into the user's own emoji under the shortcode: square,
-    // small (EmojiPicture.h), then the core's add_user_emote_file
-    void addEmojiFrom(const QString &path, const QString &shortcode);
+    // a picture into the user's own emoji (or `pack`: room_id, state_key,
+    // type) under the shortcode: square, small (EmojiPicture.h), then the
+    // core's add_user_emote_file
+    void addEmojiFrom(const QString &path, const QString &shortcode, const QVariantMap &pack = QVariantMap());
     // where the crop dialog writes its square (the outgoing folder); away
     // once the dialog is destroyed
     QString emojiCropPath() const;

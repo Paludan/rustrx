@@ -260,6 +260,7 @@ mod link_preview;
 mod location;
 mod media_cache;
 mod moderation;
+mod pack_edit;
 mod packs;
 mod polls;
 mod presence;

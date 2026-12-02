@@ -1180,11 +1180,13 @@ ApplicationWindow {
     // crop is done; the square's file goes after them.
     property Component _emojiCrop
     QtObject { id: emojiFlow }
-    function makeEmoji(path, back, replacing) {
+    // `pack`: a room's pack the picture goes into (room_id, state_key,
+    // type; the pack editor), null for one's own
+    function makeEmoji(path, back, replacing, pack) {
         var file = String(path).indexOf("file://") === 0 ? String(path).slice(7) : String(path)
         if (!_emojiCrop) _emojiCrop = Qt.createComponent(Qt.resolvedUrl("pages/EmojiCropDialog.qml"))
         var naming = Qt.createComponent(Qt.resolvedUrl("pages/NewEmojiDialog.qml"))
-        var props = { path: file, acceptDestination: back, acceptDestinationAction: PageStackAction.Pop }
+        var props = { path: file, acceptDestination: back, acceptDestinationAction: PageStackAction.Pop, pack: pack || null }
         var crop = null
         if (_emojiCrop.status !== Component.Ready) {
             console.log("emoji: no crop dialog, the middle square:", _emojiCrop.errorString())
@@ -1221,6 +1223,12 @@ ApplicationWindow {
     Connections {
         target: rustrx
         onEmoteAdded: {
+            if (roomId.length) {
+                //: %1 the shortcode an image got in a room's pack (the pack editor)
+                //% "Added :%1: to the pack"
+                Notices.show(qsTrId("rustrx-no-pack-image-added").arg(shortcode), Notice.Short)
+                return
+            }
             //: %1 the shortcode a custom emoji got in the user's own pack
             //% "Added :%1: to your emoji"
             Notices.show(qsTrId("rustrx-no-emote-added").arg(shortcode), Notice.Short)

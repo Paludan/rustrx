@@ -10,6 +10,7 @@ var entries = [
     { key: "own-picture", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-he-own-picture", texts: [], when: "" },
     { key: "display-name", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-display-name", texts: [], when: "" },
     { key: "make-emoji", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-me-make-emoji", texts: [], when: "" },
+    { key: "emoji-packs", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-he-packs", texts: [], when: "" },
     { key: "presence", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-presence", texts: ["rustrx-me-presence-auto", "rustrx-la-presence-online-off", "rustrx-la-presence-auto-hint", "rustrx-me-presence-online", "rustrx-la-presence-online-hint", "rustrx-me-presence-away", "rustrx-me-presence-offline"], when: "" },
     { key: "status-message", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-status-message", texts: [], when: "" },
     { key: "account-notifications-on", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-bt-account-notifications-on", texts: [], when: "rustrx.notificationsOff" },

@@ -188,8 +188,35 @@ impl Core {
             FetchEmote { mxc } => self.fetch_emote(&mxc).await,
             UrlPreview { room_id, link, mode } => self.url_preview(&room_id, &link, &mode).await,
             ImagePacks { room_id } => self.image_packs(&room_id).await,
-            AddUserEmote { shortcode, mxc } => self.add_user_emote(&shortcode, &mxc).await,
-            AddUserEmoteFile { shortcode, path, w, h } => self.add_user_emote_file(&shortcode, &path, w, h).await,
+            AddUserEmote { shortcode, mxc, room_id, state_key, pack_type } => {
+                match pack_edit::PackTarget::from_fields(room_id.as_deref(), state_key.as_deref(), pack_type.as_deref()) {
+                    Ok(t) => self.add_user_emote(&shortcode, &mxc, &t).await,
+                    Err(e) => Err(e),
+                }
+            }
+            AddUserEmoteFile { shortcode, path, w, h, room_id, state_key, pack_type } => {
+                match pack_edit::PackTarget::from_fields(room_id.as_deref(), state_key.as_deref(), pack_type.as_deref()) {
+                    Ok(t) => self.add_user_emote_file(&shortcode, &path, w, h, &t).await,
+                    Err(e) => Err(e),
+                }
+            }
+            PackList => self.pack_list().await,
+            PackCreate { name, room_id } => self.pack_create(room_id.as_deref(), &name).await,
+            PackEdit { op, room_id, state_key, pack_type, shortcode, to, emoticon, sticker } => {
+                match pack_edit::PackTarget::from_fields(room_id.as_deref(), state_key.as_deref(), pack_type.as_deref()) {
+                    Ok(t) => self.pack_edit(&t, &op, shortcode.as_deref(), to.as_deref(), emoticon, sticker).await,
+                    Err(e) => Err(e),
+                }
+            }
+            PackRemove { room_id, state_key, pack_type } => {
+                match pack_edit::PackTarget::from_fields(room_id.as_deref(), state_key.as_deref(), pack_type.as_deref()) {
+                    Ok(t) => self.pack_remove(&t).await,
+                    Err(e) => Err(e),
+                }
+            }
+            PackEnable { room_id, state_key, pack_type, enabled } => {
+                self.set_pack_enabled(&room_id, &state_key, &pack_type, enabled).await
+            }
 
             // --- rooms (rooms.rs, spaces.rs) ---
             GetNotificationMode { room_id } => self.notification_mode(&room_id).await,

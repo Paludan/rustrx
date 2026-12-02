@@ -83,7 +83,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `place_saved` | `path` (a staged file: in a folder of its own under the staging folder `auto_save_config` named), `dest_dir`, `event_id`, `auto?` (a new file in `dest_dir` under the staged name or, taken, with the event id before it; the staged copy goes either way, auto_save.rs; `auto`: one saved by itself, whose failure is only logged) | `media_placed` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
 | `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
-| `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed |
+| `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed. Both names are read: `im.ponies.room_emotes` and `m.room.image_pack` (state), `im.ponies.emote_rooms` and `m.image_pack.rooms` (the enabled lists, each naming packs of its own type), `im.ponies.user_emotes` (the own pack; the spec has no stable one) |
 | `room_preview` | `room_or_alias`, `via?` | `room_preview` |
 | `knock` | `room_or_alias`, `reason?`, `via?` | `knocked` |
 | `room_link` | `room_id` | `room_link` |
@@ -93,8 +93,15 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `space_leave` | `space_id`, `with_rooms?` | `rooms` |
 | `knock_answer` | `room_id`, `user_id`, `accept`, `ban?`, `reason?` | `knock_requests` |
 | `knock_seen` | `room_id`, `user_ids` | `knock_requests` |
-| `add_user_emote` | `shortcode`, `mxc` | `emote_added` |
-| `add_user_emote_file` | `shortcode`, `path` (a picture the UI prepared in its outgoing folder, at most 256 KiB, removed after the upload), `w?`, `h?` | `emote_added` (uploaded unencrypted, as every pack image) |
+| `add_user_emote` | `shortcode` (kept to the spec's grammar: letters, digits, `-`, `_`, at most 100 bytes; `emoji` where nothing of it is left), `mxc`, `room_id?`, `state_key?`, `pack_type?` (a room's pack, which the user may change; without `room_id` one's own pack, made by its first picture; `state_key` or a room pack type without `room_id` is refused, never taken as the own pack) | `emote_added`, `pack_changed`; the same picture already in the pack keeps its name, usage and text |
+| `add_user_emote_file` | `shortcode`, `path` (a picture the UI prepared in its outgoing folder, at most 256 KiB, removed after the upload), `w?`, `h?`, `room_id?`, `state_key?`, `pack_type?` (as `add_user_emote`) | `emote_added`, `pack_changed` (uploaded unencrypted, as every pack image) |
+| `pack_list` | | `pack_list` (the pack editor; the enabled lists and the own pack are asked of the server) |
+| `pack_create` | `name`, `room_id?` (a room where the user may send `im.ponies.room_emotes`; without it one's own pack, refused where one exists) | `pack_changed`; a room pack is written as `im.ponies.room_emotes`, its state key from the name (the shortcode grammar, lower case, a number added when a pack of either type has it) |
+| `pack_edit` | `op` (`rename_pack` with `to`, an empty one removes the name; `rename_image` with `shortcode`, `to`, refused when taken or not in the grammar; `remove_image` with `shortcode`; `usage` with `shortcode`, `emoticon`, `sticker`, at least one true), `room_id?`, `state_key?`, `pack_type?` (the pack, as `add_user_emote`) | `pack_changed` |
+| `pack_remove` | `room_id?`, `state_key?`, `pack_type?` (the pack: its content becomes `{}`; a room's is also taken out of the enabled list of its type) | `pack_changed` (`exists` false), `pack_enabled` for a room's |
+| `pack_enable` | `room_id`, `state_key`, `pack_type` (`im.ponies.room_emotes` goes into `im.ponies.emote_rooms`, `m.room.image_pack` into `m.image_pack.rooms`), `enabled` | `pack_enabled` |
+
+Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest content is read from the server (the account data, or the room's state event; only a 404 counts as none), changed in the one field it is about, every other field kept (on the content, the `pack` object and the images; other entries of an enabled list keep their inner objects), and written back to the type it was read from. A room pack is written only where the power levels let the user send that state event.
 | `event_source` | `room_id`, `event_id` | `event_source` |
 | `edit_history` | `room_id`, `event_id` (a loaded message) | `edit_history`; the edits are asked of the server (relations of type `m.replace`, up to 10 pages of 50) |
 | `thread_list` | `room_id` | `thread_list` (live until `close_thread_list`) |
@@ -259,7 +266,10 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
 | `room_media` | `room_id`, `pictures` (images and videos), `files` (files and audio files; voice messages are in neither), each oldest first as timeline items; `loading` (a page is on its way), `more` (older ones can be asked for) |
 | `image_packs` | `room_id`, `packs` (`id`, `name`, `source` user/global/room, `avatar_mxc`, `images`: `shortcode`, `mxc`, `body`, `info`, `emoticon`, `sticker`) |
-| `emote_added` | `shortcode` (as stored, a number added when taken), `mxc` |
+| `emote_added` | `shortcode` (as stored, a number added when taken), `mxc`, `room_id` (only for a room's pack) |
+| `pack_list` | `user` (the own pack or null), `rooms` (room packs: of the joined rooms whose state the store has, the ones the picker kept, and every enabled one, those the server no longer has included with `exists` false), `can_create_in` (room ids where the user may add a pack). A pack: `type` (`im.ponies.user_emotes`, `im.ponies.room_emotes` or `m.room.image_pack`), `room_id`, `state_key`, `room_name`, `name` (its `display_name`, may be empty), `avatar_mxc`, `exists`, `can_edit`, `enabled` (room packs), `images` (`shortcode`, `mxc`, `body`, `emoticon`, `sticker`, the usage resolved as for `image_packs`) |
+| `pack_changed` | `pack` (as in `pack_list`, without `enabled`; `exists` false after `pack_remove`) |
+| `pack_enabled` | `room_id`, `state_key`, `type`, `enabled` |
 | `members` | `room_id`, `members`: `{user_id, name, power, role, membership}` (joined, invited, knocking and banned) |
 | `room_settings` | `room_id`, `own_level`, `role` (`creator`, `admin`, `moderator`, `member`), `version`, `version_default`, `versions` (stable ones, for those who may upgrade), `may` (`name`, `topic`, `avatar`, `join_rules`, `history`, `guest`, `encryption`, `server_acl`, `upgrade`, `aliases`, `pin`, `power_levels`, `space_child`, `invite`, `kick`, `ban`, `redact_other`, `notify_room`), `levels` (the fields of `set_level`, `events`: by type), `history_visibility`, `guests`, `encrypted`, `directory_public`, `canonical_alias`, `alt_aliases`, `server_acl` (`allow`, `deny`, `allow_ip_literals`, or null), `own_server`, `pinned`, `creators` |
 | `room_upgraded` | `room_id`, `replacement` |

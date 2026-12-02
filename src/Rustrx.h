@@ -517,8 +517,10 @@ public:
     // a picture from the phone as one's picture in one room only
     Q_INVOKABLE void setOwnRoomAvatar(const QString &roomId, const QString &path);
     // a picture (a chat's, or the gallery's, cropped square) as a custom
-    // emoji in one's own pack; where the crop dialog writes its square
-    Q_INVOKABLE void addEmojiFrom(const QString &path, const QString &shortcode);
+    // emoji in one's own pack, or in `pack` (room_id, state_key, type: a
+    // room's, from the pack editor); where the crop dialog writes its square
+    Q_INVOKABLE void addEmojiFrom(const QString &path, const QString &shortcode,
+                                  const QVariantMap &pack = QVariantMap());
     Q_INVOKABLE QString emojiCropPath() const;
     Q_INVOKABLE void dropEmojiCrop(const QString &path);
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
@@ -571,7 +573,13 @@ signals:
     // the image packs offered in a room (custom emoji and stickers)
     void imagePacks(const QString &roomId, const QVariantList &packs);
     void emoteReady(const QString &mxc, const QString &path);
-    void emoteAdded(const QString &shortcode);
+    // roomId: the room whose pack it went into, "" for one's own
+    void emoteAdded(const QString &shortcode, const QString &roomId);
+    // the pack editor (PacksPage): its list, a pack as written, a room
+    // pack turned on or off for every room
+    void packList(const QVariantMap &list);
+    void packChanged(const QVariantMap &pack);
+    void packEnabled(const QVariantMap &change);
     // someone calls (ring) or a group call starts (not ring); expiresMs: how
     // long it may ring
     // account: the key of the account it rings on

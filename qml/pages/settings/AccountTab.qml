@@ -295,6 +295,15 @@ SilicaFlickable {
             text: qsTrId("rustrx-me-make-emoji")
             onClicked: pageStack.push(emojiPicker)
         }
+        // the pack editor: one's own pack, room packs, which are on in
+        // every room (the author's spec, 12-02)
+        LinkRow {
+            objectName: "emoji-packs"
+            //: opens the editor of one's emoji and sticker packs
+            //% "Emoji and stickers"
+            text: qsTrId("rustrx-he-packs")
+            onClicked: pageStack.push(Qt.resolvedUrl("../PacksPage.qml"))
+        }
         Component {
             id: emojiPicker
             ImagePickerPage {

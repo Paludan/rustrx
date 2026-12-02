@@ -31,10 +31,14 @@ Dialog {
     property bool ready: true
     property bool cropFailed
 
-    // as the pack keeps it (packs.rs emote_code)
-    readonly property string code: codeField.text.replace(/[:\s]/g, "")
+    // a room's pack (room_id, state_key, type; the pack editor), null
+    // for one's own
+    property var pack: null
+
+    // as the pack keeps it (packs.rs emote_code: the spec's grammar)
+    readonly property string code: codeField.text.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100)
     canAccept: ready && code.length > 0
-    onAccepted: rustrx.addEmojiFrom(path, code)
+    onAccepted: rustrx.addEmojiFrom(path, code, pack || {})
 
     Column {
         width: parent.width

@@ -16,27 +16,63 @@ use std::path::Path;
 use tracing::Instrument;
 use crate::serialize::escape_html;
 
-const USER_EMOTES: &str = "im.ponies.user_emotes";
-/// A shortcode as the pack keeps it: no colons, no white space.
-fn emote_code(shortcode: &str) -> String {
-    shortcode.trim_matches(':').chars().filter(|c| !c.is_whitespace() && *c != ':').collect()
+pub(super) const USER_EMOTES: &str = "im.ponies.user_emotes";
+/// A shortcode as the pack keeps it: what the spec's grammar allows
+/// (letters, digits, "-" and "_", at most 100 bytes), the rest dropped.
+pub(super) fn emote_code(shortcode: &str) -> String {
+    shortcode.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(100).collect()
 }
-const EMOTE_ROOMS: &str = "im.ponies.emote_rooms";
-const ROOM_EMOTES: &str = "im.ponies.room_emotes";
+
+/// The shortcode a picture gets in a pack: as emote_code keeps it, or
+/// "emoji" where nothing of it is left (another client's emoji named in
+/// Cyrillic, say); None for no shortcode at all.
+pub(super) fn pack_code(shortcode: &str) -> Option<String> {
+    if shortcode.trim().trim_matches(':').trim().is_empty() {
+        return None;
+    }
+    let code = emote_code(shortcode);
+    Some(if code.is_empty() { "emoji".into() } else { code })
+}
+pub(super) const EMOTE_ROOMS: &str = "im.ponies.emote_rooms";
+pub(super) const ROOM_EMOTES: &str = "im.ponies.room_emotes";
+/// The stable names (Matrix 1.19, read by SDK 0.20): a room's pack, and
+/// the room packs enabled everywhere. There is no stable own pack.
+pub(super) const ROOM_PACK: &str = "m.room.image_pack";
+pub(super) const PACK_ROOMS: &str = "m.image_pack.rooms";
+
+/// A room pack event type, either name.
+pub(super) fn is_room_pack_type(kind: &str) -> bool {
+    kind == ROOM_EMOTES || kind == ROOM_PACK
+}
+
+/// The enabled list that names packs of this room pack type.
+pub(super) fn enabled_list_for(kind: &str) -> &'static str {
+    if kind == ROOM_PACK { PACK_ROOMS } else { EMOTE_ROOMS }
+}
+
+/// A room pack's id in the picker: room and state key, and the type for a
+/// stable one (the same state key may be in both types).
+pub(super) fn room_pack_id(room: &str, kind: &str, key: &str) -> String {
+    if kind == ROOM_PACK { format!("{room}/{ROOM_PACK}/{key}") } else { format!("{room}/{key}") }
+}
+
+/// An image's usage: its own, else the pack's; none at all is both.
+pub(super) fn image_usage(img: &Value, pack_usage: Option<&Vec<Value>>) -> (bool, bool) {
+    let usage = img.get("usage").and_then(Value::as_array).or(pack_usage);
+    let usage: Vec<&str> = usage.map(|u| u.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    (usage.is_empty() || usage.contains(&"emoticon"), usage.is_empty() || usage.contains(&"sticker"))
+}
 
 /// One pack as the UI takes it: its images with their usage resolved
 /// (an image without its own usage takes the pack's; none at all is both).
 fn pack_json(id: &str, source: &str, content: &Value) -> Option<Value> {
     let images = content.get("images")?.as_object()?;
     let pack = content.get("pack");
-    let pack_usage = pack.and_then(|p| p.get("usage")).and_then(Value::as_array).cloned();
+    let pack_usage = pack.and_then(|p| p.get("usage")).and_then(Value::as_array);
     let mut out = Vec::new();
     for (code, img) in images {
         let Some(url) = img.get("url").and_then(Value::as_str).filter(|u| u.starts_with("mxc://")) else { continue };
-        let usage = img.get("usage").and_then(Value::as_array).cloned().or_else(|| pack_usage.clone());
-        let usage: Vec<&str> = usage.as_ref().map(|u| u.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        let emoticon = usage.is_empty() || usage.contains(&"emoticon");
-        let sticker = usage.is_empty() || usage.contains(&"sticker");
+        let (emoticon, sticker) = image_usage(img, pack_usage);
         out.push(json!({
             "shortcode": code, "mxc": url,
             "body": img.get("body").and_then(Value::as_str).unwrap_or(code),
@@ -93,8 +129,10 @@ const PACKS_TTL: u64 = 24 * 60 * 60;
 
 /// Keys of the answers kept in the account's store (encrypted with it,
 /// removed with it at logout): one per room, one for the enabled packs.
-const STORE_ROOM_KEY: &str = "rustrx.packs.v1.room:";
-const STORE_GLOBAL_KEY: &[u8] = b"rustrx.packs.v1.global";
+/// v2: with the event type (both the unstable and the stable name are
+/// read since 0.8.8); the v1 values are left unread.
+const STORE_ROOM_KEY: &str = "rustrx.packs.v2.room:";
+const STORE_GLOBAL_KEY: &[u8] = b"rustrx.packs.v2.global";
 /// The account-data types the server had none of, and when it said so.
 const STORE_MISSING_KEY: &[u8] = b"rustrx.packs.v1.missing";
 
@@ -111,30 +149,33 @@ fn is_fresh(at: u64, now: u64) -> bool {
     now >= at && now - at < PACKS_TTL
 }
 
-type RoomPacks = Vec<(String, Value)>;
+/// A room's own packs: (event type, state key, content) of each.
+pub(super) type RoomPacks = Vec<(String, String, Value)>;
+/// A pack in another room: (room, event type, state key).
+pub(super) type PackRef = (String, String, String);
 
 /// What image_packs asked the server, per account (its data folder) and
 /// login, in memory and in the account's store. The own pack and the list
 /// of enabled packs come from the store, which the sync keeps current; this
 /// holds what the sync does not bring.
 #[derive(Default)]
-struct PackCache {
+pub(super) struct PackCache {
     generation: u64,
     handlers: bool,
     /// bumped by every invalidation: an answer asked before it is not kept
     epoch: u64,
-    /// the room's own packs: when asked, (state key, content) of each
-    room: HashMap<String, (u64, RoomPacks)>,
+    /// the room's own packs: when asked, (type, state key, content) of each
+    pub(super) room: HashMap<String, (u64, RoomPacks)>,
     /// rooms whose kept packs are being asked again behind the answer
     refreshing: std::collections::HashSet<String>,
-    /// a pack in another room by (room, state key); None: the server has
+    /// a pack in another room by (room, type, state key); None: the server has
     /// none (a pack removed but still listed as enabled, asked on every
     /// opening before), until that room's packs change
-    global: HashMap<(String, String), (u64, Option<Value>)>,
+    global: HashMap<PackRef, (u64, Option<Value>)>,
     /// `global` was read from the store in this login
     global_loaded: bool,
     /// the own pack as last written here, until the sync brings it back
-    user_written: Option<Value>,
+    pub(super) user_written: Option<Value>,
     /// account data the store did not have, as the server answered (once
     /// per login, kept until the sync brings that type)
     fetched: HashMap<&'static str, Option<Raw<AnyGlobalAccountDataEventContent>>>,
@@ -153,14 +194,14 @@ fn pack_caches() -> &'static std::sync::Mutex<HashMap<PathBuf, PackCache>> {
 /// Held around every read or write of the kept answers in the store and
 /// the matching change in memory, so an invalidation cannot fall between
 /// an answer's epoch check and its write.
-fn store_lock() -> &'static tokio::sync::Mutex<()> {
+pub(super) fn store_lock() -> &'static tokio::sync::Mutex<()> {
     static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
     LOCK.get_or_init(Default::default)
 }
 
 /// The account's cache, emptied when another login began; None for a task
 /// of a login that has ended.
-fn with_cache<R>(dir: &Path, generation: u64, f: impl FnOnce(&mut PackCache) -> R) -> Option<R> {
+pub(super) fn with_cache<R>(dir: &Path, generation: u64, f: impl FnOnce(&mut PackCache) -> R) -> Option<R> {
     let mut all = pack_caches().lock().ok()?;
     let c = all.entry(dir.to_owned()).or_default();
     if generation < c.generation {
@@ -178,7 +219,7 @@ fn forget_room(c: &mut PackCache, room: &str) -> bool {
     c.epoch += 1;
     c.room.remove(room);
     let before = c.global.len();
-    c.global.retain(|(r, _), _| r != room);
+    c.global.retain(|(r, _, _), _| r != room);
     c.global.len() != before
 }
 
@@ -191,14 +232,14 @@ fn decode_room(bytes: &[u8]) -> Option<(u64, RoomPacks)> {
     Some((v.get("at")?.as_u64()?, serde_json::from_value(v.get("packs")?.clone()).ok()?))
 }
 
-fn encode_global(global: &HashMap<(String, String), (u64, Option<Value>)>) -> Vec<u8> {
-    let entries: Vec<Value> = global.iter().map(|((r, k), (at, v))| json!([r, k, at, v])).collect();
+fn encode_global(global: &HashMap<PackRef, (u64, Option<Value>)>) -> Vec<u8> {
+    let entries: Vec<Value> = global.iter().map(|((r, t, k), (at, v))| json!([r, t, k, at, v])).collect();
     serde_json::to_vec(&entries).unwrap_or_default()
 }
 
-fn decode_global(bytes: &[u8]) -> HashMap<(String, String), (u64, Option<Value>)> {
-    let entries: Vec<(String, String, u64, Option<Value>)> = serde_json::from_slice(bytes).unwrap_or_default();
-    entries.into_iter().map(|(r, k, at, v)| ((r, k), (at, v.filter(|v| !v.is_null())))).collect()
+fn decode_global(bytes: &[u8]) -> HashMap<PackRef, (u64, Option<Value>)> {
+    let entries: Vec<(String, String, String, u64, Option<Value>)> = serde_json::from_slice(bytes).unwrap_or_default();
+    entries.into_iter().map(|(r, t, k, at, v)| ((r, t, k), (at, v.filter(|v| !v.is_null())))).collect()
 }
 
 fn encode_missing(missing: &HashMap<String, u64>) -> Vec<u8> {
@@ -209,16 +250,45 @@ fn decode_missing(bytes: &[u8]) -> HashMap<String, u64> {
     serde_json::from_slice(bytes).unwrap_or_default()
 }
 
-/// The (state key, content) of each pack event, by state key.
-fn own_packs<'a>(events: impl Iterator<Item = &'a Raw<matrix_sdk::ruma::events::AnySyncStateEvent>>) -> RoomPacks {
+/// The (type, state key, content) of each pack event, the unstable type
+/// first, then by state key.
+pub(super) fn own_packs<'a>(events: impl Iterator<Item = &'a Raw<matrix_sdk::ruma::events::AnySyncStateEvent>>) -> RoomPacks {
     let mut own: RoomPacks = events
         .filter_map(|ev| {
+            let kind = ev.get_field::<String>("type").ok().flatten().filter(|t| is_room_pack_type(t))?;
             let key = ev.get_field::<String>("state_key").ok().flatten().unwrap_or_default();
-            ev.get_field::<Value>("content").ok().flatten().map(|content| (key, content))
+            ev.get_field::<Value>("content").ok().flatten().map(|content| (kind, key, content))
         })
         .collect();
-    own.sort_by(|a, b| a.0.cmp(&b.0));
+    own.sort_by(|a, b| (a.0 != ROOM_EMOTES, &a.1).cmp(&(b.0 != ROOM_EMOTES, &b.1)));
     own
+}
+
+/// The packs an enabled list names, of the given room pack type, as
+/// (room, type, state key), in the list's order.
+pub(super) fn enabled_refs(list: &Value, kind: &str) -> Vec<PackRef> {
+    let mut out = Vec::new();
+    for (room, keys) in list.get("rooms").and_then(Value::as_object).into_iter().flatten() {
+        for key in keys.as_object().into_iter().flat_map(|k| k.keys()) {
+            out.push((room.clone(), kind.to_owned(), key.clone()));
+        }
+    }
+    out
+}
+
+/// A room's pack events of both types from the store (the classic sync
+/// keeps all of a joined room's state there; sliding sync the stable
+/// type only, which the SDK's room list asks for).
+pub(super) async fn packs_in_store(room: &Room) -> matrix_sdk::Result<RoomPacks> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
+    let mut events = Vec::new();
+    for kind in [ROOM_EMOTES, ROOM_PACK] {
+        events.extend(room.get_state_events(StateEventType::from(kind)).await?.into_iter().filter_map(|e| match e {
+            RawAnySyncOrStrippedState::Sync(ev) => Some(ev),
+            RawAnySyncOrStrippedState::Stripped(_) => None,
+        }));
+    }
+    Ok(own_packs(events.iter()))
 }
 
 /// The server has no such event (as opposed to being unreachable).
@@ -245,7 +315,7 @@ async fn fetch_room_packs(client: &Client, room_id: &matrix_sdk::ruma::RoomId) -
     let packs: Vec<Raw<matrix_sdk::ruma::events::AnySyncStateEvent>> = r
         .room_state
         .iter()
-        .filter(|ev| ev.get_field::<String>("type").ok().flatten().as_deref() == Some(ROOM_EMOTES))
+        .filter(|ev| ev.get_field::<String>("type").ok().flatten().is_some_and(|t| is_room_pack_type(&t)))
         .map(|ev| ev.clone().cast_unchecked())
         .collect();
     Ok((own_packs(packs.iter()), r.room_state.len(), bytes))
@@ -257,27 +327,17 @@ impl Core {
     fn install_pack_handlers(&'static self, client: &Client, generation: u64) {
         client.add_event_handler(move |raw: Raw<matrix_sdk::ruma::events::AnySyncStateEvent>, room: Room| async move {
             // every state event comes here, member events included: the type first
-            if raw.get_field::<String>("type").ok().flatten().as_deref() != Some(ROOM_EMOTES) {
+            if !raw.get_field::<String>("type").ok().flatten().is_some_and(|t| is_room_pack_type(&t)) {
                 return;
             }
-            let client = room.client();
-            let _held = store_lock().lock().await;
-            self.load_global(&client, generation).await;
-            let rid = room.room_id().as_str();
-            let Some(global_changed) = with_cache(&self.data_dir, generation, |c| forget_room(c, rid)) else { return };
-            let store = client.state_store();
-            if let Err(e) = store.remove_custom_value(format!("{STORE_ROOM_KEY}{rid}").as_bytes()).await {
-                tracing::info!("packs: kept room packs not removed: {e}");
-            }
-            if global_changed {
-                self.store_global(&client, generation).await;
-            }
+            self.forget_room_packs(&room.client(), generation, room.room_id().as_str()).await;
         });
         client.add_event_handler(move |raw: Raw<matrix_sdk::ruma::events::AnyGlobalAccountDataEvent>, client: Client| async move {
             // the store has it from now on
             let kind = match raw.get_field::<String>("type").ok().flatten().as_deref() {
                 Some(USER_EMOTES) => USER_EMOTES,
                 Some(EMOTE_ROOMS) => EMOTE_ROOMS,
+                Some(PACK_ROOMS) => PACK_ROOMS,
                 _ => return,
             };
             with_cache(&self.data_dir, generation, |c| {
@@ -290,8 +350,24 @@ impl Core {
         });
     }
 
+    /// A room's packs changed (its state event came, or the editor wrote
+    /// one): its own and its enabled ones are asked again, in memory and
+    /// in the store.
+    pub(super) async fn forget_room_packs(&self, client: &Client, generation: u64, rid: &str) {
+        let _held = store_lock().lock().await;
+        self.load_global(client, generation).await;
+        let Some(global_changed) = with_cache(&self.data_dir, generation, |c| forget_room(c, rid)) else { return };
+        let store = client.state_store();
+        if let Err(e) = store.remove_custom_value(format!("{STORE_ROOM_KEY}{rid}").as_bytes()).await {
+            tracing::info!("packs: kept room packs not removed: {e}");
+        }
+        if global_changed {
+            self.store_global(client, generation).await;
+        }
+    }
+
     /// The handlers on this login's client, once; returns the cache's epoch.
-    fn pack_cache_ready(&'static self, client: &Client, generation: u64) -> u64 {
+    pub(super) fn pack_cache_ready(&'static self, client: &Client, generation: u64) -> u64 {
         let (install, epoch) = with_cache(&self.data_dir, generation, |c| (!std::mem::replace(&mut c.handlers, true), c.epoch))
             .unwrap_or((false, 0));
         if install {
@@ -360,7 +436,7 @@ impl Core {
 
     /// The account data of `kind` exists now (the sync brought it, or it
     /// was written here): its "none" answer goes, in memory and the store.
-    async fn forget_missing(&self, client: &Client, generation: u64, kind: &str) {
+    pub(super) async fn forget_missing(&self, client: &Client, generation: u64, kind: &str) {
         let _held = store_lock().lock().await;
         self.load_missing(client, generation).await;
         if with_cache(&self.data_dir, generation, |c| c.missing.remove(kind).is_some()) == Some(true) {
@@ -517,85 +593,90 @@ impl Core {
             packs.extend(pack_json("user", "user", &v));
         }
 
-        // other rooms' packs the user turned on for every room
+        // other rooms' packs the user turned on for every room, from both
+        // lists (the unstable one names unstable packs, the stable one
+        // stable packs)
         let mut seen = std::collections::HashSet::new();
-        if let Some(raw) = self.pack_account_data(&client, generation, EMOTE_ROOMS, &mut requests).await {
-            let v = raw_value(&raw);
-            if let Some(rooms) = v.get("rooms").and_then(Value::as_object) {
-                {
-                    let _held = store_lock().lock().await;
-                    self.load_global(&client, generation).await;
-                }
-                let mut asked = Vec::new();
-                for (other, keys) in rooms {
-                    let Ok(other) = OwnedRoomId::try_from(other.as_str()) else { continue };
-                    let local = client.get_room(&other).filter(|r| state_in_store(&client, r));
-                    for key in keys.as_object().map(|k| k.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() {
-                        let id = (other.as_str().to_owned(), key.clone());
-                        let known = match &local {
-                            Some(r) => {
-                                from_store += 1;
-                                match r.get_state_event(StateEventType::from(ROOM_EMOTES), &key).await {
-                                    Ok(Some(matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(ev))) => {
-                                        Some(ev.get_field::<Value>("content").ok().flatten())
-                                    }
-                                    Ok(_) => Some(None),
-                                    Err(e) => {
-                                        tracing::info!(room = %other, "packs: enabled pack from the store: {e}");
-                                        None
-                                    }
-                                }
+        let mut enabled: Vec<PackRef> = Vec::new();
+        for list in [EMOTE_ROOMS, PACK_ROOMS] {
+            let kind = if list == PACK_ROOMS { ROOM_PACK } else { ROOM_EMOTES };
+            if let Some(raw) = self.pack_account_data(&client, generation, list, &mut requests).await {
+                enabled.extend(enabled_refs(&raw_value(&raw), kind));
+            }
+        }
+        if !enabled.is_empty() {
+            {
+                let _held = store_lock().lock().await;
+                self.load_global(&client, generation).await;
+            }
+            let mut asked = Vec::new();
+            for id in enabled {
+                let (other, kind, key) = &id;
+                let Ok(other) = OwnedRoomId::try_from(other.as_str()) else { continue };
+                let local = client.get_room(&other).filter(|r| state_in_store(&client, r));
+                let known = match &local {
+                    Some(r) => {
+                        from_store += 1;
+                        match r.get_state_event(StateEventType::from(kind.as_str()), key).await {
+                            Ok(Some(matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(ev))) => {
+                                Some(ev.get_field::<Value>("content").ok().flatten())
                             }
-                            None => with_cache(&self.data_dir, generation, |c| {
-                                c.global.get(&id).filter(|(at, _)| is_fresh(*at, now)).map(|(_, v)| v.clone())
-                            })
-                            .flatten(),
-                        };
-                        let content = match known {
-                            Some(v) => v,
-                            None => {
-                                let request = get_state_event_for_key::v3::Request::new(
-                                    other.clone(), StateEventType::from(ROOM_EMOTES), key.clone());
-                                requests += 1;
-                                let answer = match client.send(request).await {
-                                    Ok(r) => {
-                                        bytes += r.event_or_content.get().len();
-                                        Some(serde_json::from_str(r.event_or_content.get()).unwrap_or(Value::Null))
-                                    }
-                                    Err(e) if is_missing(&e) => {
-                                        tracing::info!(room = %other, key = %key, "packs: enabled pack is gone: {e}");
-                                        None
-                                    }
-                                    Err(e) => {
-                                        // not kept: asked again at the next opening
-                                        tracing::info!(room = %other, key = %key, "packs: enabled pack: {e}");
-                                        continue;
-                                    }
-                                };
-                                asked.push((id, answer.clone()));
-                                answer
+                            Ok(_) => Some(None),
+                            Err(e) => {
+                                tracing::info!(room = %other, "packs: enabled pack from the store: {e}");
+                                None
                             }
-                        };
-                        if let Some(p) = content.and_then(|c| pack_json(&format!("{other}/{key}"), "global", &c)) {
-                            seen.insert(format!("{other}/{key}"));
-                            packs.push(p);
                         }
                     }
-                }
-                if !asked.is_empty() {
-                    let _held = store_lock().lock().await;
-                    let keep = with_cache(&self.data_dir, generation, |c| {
-                        if c.epoch != epoch {
-                            return false;
-                        }
-                        for (id, answer) in asked {
-                            c.global.insert(id, (now, answer));
-                        }
-                        true
-                    });
-                    if keep == Some(true) {
-                        self.store_global(&client, generation).await;
+                    None => with_cache(&self.data_dir, generation, |c| {
+                        c.global.get(&id).filter(|(at, _)| is_fresh(*at, now)).map(|(_, v)| v.clone())
+                    })
+                    .flatten(),
+                };
+                let content = match known {
+                    Some(v) => v,
+                    None => {
+                        let request = get_state_event_for_key::v3::Request::new(
+                            other.clone(), StateEventType::from(kind.as_str()), key.clone());
+                        requests += 1;
+                        let answer = match client.send(request).await {
+                            Ok(r) => {
+                                bytes += r.event_or_content.get().len();
+                                Some(serde_json::from_str(r.event_or_content.get()).unwrap_or(Value::Null))
+                            }
+                            Err(e) if is_missing(&e) => {
+                                tracing::info!(room = %other, key = %key, "packs: enabled pack is gone: {e}");
+                                None
+                            }
+                            Err(e) => {
+                                // not kept: asked again at the next opening
+                                tracing::info!(room = %other, key = %key, "packs: enabled pack: {e}");
+                                continue;
+                            }
+                        };
+                        asked.push((id.clone(), answer.clone()));
+                        answer
                     }
+                };
+                let pid = room_pack_id(other.as_str(), kind, key);
+                if let Some(p) = content.and_then(|c| pack_json(&pid, "global", &c)) {
+                    seen.insert(pid);
+                    packs.push(p);
+                }
+            }
+            if !asked.is_empty() {
+                let _held = store_lock().lock().await;
+                let keep = with_cache(&self.data_dir, generation, |c| {
+                    if c.epoch != epoch {
+                        return false;
+                    }
+                    for (id, answer) in asked {
+                        c.global.insert(id, (now, answer));
+                    }
+                    true
+                });
+                if keep == Some(true) {
+                    self.store_global(&client, generation).await;
                 }
             }
         }
@@ -603,18 +684,8 @@ impl Core {
         // the room's own packs (one per state key)
         let own = if state_in_store(&client, &room) {
             from_store += 1;
-            match room.get_state_events(StateEventType::from(ROOM_EMOTES)).await {
-                Ok(events) => {
-                    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
-                    let events: Vec<_> = events
-                        .into_iter()
-                        .filter_map(|e| match e {
-                            RawAnySyncOrStrippedState::Sync(ev) => Some(ev),
-                            RawAnySyncOrStrippedState::Stripped(_) => None,
-                        })
-                        .collect();
-                    Some(own_packs(events.iter()))
-                }
+            match packs_in_store(&room).await {
+                Ok(own) => Some(own),
                 Err(e) => {
                     tracing::info!(room = %room_id, "packs: room packs from the store: {e}");
                     None
@@ -646,8 +717,8 @@ impl Core {
                 }
             }
         };
-        for (key, content) in own.unwrap_or_default() {
-            let id = format!("{rid}/{key}");
+        for (kind, key, content) in own.unwrap_or_default() {
+            let id = room_pack_id(&rid, &kind, &key);
             if !seen.contains(&id) {
                 packs.extend(pack_json(&id, "room", &content));
             }
@@ -681,22 +752,21 @@ impl Core {
         Ok(())
     }
 
-    /// A custom emoji seen somewhere into the user's own pack (its address
-    /// is reused, nothing is uploaded). Answered by "emote_added".
-    pub(crate) async fn add_user_emote(&'static self, shortcode: &str, url: &str) -> Result<()> {
-        self.add_user_image(shortcode, url, None).await
+    /// A custom emoji seen somewhere into a pack, the user's own by default
+    /// (its address is reused, nothing is uploaded). Answered by
+    /// "emote_added" (pack_edit.rs).
+    pub(crate) async fn add_user_emote(&'static self, shortcode: &str, url: &str, target: &super::pack_edit::PackTarget) -> Result<()> {
+        self.add_pack_image(target, shortcode, url, None).await
     }
 
     /// A picture made into a custom emoji (from a chat's picture or the
     /// gallery, cropped square and scaled by the UI, Media::addEmojiFrom):
-    /// uploaded, then into the user's own pack as add_user_emote does, with
-    /// its size and type. Answered by "emote_added". The upload is plain,
-    /// as every pack image is, whatever room the picture came from.
-    pub(crate) async fn add_user_emote_file(&'static self, shortcode: &str, path: &str, w: Option<u32>, h: Option<u32>) -> Result<()> {
-        let code = emote_code(shortcode);
-        if code.is_empty() {
-            bail!("no shortcode");
-        }
+    /// uploaded, then into the pack as add_user_emote does, with its size
+    /// and type. Answered by "emote_added". The upload is plain, as every
+    /// pack image is, whatever room the picture came from.
+    pub(crate) async fn add_user_emote_file(&'static self, shortcode: &str, path: &str, w: Option<u32>, h: Option<u32>,
+                                            target: &super::pack_edit::PackTarget) -> Result<()> {
+        let Some(code) = pack_code(shortcode) else { bail!("no shortcode") };
         let file = Path::new(path);
         // only what the UI prepared for sending (audit 0.8.4 SEC4)
         if !super::checks::made_for_sending(file) {
@@ -719,49 +789,7 @@ impl Core {
             info["w"] = json!(w);
             info["h"] = json!(h);
         }
-        self.add_user_image(&code, &url, Some(info)).await
-    }
-
-    async fn add_user_image(&'static self, shortcode: &str, url: &str, info: Option<Value>) -> Result<()> {
-        let code = emote_code(shortcode);
-        if code.is_empty() {
-            bail!("no shortcode");
-        }
-        OwnedMxcUri::from(url).validate()?;
-        let generation = self.generation().await;
-        let client = self.client().await?;
-        let account = client.account();
-        let kind = GlobalAccountDataEventType::from(USER_EMOTES);
-        let mut v = match account.fetch_account_data(kind.clone()).instrument(crate::missing_ok_span()).await? {
-            Some(raw) => raw_value(&raw),
-            None => json!({}),
-        };
-        if !v.is_object() {
-            v = json!({});
-        }
-        let images = v.as_object_mut().unwrap().entry("images").or_insert_with(|| json!({}));
-        if !images.is_object() {
-            *images = json!({});
-        }
-        // a taken shortcode gets a number
-        let mut name = code.clone();
-        let mut n = 2;
-        while images.get(&name).is_some_and(|i| i.get("url").and_then(Value::as_str) != Some(url)) {
-            name = format!("{code}{n}");
-            n += 1;
-        }
-        images[&name] = match info {
-            Some(info) => json!({"url": url, "info": info}),
-            None => json!({"url": url}),
-        };
-        let raw: Raw<AnyGlobalAccountDataEventContent> = Raw::new(&v)?.cast_unchecked();
-        account.set_account_data_raw(kind, raw).await?;
-        // the store has it once the sync brings it back; offered from now
-        self.pack_cache_ready(&client, generation);
-        with_cache(&self.data_dir, generation, |c| c.user_written = Some(v));
-        self.forget_missing(&client, generation, USER_EMOTES).await;
-        self.emit(json!({"ev": "emote_added", "shortcode": name, "mxc": url}));
-        Ok(())
+        self.add_pack_image(target, &code, &url, Some(info)).await
     }
 }
 
@@ -770,10 +798,18 @@ mod tests {
     use super::*;
 
     /// A shortcode typed for a new emoji keeps no colons or spaces.
-    /// Planted-bug: trim the colons at the ends only.
+    /// Planted-bug: trim the colons at the ends only; keep a "/".
     #[test]
     fn a_shortcode_as_the_pack_keeps_it() {
         assert_eq!(emote_code(":my cat:"), "mycat");
+        // the spec's grammar: letters, digits, "-" and "_", 100 at most
+        assert_eq!(emote_code("blob.cat/ä-1_"), "blobcat-1_");
+        assert_eq!(emote_code(&"a".repeat(120)).len(), 100);
+        // another client's emoji with nothing of the grammar in its name
+        // (Planted-bug: refusing it as "no shortcode")
+        assert_eq!(pack_code(":котик:").as_deref(), Some("emoji"));
+        assert_eq!(pack_code("blob.cat").as_deref(), Some("blobcat"));
+        assert_eq!(pack_code(" :: "), None);
         assert_eq!(emote_code(" party:time "), "partytime");
         assert_eq!(emote_code("::"), "");
     }
@@ -798,8 +834,9 @@ mod tests {
         with_cache(&dir, 1, |c| {
             c.room.insert("!a:x".into(), (now, vec![]));
             c.room.insert("!b:x".into(), (now, vec![]));
-            c.global.insert(("!a:x".into(), "".into()), (now, None));
-            c.global.insert(("!b:x".into(), "k".into()), (now, None));
+            c.global.insert(("!a:x".into(), ROOM_EMOTES.into(), "".into()), (now, None));
+            c.global.insert(("!a:x".into(), ROOM_PACK.into(), "".into()), (now, None));
+            c.global.insert(("!b:x".into(), ROOM_EMOTES.into(), "k".into()), (now, None));
         });
         let before = with_cache(&dir, 1, |c| c.epoch).unwrap();
         assert_eq!(with_cache(&dir, 1, |c| forget_room(c, "!a:x")), Some(true));
@@ -807,7 +844,7 @@ mod tests {
             assert!(c.epoch > before);
             assert!(!c.room.contains_key("!a:x") && c.room.contains_key("!b:x"));
             assert_eq!(c.global.len(), 1);
-            assert!(c.global.contains_key(&("!b:x".to_owned(), "k".to_owned())));
+            assert!(c.global.contains_key(&("!b:x".to_owned(), ROOM_EMOTES.to_owned(), "k".to_owned())));
         });
     }
 
@@ -837,12 +874,14 @@ mod tests {
     #[test]
     fn kept_answers_survive_the_store() {
         // Planted-bug: a gone pack (None) read back as Some(Null)
-        let own = vec![("".to_owned(), json!({"images": {"a": {"url": "mxc://x/a"}}})), ("k".to_owned(), json!({}))];
+        let own = vec![(ROOM_EMOTES.to_owned(), "".to_owned(), json!({"images": {"a": {"url": "mxc://x/a"}}})),
+                       (ROOM_PACK.to_owned(), "k".to_owned(), json!({}))];
         assert_eq!(decode_room(&encode_room(7, &own)), Some((7, own)));
         assert_eq!(decode_room(b"garbage"), None);
         let mut global = HashMap::new();
-        global.insert(("!a:x".to_owned(), "".to_owned()), (5, Some(json!({"images": {}}))));
-        global.insert(("!b:x".to_owned(), "k".to_owned()), (6, None));
+        global.insert(("!a:x".to_owned(), ROOM_EMOTES.to_owned(), "".to_owned()), (5, Some(json!({"images": {}}))));
+        global.insert(("!a:x".to_owned(), ROOM_PACK.to_owned(), "".to_owned()), (5, None));
+        global.insert(("!b:x".to_owned(), ROOM_EMOTES.to_owned(), "k".to_owned()), (6, None));
         assert_eq!(decode_global(&encode_global(&global)), global);
         assert!(decode_global(b"{").is_empty());
     }
@@ -864,16 +903,35 @@ mod tests {
         assert!(decode_missing(b"[").is_empty());
     }
 
+    /// Both names of a room pack are read, the unstable one first, each
+    /// with its type; other state is not a pack.
+    /// Planted-bug: own_packs keeping the unstable type only.
     #[test]
-    fn own_packs_reads_the_pack_events_by_state_key() {
-        let raw = |key: &str| -> Raw<matrix_sdk::ruma::events::AnySyncStateEvent> {
-            Raw::new(&json!({"type": ROOM_EMOTES, "state_key": key, "content": {"images": {}},
+    fn own_packs_reads_the_pack_events_of_both_types_by_state_key() {
+        let raw = |kind: &str, key: &str| -> Raw<matrix_sdk::ruma::events::AnySyncStateEvent> {
+            Raw::new(&json!({"type": kind, "state_key": key, "content": {"images": {}},
                              "event_id": "$e", "sender": "@a:x", "origin_server_ts": 1}))
                 .unwrap()
                 .cast_unchecked()
         };
-        let events = [raw("z"), raw("")];
+        let events = [raw(ROOM_PACK, "a"), raw(ROOM_EMOTES, "z"), raw(ROOM_EMOTES, ""), raw("m.room.topic", "")];
         let own = own_packs(events.iter());
-        assert_eq!(own.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), vec!["", "z"]);
+        let got: Vec<(&str, &str)> = own.iter().map(|(t, k, _)| (t.as_str(), k.as_str())).collect();
+        assert_eq!(got, vec![(ROOM_EMOTES, ""), (ROOM_EMOTES, "z"), (ROOM_PACK, "a")]);
+    }
+
+    /// Both enabled lists are read with the type of pack they name, and a
+    /// stable pack's id differs from an unstable one of the same key.
+    /// Planted-bug: room_pack_id without the type.
+    #[test]
+    fn enabled_lists_name_packs_of_their_own_type() {
+        let list = json!({"rooms": {"!a:x": {"": {}, "k": {"x": 1}}, "!b:x": "bad"}, "other": 1});
+        let refs = enabled_refs(&list, ROOM_PACK);
+        assert_eq!(refs, vec![("!a:x".to_owned(), ROOM_PACK.to_owned(), "".to_owned()),
+                              ("!a:x".to_owned(), ROOM_PACK.to_owned(), "k".to_owned())]);
+        assert_ne!(room_pack_id("!a:x", ROOM_PACK, "k"), room_pack_id("!a:x", ROOM_EMOTES, "k"));
+        assert_eq!(room_pack_id("!a:x", ROOM_EMOTES, "k"), "!a:x/k");
+        assert_eq!(enabled_list_for(ROOM_PACK), PACK_ROOMS);
+        assert_eq!(enabled_list_for(ROOM_EMOTES), EMOTE_ROOMS);
     }
 }

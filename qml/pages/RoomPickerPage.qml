@@ -31,6 +31,9 @@ Page {
     property string title
     property string description
     property bool allAccounts
+    // only these rooms (ids), or every one (null): the pack editor's rooms
+    // where the user may add a pack
+    property var only: null
     // the search, lower case
     property string filter
     // several accounts in the list: each row says whose it is
@@ -68,9 +71,10 @@ Page {
             id: row
             // the shown account's rows carry no account of their own
             readonly property int account: typeof model.account === "number" ? model.account : rustrx.accountKey
-            readonly property bool match: page.filter.length === 0
+            readonly property bool match: (!page.only || page.only.indexOf(model.room_id) >= 0)
+                                          && (page.filter.length === 0
                                           || String(model.name || "").toLowerCase().indexOf(page.filter) >= 0
-                                          || String(model.alias || "").toLowerCase().indexOf(page.filter) >= 0
+                                          || String(model.alias || "").toLowerCase().indexOf(page.filter) >= 0)
             width: list.width
             height: match ? Theme.itemSizeMedium : 0
             visible: match

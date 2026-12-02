@@ -4913,5 +4913,173 @@
         <extracomment>what was tried, in an error&apos;s lead-in (a left room&apos;s Forget)</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-own-pack">
+        <source>Your emoji</source>
+        <extracomment>the own pack&apos;s name where it has none</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pack-count" numerus="yes">
+        <source>%n images</source>
+        <extracomment>a pack&apos;s number of images</extracomment>
+        <translation>
+            <numerusform>%n image</numerusform>
+            <numerusform>%n images</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-pack-gone">
+        <source>Gone</source>
+        <extracomment>an enabled pack that its room no longer has</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-new-pack">
+        <source>New pack</source>
+        <extracomment>title of the dialog that names a new emoji and sticker pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-create-pack">
+        <source>Create</source>
+        <extracomment>accepts the new pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-new-pack">
+        <source>New pack</source>
+        <extracomment>the pulley: one&apos;s own pack, where there is none yet</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-new-room-pack">
+        <source>New pack in a room</source>
+        <extracomment>the pulley: a new pack kept in a room the user picks</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-pack-room">
+        <source>Pack in which room</source>
+        <extracomment>title of the room list where a new pack is kept</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-packs">
+        <source>Emoji and stickers</source>
+        <extracomment>opens the editor of one&apos;s emoji and sticker packs</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-own-pack">
+        <source>Your pack</source>
+        <extracomment>the own pack&apos;s section</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-room-packs">
+        <source>Room packs</source>
+        <extracomment>the section of packs kept in rooms</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-packs-hint">
+        <source>Switched on, a room&apos;s pack is offered in every room.</source>
+        <extracomment>above the room packs, explains their switch</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-packs">
+        <source>No emoji or sticker packs</source>
+        <extracomment>the pack editor with no pack at all</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-packs-hint">
+        <source>Pull down to make one</source>
+        <extracomment>under No emoji or sticker packs</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-removing-pack">
+        <source>Removing the pack</source>
+        <extracomment>remorse while a whole pack is being removed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-remove-pack">
+        <source>Remove pack</source>
+        <extracomment>a pack&apos;s menu and pulley: removes the whole pack (with remorse)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-rename-image">
+        <source>Rename</source>
+        <extracomment>title of the dialog that renames an image&apos;s shortcode</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rename-pack">
+        <source>Rename pack</source>
+        <extracomment>the pulley of a pack: a new name for it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-add-pack-image">
+        <source>Add image</source>
+        <extracomment>the pulley: a picture from the gallery into this pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-usage-both">
+        <source>:%1:, emoji and sticker</source>
+        <extracomment>an image&apos;s usage, in its menu (%1 its shortcode)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-usage-sticker">
+        <source>:%1:, sticker</source>
+        <extracomment>an image&apos;s usage, in its menu (%1 its shortcode)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-usage-emoji">
+        <source>:%1:, emoji</source>
+        <extracomment>an image&apos;s usage, in its menu (%1 its shortcode)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rename-image">
+        <source>Rename</source>
+        <extracomment>an image&apos;s menu in a pack: a new shortcode</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-usage-both">
+        <source>Use as emoji and sticker</source>
+        <extracomment>an image&apos;s menu: offered both as emoji and as sticker</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-usage-emoji">
+        <source>Use as emoji only</source>
+        <extracomment>an image&apos;s menu: offered as emoji only</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-usage-sticker">
+        <source>Use as sticker only</source>
+        <extracomment>an image&apos;s menu: offered as sticker only</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-remove-image">
+        <source>Remove</source>
+        <extracomment>an image&apos;s menu in a pack: removes it (with remorse)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-removing-image">
+        <source>Removing the image</source>
+        <extracomment>remorse while an image is being removed from its pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pack-empty">
+        <source>No images yet</source>
+        <extracomment>a pack with no images</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pack-empty-hint">
+        <source>Pull down to add one</source>
+        <extracomment>under No images yet, where the user may change the pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-shortcode-taken">
+        <source>Another image has this shortcode</source>
+        <extracomment>under a shortcode that another image of the pack has</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-pack-name">
+        <source>Name</source>
+        <extracomment>the name field of a pack</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-pack-image-added">
+        <source>Added :%1: to the pack</source>
+        <extracomment>%1 the shortcode an image got in a room&apos;s pack (the pack editor)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

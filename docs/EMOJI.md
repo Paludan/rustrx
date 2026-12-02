@@ -84,6 +84,11 @@ and nheko use):
 - Each image: a shortcode, an `mxc://` URL, `body`, `info`, and `usage`
   `["emoticon"]`, `["sticker"]` or both (a pack's `usage` is the
   default).
+- Matrix 1.19 made them stable (SDK 0.20 reads these): `m.room.image_pack`
+  state events and the `m.image_pack.rooms` list, the same shapes, with
+  no own pack in the account data and `usage` on the pack only. Since
+  0.8.8 Rustrx reads both names everywhere (the picker and the editor);
+  a pack of the same state key in both types shows twice.
 
 What the core needs:
 
@@ -178,3 +183,54 @@ picture picker):
    `info` (`mimetype`, `size`, `w`, `h`). "Added :code: to your emoji"
    follows (now the app's notice, so it shows from Settings too).
 
+
+## The pack editor (0.8.8)
+
+The author's spec of 2026-12-02. Settings > Account > "Emoji and
+stickers" (below "Make custom emoji") opens `qml/pages/PacksPage.qml`;
+the core side is `core/src/core/pack_edit.rs`.
+
+- The list: one's own pack (`im.ponies.user_emotes`), then the room
+  packs known here: those of the joined rooms whose state the store has
+  (with sliding sync the stable `m.room.image_pack` only, which the SDK's
+  room list asks for; with the classic sync both names), those the
+  picker asked the server for, and every enabled one (asked by its
+  state key; one the room no longer has shows as "Gone" while it is
+  on, so it can be switched off). Each room pack has a switch: on, it is
+  in the enabled list of its own type (`im.ponies.emote_rooms` for
+  `im.ponies.room_emotes`, `m.image_pack.rooms` for `m.room.image_pack`).
+- The pulley: "New pack" (one's own, only while there is none: the
+  account data holds exactly one pack, and the spec has no stable own
+  pack) and "New pack in a room" (the room picker, only the joined rooms
+  where the power levels let the user send `im.ponies.room_emotes`; the
+  new pack is written in the unstable type, which Cinny, FluffyChat and
+  nheko read; its state key comes from its name). A long press removes a
+  pack the user may change, with remorse.
+- A pack (`qml/pages/PackPage.qml`): its images in a grid as the picker
+  draws them, the shortcode under each. Where the user may change it:
+  the pulley removes it (remorse), renames it, adds an image (the
+  gallery, the crop and the name of "Make custom emoji", into this pack);
+  a long press on an image says its shortcode and usage and offers
+  Rename, the other two of "emoji and sticker", "emoji only", "sticker
+  only", and Remove (remorse). Elsewhere it is shown only.
+- Writing safely: every write runs under one lock, reads the newest
+  content from the server first (only a 404 counts as none; any other
+  failure stops it), changes the one field, keeps every other field
+  (of the content, the `pack` object, the images, the enabled list's
+  other entries and their inner objects) and goes back to the type it
+  was read from. A removed pack is written as `{}` (neither state nor
+  account data can be deleted); a room's is also taken out of its
+  enabled list. New and renamed shortcodes follow the spec's grammar
+  (letters, digits, `-`, `_`, at most 100 bytes), also those of "Make
+  custom emoji" and "Add to my emoji", which drop the rest ("emoji"
+  where nothing is left, as for a name in Cyrillic). A command with a
+  room pack's fields but no room is refused, never taken as one's own
+  pack.
+- Usage per image (`usage` on the image) is MSC2545's: the stable spec
+  (Matrix 1.19) has `usage` on the pack only, so a client reading only
+  the stable format ignores an image's own usage. Rustrx writes it in
+  both types and reads it in both.
+- Gaps: a room pack of a room whose state the store lacks (sliding sync,
+  the unstable type) is listed only once the picker asked for it or it
+  is enabled; the editor does not set a pack's picture, usage or
+  attribution (kept as they are).

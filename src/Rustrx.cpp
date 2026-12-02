@@ -1629,9 +1629,9 @@ void Rustrx::setOwnAvatar(const QString &path)
     m_media->setOwnAvatar(path);
 }
 
-void Rustrx::addEmojiFrom(const QString &path, const QString &shortcode)
+void Rustrx::addEmojiFrom(const QString &path, const QString &shortcode, const QVariantMap &pack)
 {
-    m_media->addEmojiFrom(path, shortcode);
+    m_media->addEmojiFrom(path, shortcode, pack);
 }
 
 QString Rustrx::emojiCropPath() const
@@ -1847,7 +1847,13 @@ void Rustrx::handleEvent(const QVariantMap &ev)
                     << " open_ms=" << m_roomPerf.elapsed() << " packs=" << ev.value("packs").toList().size();
         emit imagePacks(ev.value("room_id").toString(), ev.value("packs").toList());
     } else if (type == QLatin1String("emote_added")) {
-        emit emoteAdded(ev.value("shortcode").toString());
+        emit emoteAdded(ev.value("shortcode").toString(), ev.value("room_id").toString());
+    } else if (type == QLatin1String("pack_list")) {
+        emit packList(ev);
+    } else if (type == QLatin1String("pack_changed")) {
+        emit packChanged(ev.value("pack").toMap());
+    } else if (type == QLatin1String("pack_enabled")) {
+        emit packEnabled(ev);
     } else if (type == QLatin1String("open_url")) {
         emit browserUrl(ev.value("url").toString());
     } else if (type == QLatin1String("identity_reset_approval")) {

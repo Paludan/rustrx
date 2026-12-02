@@ -219,12 +219,45 @@ pub(crate) enum Command {
     /// The image packs offered in a room (own, enabled everywhere, the
     /// room's). Answered by "image_packs".
     ImagePacks { room_id: String },
-    /// A custom emoji into the user's own pack. Answered by "emote_added".
-    AddUserEmote { shortcode: String, mxc: String },
+    /// A custom emoji into a pack: the user's own, or with `room_id` (and
+    /// `state_key`, `pack_type`) a room's. Answered by "emote_added" and
+    /// "pack_changed".
+    AddUserEmote { shortcode: String, mxc: String, room_id: Option<String>, state_key: Option<String>, pack_type: Option<String> },
     /// A picture (prepared: a square PNG or JPEG in the outgoing folder)
-    /// uploaded and put into the user's own pack under the shortcode.
-    /// Answered by "emote_added".
-    AddUserEmoteFile { shortcode: String, path: String, w: Option<u32>, h: Option<u32> },
+    /// uploaded and put into a pack (as add_user_emote) under the
+    /// shortcode. Answered by "emote_added" and "pack_changed".
+    AddUserEmoteFile {
+        shortcode: String,
+        path: String,
+        w: Option<u32>,
+        h: Option<u32>,
+        room_id: Option<String>,
+        state_key: Option<String>,
+        pack_type: Option<String>,
+    },
+    /// The pack editor's list. Answered by "pack_list".
+    PackList,
+    /// A new pack, the own one (no `room_id`) or a room's. Answered by
+    /// "pack_changed".
+    PackCreate { name: String, room_id: Option<String> },
+    /// One edit of a pack (`op`: rename_pack, remove_image, rename_image,
+    /// usage); the pack as add_user_emote names it. Answered by
+    /// "pack_changed".
+    PackEdit {
+        op: String,
+        room_id: Option<String>,
+        state_key: Option<String>,
+        pack_type: Option<String>,
+        shortcode: Option<String>,
+        to: Option<String>,
+        emoticon: Option<bool>,
+        sticker: Option<bool>,
+    },
+    /// A pack removed (its content emptied; a room's also turned off).
+    /// Answered by "pack_changed".
+    PackRemove { room_id: Option<String>, state_key: Option<String>, pack_type: Option<String> },
+    /// A room pack on or off for every room. Answered by "pack_enabled".
+    PackEnable { room_id: String, state_key: String, pack_type: String, enabled: bool },
 
     // --- rooms ---
     GetNotificationMode { room_id: String },
@@ -565,6 +598,7 @@ mod tests {
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
         "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_presence", "get_media",
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
+        "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
@@ -590,7 +624,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 238;
+    const REQUIRED_FIELDS: usize = 244;
 
 
     /// The names serde knows, from its own error for an unknown tag

@@ -247,7 +247,7 @@ void Media::setOwnRoomAvatar(const QString &roomId, const QString &path)
         emit command({{"cmd", "set_own_room_avatar"}, {"room_id", roomId}, {"path", out}});
 }
 
-void Media::addEmojiFrom(const QString &path, const QString &shortcode)
+void Media::addEmojiFrom(const QString &path, const QString &shortcode, const QVariantMap &pack)
 {
     const QString cmd = QStringLiteral("add_user_emote_file");
     const QString local = localPath(path);
@@ -267,8 +267,15 @@ void Media::addEmojiFrom(const QString &path, const QString &shortcode)
         emit errorOccurred(cmd, QStringLiteral("cannot write ") + out);
         return;
     }
-    emit command({ { "cmd", "add_user_emote_file" }, { "shortcode", shortcode }, { "path", out },
-                   { "w", image.width() }, { "h", image.height() } });
+    QVariantMap cmdMap{ { "cmd", "add_user_emote_file" }, { "shortcode", shortcode }, { "path", out },
+                        { "w", image.width() }, { "h", image.height() } };
+    // a room's pack (the editor); none: one's own
+    if (!pack.value("room_id").toString().isEmpty()) {
+        cmdMap.insert("room_id", pack.value("room_id"));
+        cmdMap.insert("state_key", pack.value("state_key").toString());
+        cmdMap.insert("pack_type", pack.value("type"));
+    }
+    emit command(cmdMap);
 }
 
 QString Media::emojiCropPath() const
