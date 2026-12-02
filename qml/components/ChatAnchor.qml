@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import "../chat-rows.js" as Rows
 
 // The chat keeps its place. It moves on an action (send, reply, edit,
 // a reaction) or to follow new messages at the newest end; otherwise the
@@ -76,12 +77,13 @@ Item {
     }
 
     // the row at a point of the view, as an item and its index
+    // the row at a content y or the nearest above it; the composer at the
+    // bottom (the list's header) is stepped over, however tall (chat-rows.js)
     function rowAt(y) {
-        for (var k = 0; k < 30; k++) {
-            var i = list.indexAt(list.width / 2, y - k * 8)
-            if (i >= 0) return { index: i, item: list.itemAt(list.width / 2, y - k * 8) }
-        }
-        return null
+        var h = list.headerItem
+        var r = Rows.rowAbove(y, h && h.visible && h.height > 0 ? h.y : null,
+                              function (at) { return list.indexAt(list.width / 2, at) }, 8, 232)
+        return r ? { index: r.index, item: list.itemAt(list.width / 2, r.y) } : null
     }
     // the newest message is in view at the bottom: by the row there, not by
     // the view's edges (with the composer as the list's header and the
