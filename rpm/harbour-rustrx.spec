@@ -6,7 +6,7 @@
 
 Name:       harbour-rustrx
 Summary:    Rustrx, a Matrix client
-Version:    0.8.7
+Version:    0.8.8
 Release:    1
 License:    GPLv3+
 URL:        https://github.com/moWerk/rustrx
