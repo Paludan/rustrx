@@ -508,6 +508,10 @@ impl Core {
                 // lock, whose lease the SDK renewed 20 times a second for as
                 // long as the encryption sync ran (the idle CPU users saw)
                 .cross_process_store_config(matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess)
+                // the event cache is always on since the SDK 0.20; a process
+                // woken for one push keeps it off, as before (it never
+                // subscribed it): its one sync writes no timeline
+                .with_event_cache(!push::push_wake())
                 .user_agent(USER_AGENT);
             if with_store {
                 // the key requests that cross federation get longer
@@ -522,11 +526,11 @@ impl Core {
             }
         };
         let client = if let Some(native) = known {
-            let version = if native { VersionBuilder::Native } else { VersionBuilder::None };
+            let version = if native { VersionBuilder::Unstable } else { VersionBuilder::None };
             make(version).build().await.map_err(|e| anyhow!("{e}"))?
         } else {
             // Native sliding sync where the server has it, the classic sync otherwise.
-            match make(VersionBuilder::DiscoverNative).build().await {
+            match make(VersionBuilder::DiscoverUnstable).build().await {
                 Ok(c) => c,
                 Err(first) => {
                     tracing::info!("no native sliding sync ({first}), using the classic sync");
@@ -621,9 +625,6 @@ impl Core {
             }
             return Ok(());
         }
-        // the previews come from the event cache; the sync service subscribes
-        // it itself, the classic sync loop does not
-        let _ = client.event_cache().subscribe();
         // the cached room list first, before anything waits for the network
         let rooms = self.rt.spawn(self.rooms_task(client.clone()));
         let sends = self.rt.spawn(self.send_queue_watch(client.clone()));
@@ -1106,7 +1107,7 @@ impl Core {
         if let Ok(recent) = self.timeline_rooms.lock() {
             wanted.extend(recent.iter().rev().cloned());
         }
-        let cache = client.event_cache();
+        let Some(cache) = client.event_cache() else { return };
         let mut held_rooms = std::collections::HashSet::new();
         let mut held_threads = std::collections::HashSet::new();
         for (room_id, thread) in wanted {

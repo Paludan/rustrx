@@ -123,8 +123,9 @@ Gaps:
   marks fully synced) the room's own packs and an enabled pack of a
   joined room are read from the store, no request.
 - Sliding sync brings only the state types it asks for. The SDK's room
-  list service (matrix-sdk-ui 0.19.1) asks a fixed list
-  (`DEFAULT_REQUIRED_STATE`, plus pinned events for a subscribed room)
+  list service (matrix-sdk-ui 0.20.0) asks a fixed list
+  (`DEFAULT_REQUIRED_STATE`, plus pinned events for a subscribed room;
+  since 0.20 it holds the stable `m.room.image_pack`, not the unstable type)
   with no way to add `im.ponies.room_emotes`, and the state API has no
   type filter; the only way to find the state keys of a room's packs is
   `GET /rooms/{id}/state` (AsteroidOS: 2053 events, about 0.9 MB, 0.4 to

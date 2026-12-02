@@ -10,14 +10,11 @@ targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 version = 2
 yanked = "deny"
 # an unmaintained crate is an error only for our own crate; the SDK's
-# (anymap2, chrono, derivative in 0.19.1) come with an SDK update
+# (chrono, derivative in 0.20.0; anymap2 went with it) come with an SDK update
 unmaintained = "workspace"
-ignore = [
-    # SQLite before 3.54.0 with a crafted -wal file of another page size.
-    # Rustrx opens only its own stores in its data folder; the fix needs
-    # libsqlite3-sys 0.39, which matrix-sdk-sqlite 0.19.1 does not allow.
-    { id = "RUSTSEC-2026-0459", reason = "not reachable: only own stores are opened; needs an SDK update" },
-]
+# (RUSTSEC-2026-0459, SQLite before 3.54.0, was ignored here until
+# matrix-sdk-sqlite 0.20.0 brought libsqlite3-sys 0.39.1 with SQLite 3.54.1)
+ignore = []
 
 [licenses]
 version = 2

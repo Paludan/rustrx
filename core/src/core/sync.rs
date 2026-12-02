@@ -454,7 +454,10 @@ impl Core {
     /// the room's event cache, and 136 in a row held the first updates back.
     /// perf: how long each batch took.
     async fn latest_task(client: Client, mut rx: mpsc::UnboundedReceiver<Vec<OwnedRoomId>>) {
-        let latest = client.latest_events().await;
+        let Some(latest) = client.latest_events().await else {
+            tracing::warn!("latest event: no event cache");
+            return;
+        };
         while let Some(ids) = rx.recv().await {
             let t = std::time::Instant::now();
             for (i, id) in ids.iter().enumerate() {

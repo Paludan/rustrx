@@ -200,12 +200,12 @@ pub(crate) const DEVICE_ID_FILE: &str = "device_id";
 /// The matrix-sdk sqlite store.
 pub(crate) const STORE_DIR: &str = "store";
 /// the SDK's crypto database in the store, and the key its to-device
-/// position has there (matrix-sdk-sqlite 0.19.1, crypto_store.rs)
+/// position has there (matrix-sdk-sqlite 0.20.0, crypto_store.rs)
 pub(crate) const CRYPTO_DB: &str = "matrix-sdk-crypto.sqlite3";
 pub(crate) const NEXT_BATCH_TOKEN_KEY: &str = "next_batch_token";
 /// Marks a store that was made with a passphrase.
 pub(crate) const ENCRYPTED_MARKER: &str = "rustrx-encrypted";
-/// The SDK's other databases in the store (matrix-sdk-sqlite 0.19.1,
+/// The SDK's other databases in the store (matrix-sdk-sqlite 0.20.0,
 /// event_cache_store.rs and media_store.rs; the state store's name is
 /// matrix_sdk::STATE_STORE_DATABASE_NAME).
 pub(crate) const EVENT_CACHE_DB: &str = "matrix-sdk-event-cache.sqlite3";

@@ -41,8 +41,9 @@ impl Core {
                     tracing::info!("identity reset: waiting for the approval in the browser");
                     self.emit(json!({"ev": "identity_reset_approval", "url": url}));
                     self.emit(json!({"ev": "open_url", "url": url}));
-                    // the SDK polls for two minutes
-                    handle.reset(None).await?;
+                    // the SDK polls for two minutes, with the reset's session
+                    let auth = info.as_auth_data();
+                    handle.reset(auth).await?;
                 }
                 CrossSigningResetAuthType::Uiaa(_) => {
                     handle.cancel().await;

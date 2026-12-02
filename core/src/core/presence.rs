@@ -2,7 +2,7 @@
 //! Presence: one's own (online, unavailable or offline, and a status
 //! message) and other people's ("presence" events). The classic sync
 //! brings others' presence as it changes; sliding sync (MSC4186, as the
-//! SDK 0.19 speaks it) brings none, its request only carries one's own
+//! SDK 0.20 speaks it) brings none, its request only carries one's own
 //! state, so there a person's presence is asked for (get_presence).
 
 use super::*;

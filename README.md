@@ -826,7 +826,7 @@ RPMs are attached to the GitHub releases, for Sailfish OS 5.1 or later on
 aarch64 (the core links against glibc 2.34; 5.0 and 4.6 ship older ones).
 Rustrx bundles its core library, so it is not a Jolla Store app, and not a
 Chum one yet: Chum builds from source and Jolla's Rust is 1.75,
-matrix-rust-sdk 0.19 needs 1.96. `core/Cargo.lock` is in the tree and the core
+matrix-rust-sdk 0.20 needs 1.96. `core/Cargo.lock` is in the tree and the core
 is built with `--locked` (rustc 1.99.1, zig 0.17.1, cargo-zigbuild).
 
 On the first start Sailfish asks once for the permissions Rustrx uses

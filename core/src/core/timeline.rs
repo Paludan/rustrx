@@ -489,7 +489,7 @@ impl Core {
     /// `hide_changes` leaves out what `hidden_change` names.
     pub(crate) async fn build_timeline(&self, room: &Room, focus: TimelineFocus, track: bool, hide_changes: bool) -> Result<Arc<Timeline>> {
         let thread = match &focus {
-            TimelineFocus::Thread { root_event_id } => Some(root_event_id.clone()),
+            TimelineFocus::Thread { thread_id } => Some(thread_id.clone()),
             _ => None,
         };
         self.note_timeline(room.room_id(), thread.as_deref());

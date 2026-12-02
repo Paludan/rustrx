@@ -14,7 +14,7 @@ use matrix_sdk::ruma::{OwnedMxcUri, OwnedUserId, UserId};
 use matrix_sdk::{Room, RoomState};
 use matrix_sdk_ui::timeline::{
     EventSendState, MembershipChange, TimelineEventShieldState, MsgLikeKind, Profile, TimelineDetails, TimelineItem,
-    TimelineItemContent, TimelineItemKind, VirtualTimelineItem,
+    ReactionsByKeyBySender, ThreadSummary, TimelineItemContent, TimelineItemKind, VirtualTimelineItem,
 };
 use serde_json::{json, Map, Value};
 
@@ -663,12 +663,21 @@ pub(crate) fn reaction_json<'a>(key: &str, senders: impl Iterator<Item = &'a str
     json!({"key": key, "count": ids.len(), "me": ids.contains(&own), "senders": ids})
 }
 
+/// A thread root's summary as its row shows it. Since the SDK 0.20 a root
+/// whose replies are all redacted keeps a summary with none: no thread
+/// mark then, as with 0.19, which dropped the summary.
+fn shown_thread_summary(summary: Option<&ThreadSummary>) -> Option<&ThreadSummary> {
+    summary.filter(|s| s.num_replies > 0)
+}
+
 /// `sender`: the sender's display name and whether another member has it too.
-fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: &UserId, sender: (Option<&str>, bool)) {
+/// `reactions`: the item's; since the SDK 0.20 every item carries them, but
+/// only a message's go into its row, as before (state rows get theirs from
+/// state_reactions.rs).
+fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, reactions: &ReactionsByKeyBySender, own: &UserId, sender: (Option<&str>, bool)) {
     match content {
         TimelineItemContent::MsgLike(m) => {
-            let reactions: Vec<Value> = m
-                .reactions
+            let reactions: Vec<Value> = reactions
                 .iter()
                 .map(|(key, senders)| reaction_json(key, senders.keys().map(|u| u.as_str()), own.as_str()))
                 .collect();
@@ -718,7 +727,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, own: 
                 put(o, "thread_root", root.as_str());
             }
             // a thread's root: how many replies, and the latest
-            if let Some(summary) = &m.thread_summary {
+            if let Some(summary) = shown_thread_summary(m.thread_summary.as_ref()) {
                 let mut t = Map::new();
                 put(&mut t, "count", summary.num_replies);
                 if let TimelineDetails::Ready(latest) = &summary.latest_event {
@@ -873,7 +882,7 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 TimelineDetails::Ready(p) => (p.display_name.as_deref(), p.display_name_ambiguous),
                 _ => (None, false),
             };
-            content_json(&mut o, e.content(), own, sender);
+            content_json(&mut o, e.content(), e.reactions(), own, sender);
             // a picture's or video's blurhash under the newer name
             if !o.contains_key("blurhash") && matches!(o.get("type").and_then(Value::as_str), Some("image" | "video")) {
                 if let Some(b) = e.latest_json().and_then(raw_blurhash) {
@@ -1059,6 +1068,17 @@ mod tests {
     use super::*;
     use crate::consts::PREVIEW_CHARS;
     use matrix_sdk::ruma::user_id;
+
+    /// A root whose replies are all redacted shows no thread mark: the SDK
+    /// 0.20 keeps its summary with no replies, 0.19 dropped it.
+    /// Planted-bug: return `summary` unfiltered (a "0 replies" mark).
+    #[test]
+    fn a_thread_without_replies_shows_no_mark() {
+        let summary = |n| ThreadSummary { latest_event: TimelineDetails::Unavailable, num_replies: n };
+        assert!(shown_thread_summary(None).is_none());
+        assert!(shown_thread_summary(Some(&summary(0))).is_none());
+        assert_eq!(shown_thread_summary(Some(&summary(3))).map(|s| s.num_replies), Some(3));
+    }
 
     #[test]
     fn a_message_sender_is_not_shown_as_its_reader() {

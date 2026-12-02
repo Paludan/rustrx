@@ -92,6 +92,11 @@ impl CallCapabilities {
             send_delayed_event: true,
             download_file: true,
             rtc_transports: true,
+            // new in the SDK 0.20 (MSC4533, the LiveKit token and the
+            // delayed leave through the homeserver): not granted, as
+            // before the update
+            rtc_livekit_get_token: false,
+            rtc_livekit_delegate_delayed_leave: false,
         };
         Self { allowed }
     }
@@ -111,6 +116,8 @@ impl CallCapabilities {
             send_delayed_event: asked.send_delayed_event && a.send_delayed_event,
             download_file: asked.download_file && a.download_file,
             rtc_transports: asked.rtc_transports && a.rtc_transports,
+            rtc_livekit_get_token: asked.rtc_livekit_get_token && a.rtc_livekit_get_token,
+            rtc_livekit_delegate_delayed_leave: asked.rtc_livekit_delegate_delayed_leave && a.rtc_livekit_delegate_delayed_leave,
         };
         (granted, refused)
     }
@@ -789,7 +796,7 @@ impl Core {
             .map_err(|e| anyhow!("call url: {e}"))?;
         // a new call rings the other side in a direct chat and notifies a
         // group; Element Call sends that event itself when told so (the
-        // SDK's own setting for it is not exported in 0.19), joining sends
+        // SDK's own setting for it is not exported, in 0.19 nor 0.20), joining sends
         // nothing
         // (two people in a room that is not marked direct are a call too)
         let one_to_one = dm || room.joined_members_count() <= 2;
