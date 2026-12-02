@@ -20,6 +20,7 @@
 #include "Exif.h"
 #include "Keys.h"
 #include "Mp4.h"
+#include "OutgoingGate.h"
 #include "Png.h"
 #include "SaveFolder.h"
 #include "ShareCopy.h"
@@ -56,25 +57,29 @@ static void sweepOutgoing(const QSet<QString> &waiting);
 namespace {
 
 // a video's metadata out of a copy of it (Mp4::strip), off the GUI thread:
-// a copy of a long video takes seconds. The result goes back queued.
+// a copy of a long video takes seconds. The result goes back queued. At
+// quit the copy stops at its next chunk (~Media), so quitting does not wait
+// for it.
 class VideoStrip : public QRunnable
 {
 public:
-    VideoStrip(QObject *media, int id, const QString &in, const QString &out, const QString &stem, int level)
-        : m_media(media), m_id(id), m_in(in), m_out(out), m_stem(stem), m_level(level) {}
+    VideoStrip(QObject *media, int id, const QString &in, const QString &out, const QString &stem, int level,
+               const std::atomic<bool> *cancel)
+        : m_media(media), m_id(id), m_in(in), m_out(out), m_stem(stem), m_level(level), m_cancel(cancel) {}
 
     void run() override
     {
         QFile::remove(m_out);
-        // the copy writable even when the original is not
-        bool ok = QFile::copy(m_in, m_out)
-                && QFile::setPermissions(m_out, QFile::ReadOwner | QFile::WriteOwner);
+        // a new file of its own, writable even when the original is not
+        bool ok = ShareCopy::copyFile(m_in, m_out, Keys::kShareChunk, m_cancel);
         if (ok) {
             QFile file(m_out);
             ok = file.open(QIODevice::ReadWrite) && Mp4::strip(file, m_level);
         }
         if (!ok)
             QFile::remove(m_out);
+        if (m_cancel->load())
+            return;
         QMetaObject::invokeMethod(m_media, "videoStripped", Qt::QueuedConnection,
                                   Q_ARG(int, m_id), Q_ARG(bool, ok), Q_ARG(QString, m_out), Q_ARG(QString, m_stem));
     }
@@ -84,6 +89,7 @@ private:
     int m_id;
     QString m_in, m_out, m_stem;
     int m_level;
+    const std::atomic<bool> *m_cancel;
 };
 
 }
@@ -103,6 +109,13 @@ Media::Media(QSettings *settings, QObject *parent)
     sweepOutgoing(QSet<QString>());
     // and saved files it did not place
     QDir(stagingRoot()).removeRecursively();
+}
+
+Media::~Media()
+{
+    // a running copy stops at its next chunk; the send it was for is dropped
+    m_cancel = true;
+    m_strips.waitForDone();
 }
 
 QString Media::localPath(const QString &path)
@@ -372,6 +385,17 @@ void Media::sendFile(const QString &roomId, const QString &path, const QString &
     // the type from the content too: a shared file's name may have no
     // extension the core knows, and a picture then went out as a file
     const QString mime = QMimeDatabase().mimeTypeForFile(cmd.value("path").toString()).name();
+    // a picture still the original when its metadata should go: one Qt
+    // cannot read (HEIC, AVIF: the phone has nothing that decodes them, so
+    // nothing can take it out or make a JPEG of it), or one that could not
+    // be read or written here. Never the original instead, as for videos
+    // (videoStripped). GIFs go as they are, as before
+    if (OutgoingGate::unclean(level, mime, cmd.value("path").toString() == p)) {
+        qInfo() << "send_file: refused, metadata of a" << mime << "cannot be removed";
+        emit errorOccurred(QStringLiteral("send_file"),
+                           QStringLiteral("the picture's metadata could not be removed, it was not sent"));
+        return;
+    }
     cmd.insert("mime", mime);
     m_outgoing.append({ cmd, nullptr });
     if (mime.startsWith(QLatin1String("video/"))) {
@@ -392,7 +416,7 @@ void Media::sendFile(const QString &roomId, const QString &path, const QString &
             const QString suffix = QFileInfo(p).suffix();
             const QString out = stem + "-" + QString::number(id) + "."
                     + (plainSuffix.match(suffix).hasMatch() ? suffix : QStringLiteral("mp4"));
-            m_strips.start(new VideoStrip(this, id, p, out, stem, level));
+            m_strips.start(new VideoStrip(this, id, p, out, stem, level, &m_cancel));
         } else if (!shrinkVideo(item, stem)) {
             prepareVideo(item, stem, p);
         }

@@ -26,6 +26,8 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <atomic>
+
 class QProcess;
 class QSettings;
 
@@ -41,6 +43,7 @@ class Media : public QObject
 public:
     // settings: Rustrx's, which outlives every use here
     Media(QSettings *settings, QObject *parent = nullptr);
+    ~Media() override;
 
     // a file:// URL as a local path; a path stays as it is
     static QString localPath(const QString &path);
@@ -129,8 +132,10 @@ private:
     QList<Outgoing> m_outgoing;
     int m_lastStrip = 0;
     int m_lastVideo = 0;
-    // copying a video takes seconds; its destructor waits for a running one
+    // copying a video takes seconds; m_cancel stops a running one at quit
+    // (~Media), whose wait is then one chunk's
     QThreadPool m_strips;
+    std::atomic<bool> m_cancel{ false };
 
     // the staged file into the folder for its kind (the core's place_saved);
     // account -1: the shown one's

@@ -3,14 +3,19 @@
 // shared, and the copy is sent (audit S7): swapping the path for a link
 // afterwards changes nothing, a link is not followed, only regular files
 // are taken, and the own-files check sees the file that was opened.
+// The copies run off the GUI thread (ShareJob, Media's video strip) and
+// stop when the app quits.
 //
 // Each test names the bug it exists to catch ("Planted-bug:"); it was
 // trusted only after failing against that bug planted on purpose.
 #include <QTemporaryDir>
 #include <QtTest>
 #include "ShareCopy.h"
+#include "ShareJob.h"
 
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 class TestShareCopy : public QObject
 {
@@ -165,6 +170,81 @@ private slots:
         // the name's last part only, the fallback without one
         QCOMPARE(ShareCopy::fromBytes("n", m_cache, "../../up.txt", "shared-1", 10), m_cache + "/up.txt");
         QCOMPARE(ShareCopy::fromBytes("n", m_cache, "", "shared-2", 10), m_cache + "/shared-2");
+    }
+
+    // Planted-bug: the cancel flag not looked at (quitting waited for the
+    // whole copy of a long video); Planted-bug: a cancelled copy left half
+    // written.
+    void aCancelledCopyStopsAndLeavesNothing()
+    {
+        write(m_outside + "/video.mp4", QByteArray(64 * 1024, 'v'));
+        const int fd = ::open(QFile::encodeName(m_outside + "/video.mp4").constData(), O_RDONLY);
+        QVERIFY(fd >= 0);
+        std::atomic<bool> cancel{ true };
+        QDir().mkpath(m_cache);
+        QCOMPARE(ShareCopy::fromDescriptor(fd, m_cache, "video.mp4", "shared-1", 1 << 20, 4096, &cancel), QString());
+        QVERIFY(!QFile::exists(m_cache + "/video.mp4"));
+        cancel = false;
+        QCOMPARE(ShareCopy::fromDescriptor(fd, m_cache, "video.mp4", "shared-1", 1 << 20, 4096, &cancel),
+                 m_cache + "/video.mp4");
+        QCOMPARE(read(m_cache + "/video.mp4").size(), 64 * 1024);
+        ::close(fd);
+    }
+
+    // The video strip's copy (Media.cpp, VideoStrip). Planted-bug: the
+    // copy keeps the original's mode (a read-only original could not be
+    // stripped in place); Planted-bug: cancel ignored or a half copy left.
+    void aVideoCopyIsOwnAndCancellable()
+    {
+        const QString in = m_outside + "/clip.mp4";
+        write(in, QByteArray(10000, 'c'));
+        QVERIFY(QFile::setPermissions(in, QFile::ReadOwner));
+        const QString out = m_tmp.path() + "/clip-1.mp4";
+        std::atomic<bool> cancel{ false };
+        QVERIFY(ShareCopy::copyFile(in, out, 4096, &cancel));
+        QCOMPARE(read(out).size(), 10000);
+        QCOMPARE(QFileInfo(out).permissions() & (QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther),
+                 QFile::ReadOwner | QFile::WriteOwner);
+        // never over a file or through a link already there
+        QVERIFY(!ShareCopy::copyFile(in, out, 4096, &cancel));
+        QVERIFY(QFile::remove(out));
+        cancel = true;
+        QVERIFY(!ShareCopy::copyFile(in, out, 4096, &cancel));
+        QVERIFY(!QFile::exists(out));
+        QVERIFY(!ShareCopy::copyFile(m_outside + "/missing.mp4", out, 4096, nullptr));
+    }
+
+    // A share's files as ShareAdaptor hands them to the copying thread.
+    // Planted-bug: the worker given the path instead of the file opened
+    // when the share came (a link swapped in meanwhile sent the session);
+    // Planted-bug: the descriptor not duplicated (closing the one opened
+    // for the check left nothing to copy); Planted-bug: a failed or
+    // cancelled item's folder left behind, or the order changed.
+    void aShareJobCopiesWhatWasOpenedInOrder()
+    {
+        const QString photo = m_outside + "/photo.jpg";
+        write(photo, "picture");
+        const int fd = ShareCopy::openChecked(photo, [](const QString &) { return true; });
+        QVERIFY(fd >= 0);
+        QList<ShareJob::Item> items;
+        items << ShareJob::Item{ QDBusUnixFileDescriptor(fd), QByteArray(), "photo.jpg", "shared-1" };
+        ::close(fd);
+        QVERIFY(QFile::remove(photo));
+        QVERIFY(QFile::link(m_own + "/session.json", photo));
+        items << ShareJob::Item{ QDBusUnixFileDescriptor(), QByteArray("note"), "note.txt", "shared-2" };
+        // larger than the cap: left out, its folder too
+        items << ShareJob::Item{ QDBusUnixFileDescriptor(), QByteArray(2000, 'x'), "big.bin", "shared-3" };
+        const QStringList files = ShareJob::copyAll(items, m_cache, nullptr, 1000, 4096);
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(QFileInfo(files.at(0)).fileName(), QStringLiteral("photo.jpg"));
+        QCOMPARE(read(files.at(0)), QByteArray("picture"));
+        QCOMPARE(read(files.at(1)), QByteArray("note"));
+        QCOMPARE(QDir(m_cache).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 2);
+
+        std::atomic<bool> cancel{ true };
+        QDir(m_cache).removeRecursively();
+        QCOMPARE(ShareJob::copyAll(items.mid(0, 1), m_cache, &cancel, 1000, 4096), QStringList());
+        QCOMPARE(QDir(m_cache).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 0);
     }
 
     void names()

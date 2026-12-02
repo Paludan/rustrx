@@ -18,6 +18,7 @@
 #include "Rustrx.h"
 #include "Keys.h"
 #include "ShareCopy.h"
+#include "ShareJob.h"
 
 #include <QDBusArgument>
 #include <QDBusUnixFileDescriptor>
@@ -27,11 +28,43 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRunnable>
 #include <QStandardPaths>
 #include <QStringList>
 
+#include <unistd.h>
+
+namespace {
+
+// a share's copies off the GUI thread; the result goes back queued
+class ShareCopies : public QRunnable
+{
+public:
+    ShareCopies(QObject *adaptor, const QList<ShareJob::Item> &items, const QString &cache,
+                const QString &text, const std::atomic<bool> *cancel)
+        : m_adaptor(adaptor), m_items(items), m_cache(cache), m_text(text), m_cancel(cancel) {}
+
+    void run() override
+    {
+        const QStringList files = ShareJob::copyAll(m_items, m_cache, m_cancel);
+        if (m_cancel->load())
+            return;
+        QMetaObject::invokeMethod(m_adaptor, "copied", Qt::QueuedConnection,
+                                  Q_ARG(QStringList, files), Q_ARG(QString, m_text));
+    }
+
+private:
+    QObject *m_adaptor;
+    const QList<ShareJob::Item> m_items;
+    const QString m_cache, m_text;
+    const std::atomic<bool> *m_cancel;
+};
+
+}
+
 ShareAdaptor::ShareAdaptor(Rustrx *owner) : QObject(owner), m_owner(owner)
 {
+    m_copies.setMaxThreadCount(1);
     // copies already sent, or never: a share can wait across the handover
     // from the stand-in, so only old ones go. Each copy has a folder of its
     // own (ShareCopy::freshDir), which goes as a whole; loose files are from
@@ -46,6 +79,13 @@ ShareAdaptor::ShareAdaptor(Rustrx *owner) : QObject(owner), m_owner(owner)
         else
             QFile::remove(f.filePath());
     }
+}
+
+ShareAdaptor::~ShareAdaptor()
+{
+    // at most one chunk's wait
+    m_cancel = true;
+    m_copies.waitForDone();
 }
 
 // A path another app names is taken (copied, ShareCopy.h) only when it is
@@ -67,7 +107,7 @@ bool ShareAdaptor::mayShare(const QString &path)
 
 void ShareAdaptor::share(const QVariantMap &config)
 {
-    QStringList files;
+    QList<ShareJob::Item> items;
     QStringList texts;
     const QVariantList resources = unwrap(config.value(QStringLiteral("resources"))).toList();
     qInfo() << "share:" << resources.size() << "resources";
@@ -79,15 +119,15 @@ void ShareAdaptor::share(const QVariantMap &config)
         if (r.type() == QVariant::String || r.type() == QVariant::Url) {
             const QString path = Rustrx::localPath(r.toString());
             if (QFileInfo(path).isFile()) {
-                // copied now, the copy is sent (ShareCopy.h)
-                const QString dir = ShareCopy::freshDir(cache);
-                const QString copy = dir.isEmpty() ? QString()
-                        : ShareCopy::fromPath(path, dir, QStringLiteral("shared-%1").arg(++n),
-                                              Keys::kShareMaxBytes, Keys::kShareChunk, &ShareAdaptor::mayShare);
-                if (!copy.isEmpty())
-                    files << copy;
-                else if (!dir.isEmpty())
-                    QDir().rmdir(dir);
+                // checked and opened now; the open file is copied, the copy
+                // is sent (ShareCopy.h)
+                const int fd = ShareCopy::openChecked(path, &ShareAdaptor::mayShare);
+                if (fd >= 0) {
+                    // the descriptor keeps a duplicate of its own
+                    items << ShareJob::Item{ QDBusUnixFileDescriptor(fd), QByteArray(), QFileInfo(path).fileName(),
+                                             QStringLiteral("shared-%1").arg(++n) };
+                    ::close(fd);
+                }
             } else {
                 qInfo() << "share: not a readable file, sent as text";
                 texts << path;   // a URL that is not a local file: send it as text
@@ -100,14 +140,11 @@ void ShareAdaptor::share(const QVariantMap &config)
         // a file from a sandboxed app (the gallery, say) comes as an open
         // file descriptor, since this app may not read the other's folders
         if (rawData.userType() == qMetaTypeId<QDBusUnixFileDescriptor>()) {
-            const QString dir = ShareCopy::freshDir(cache);
-            const QString path = dir.isEmpty() ? QString()
-                    : copyFromDescriptor(rawData.value<QDBusUnixFileDescriptor>(), dir,
-                                         unwrap(m.value(QStringLiteral("name"))).toString(), ++n);
-            if (!path.isEmpty())
-                files << path;
-            else if (!dir.isEmpty())
-                QDir().rmdir(dir);
+            const QDBusUnixFileDescriptor fd = rawData.value<QDBusUnixFileDescriptor>();
+            const QString name = unwrap(m.value(QStringLiteral("name"))).toString();
+            const QString fallback = QStringLiteral("shared-%1").arg(++n);
+            if (fd.isValid())
+                items << ShareJob::Item{ fd, QByteArray(), name, fallback };
             continue;
         }
         QByteArray data = rawData.type() == QVariant::String ? rawData.toString().toUtf8() : rawData.toByteArray();
@@ -124,69 +161,19 @@ void ShareAdaptor::share(const QVariantMap &config)
         } else if (!data.isEmpty()) {
             // a new file in a folder of its own, as the copies (ShareCopy.h)
             const QString name = m.value(QStringLiteral("name")).toString();
-            const QString dir = ShareCopy::freshDir(cache);
-            const QString path = dir.isEmpty() ? QString()
-                    : ShareCopy::fromBytes(data, dir, name, QStringLiteral("shared-%1").arg(name.isEmpty() ? ++n : n + 1),
-                                           Keys::kShareMaxBytes);
-            if (!path.isEmpty())
-                files << path;
-            else if (!dir.isEmpty())
-                QDir().rmdir(dir);
+            items << ShareJob::Item{ QDBusUnixFileDescriptor(), data, name,
+                                     QStringLiteral("shared-%1").arg(name.isEmpty() ? ++n : n + 1) };
         }
     }
-    m_owner->receiveShare(files, texts.join(QStringLiteral("\n")));
-}
-
-QString ShareAdaptor::copyFromDescriptor(const QDBusUnixFileDescriptor &fd, const QString &cache,
-                                         const QString &name, int n)
-{
-    if (!fd.isValid())
-        return QString();
-    // the descriptor stays owned by fd
-    return ShareCopy::fromDescriptor(fd.fileDescriptor(), cache, name, QStringLiteral("shared-%1").arg(n),
-                                     Keys::kShareMaxBytes, Keys::kShareChunk);
-}
-
-QVariant ShareAdaptor::unwrap(const QVariant &v)
-{
-    if (v.userType() == qMetaTypeId<QDBusVariant>())
-        return unwrap(v.value<QDBusVariant>().variant());
-    if (v.userType() == qMetaTypeId<QDBusArgument>()) {
-        const QDBusArgument arg = v.value<QDBusArgument>();
-        if (arg.currentType() == QDBusArgument::ArrayType) {
-            if (arg.currentSignature() == QLatin1String("ay")) {
-                // the bus takes up to a GB: reading stops just past the
-                // share's cap, and share() refuses what got there
-                QByteArray bytes;
-                arg.beginArray();
-                while (!arg.atEnd() && bytes.size() <= Keys::kShareMaxBytes) {
-                    uchar b = 0;
-                    arg >> b;
-                    bytes.append(char(b));
-                }
-                arg.endArray();
-                return bytes;
-            }
-            if (arg.currentSignature().startsWith(QLatin1String("a{"))) {
-                QVariantMap map;
-                arg >> map;
-                return map;
-            }
-            QVariantList list;
-            arg.beginArray();
-            while (!arg.atEnd()) {
-                QVariant item;
-                arg >> item;
-                list << unwrap(item);
-            }
-            arg.endArray();
-            return list;
-        }
-        if (arg.currentType() == QDBusArgument::MapType) {
-            QVariantMap map;
-            arg >> map;
-            return map;
-        }
+    const QString text = texts.join(QStringLiteral("\n"));
+    if (m_owner->windowless()) {
+        m_owner->receiveShare(ShareJob::copyAll(items, cache, nullptr), text);
+        return;
     }
-    return v;
+    m_copies.start(new ShareCopies(this, items, cache, text, &m_cancel));
+}
+
+void ShareAdaptor::copied(const QStringList &files, const QString &text)
+{
+    m_owner->receiveShare(files, text);
 }

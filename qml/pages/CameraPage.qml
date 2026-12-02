@@ -118,6 +118,11 @@ Page {
         camera.videoRecorder.outputLocation = StandardPaths.videos + "/"
                 + Qt.formatDateTime(new Date(), "yyyyMMdd_hhmmss") + ".mp4"
         recordPending = true
+        // what the video's turn came from, for the debug log (0.8.8: a C2
+        // standing in landscape recorded with turn 0, portrait; the reading
+        // tells whether the sensor said nothing or something else)
+        console.log("camera: recording, held", heldTurn, "sensor", orientationSensor.reading ? orientationSensor.reading.orientation : -1,
+                    "mount", camera.orientation, "tag", camera.metaData.orientation)
         camera.videoRecorder.record()
     }
 

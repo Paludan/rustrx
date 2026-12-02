@@ -1043,6 +1043,11 @@
         <source>The video could not be made smaller. It is sent as it is.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-no-err-picture-metadata">
+        <source>The picture was not sent: Rustrx cannot take the location and camera data out of this kind of picture (HEIC, for example). To send it as it is, set Leave out when sending to Nothing (Settings, Privacy).</source>
+        <extracomment>Leave out when sending and Nothing are the setting&apos;s words in Settings &gt; Privacy</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-notify-text">
         <source>Message text in notifications</source>
         <translation type="unfinished"></translation>

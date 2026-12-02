@@ -899,6 +899,11 @@ ApplicationWindow {
         // no failure of the send: the original goes instead (Media.cpp shrinkVideo)
         //% "The video could not be made smaller. It is sent as it is."
         if (/could not be made smaller/.test(m)) return qsTrId("rustrx-no-err-video-smaller")
+        // a picture kept back because nothing on the phone can take its
+        // metadata out (Media.cpp: HEIC, AVIF)
+        //: Leave out when sending and Nothing are the setting's words in Settings > Privacy
+        //% "The picture was not sent: Rustrx cannot take the location and camera data out of this kind of picture (HEIC, for example). To send it as it is, set Leave out when sending to Nothing (Settings, Privacy)."
+        if (/picture's metadata could not be removed/.test(m)) return qsTrId("rustrx-no-err-picture-metadata")
         // the join page's sentences (JoinPage.problemText before)
         //: %1 the own homeserver, like tchncs.de
         //% "The moderators of this room do not let people from your server (%1) in."

@@ -68,6 +68,7 @@ HEADERS += src/Rustrx.h \
     src/LocalOnly.h \
     src/Exif.h \
     src/Mp4.h \
+    src/OutgoingGate.h \
     src/Png.h \
     src/Wipe.h \
     src/CoreEvent.h \
@@ -78,6 +79,7 @@ HEADERS += src/Rustrx.h \
     src/Blurhash.h \
     src/BlurProvider.h \
     src/ShareCopy.h \
+    src/ShareJob.h \
     src/SaveFolder.h \
     src/PrivateSettings.h \
     src/DconfOld.h \
