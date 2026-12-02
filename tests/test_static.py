@@ -1421,3 +1421,22 @@ def test_verification_page_ends_on_a_message():
     scan = code(ROOT / "qml/pages/QrScanPage.qml")
     assert '(data.state === "cancelled" || data.state === "done")' in scan
     assert 'cmd === "verification_scan_qr"' in scan and "rustrx-la-qr-scan-not-verification" in scan
+
+
+def test_more_page_shows_the_message_without_taps():
+    """The More… page shows the message as a MessageDelegate over the
+    chat's model, under a MouseArea that takes every tap (a tap on a
+    reaction there would send one), and it gets the model and the row's
+    settings from the row's menu; taller than the page it opens at its end.
+    Planted-bug: drop the MouseArea after the ListView (the bubble's
+    reactions, links and the menu answered taps), or the timeline the
+    menu passes (the page showed no message)."""
+    page = code(ROOT / "qml/pages/MessageActionsPage.qml")
+    view = page[page.index("id: shown"):]
+    assert "delegate: MessageDelegate" in view
+    assert re.search(r"\n\s*MouseArea \{ anchors\.fill: parent \}", view[view.index("delegate: MessageDelegate"):])
+    assert "timeline.rowOfEvent(page.info.eventId)" in page
+    assert "contentY = Math.max(0, contentHeight - height)" in page
+    assert "onMovementStarted: moved = true" in page
+    menu = code(ROOT / "qml/components/MessageDelegate.qml")
+    assert "timeline: msg.ListView.view ? msg.ListView.view.model : null" in menu

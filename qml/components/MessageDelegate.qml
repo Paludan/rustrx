@@ -1569,7 +1569,9 @@ ListItem {
                 text: qsTrId("rustrx-me-more")
                 visible: !failed && msg.eventId.length > 0 && msgMenu.entries.more.length > 0
                 onClicked: pageStack.push(Qt.resolvedUrl("../pages/MessageActionsPage.qml"),
-                                          { info: msgMenu.info, keys: msgMenu.entries.more, row: msg })
+                                          { info: msgMenu.info, keys: msgMenu.entries.more, row: msg,
+                                            timeline: msg.ListView.view ? msg.ListView.view.model : null,
+                                            inThread: inThread, mediaAutoload: mediaAutoload, linkPreviews: linkPreviews })
             }
         }
     }

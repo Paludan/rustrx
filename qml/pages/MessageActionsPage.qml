@@ -21,11 +21,13 @@ import "../menu-order.js" as MenuOrder
 
 // A message's entries that are not in its menu, behind "More…" there:
 // those below "More…" in the user's order (Settings > App > Behaviour,
-// menu-order.js) and those the menu had no room for. It works from a copy
-// of the message (MessageDelegate.moreInfo()), not the row: new messages
-// can scroll the row away while this page is open. Copying comes back to
-// the chat; the source, the text selection and a thread take this page's
-// place; reporting and removing count down here first.
+// menu-order.js) and those the menu had no room for. Above them the message
+// as the chat shows it: a MessageDelegate of its own over the chat's model,
+// on that one row, that takes no taps. The entries work from a copy of the
+// message (MessageDelegate.moreInfo()), not the row: new messages can scroll
+// the row away while this page is open. Copying comes back to the chat; the
+// source, the text selection and a thread take this page's place; reporting
+// and removing count down here first.
 Page {
     id: page
 
@@ -34,6 +36,21 @@ Page {
     property var keys: []
     // the message's row while the list keeps it (null once it is gone)
     property Item row
+    // the chat's model and what its page gave the row, for the message shown
+    property QtObject timeline
+    property bool inThread
+    property bool mediaAutoload: true
+    property bool linkPreviews
+    // the message's row in the model, -1 while it is not there (the model
+    // was emptied for another room): then its first line is the header's
+    property int modelRow: -1
+    function findRow() { modelRow = timeline && page.info.eventId ? timeline.rowOfEvent(page.info.eventId) : -1 }
+    Component.onCompleted: findRow()
+    Connections {
+        target: page.timeline
+        onCountChanged: page.findRow()
+        onModelReset: page.findRow()
+    }
 
     MessageActions { id: actions }
     RemorsePopup { id: remorse }
@@ -67,8 +84,18 @@ Page {
     }
 
     SilicaFlickable {
+        id: flick
         anchors.fill: parent
         contentHeight: column.height + Theme.paddingLarge
+        // top-aligned while all of it fits; taller than the page, it opens
+        // at its end, every action in view and the message cut at the top,
+        // and stays there as the message grows (a picture loading) until
+        // the reader moves it (the author, 0.8.8)
+        property bool moved
+        function pinEnd() { if (!moved) contentY = Math.max(0, contentHeight - height) }
+        onMovementStarted: moved = true
+        onContentHeightChanged: pinEnd()
+        onHeightChanged: pinEnd()
 
         Column {
             id: column
@@ -76,8 +103,38 @@ Page {
 
             PageHeader {
                 title: page.info.sender || ""
-                // the message's first line
-                description: String(page.info.body || "").split("\n")[0]
+                description: page.modelRow < 0 ? String(page.info.body || "").split("\n")[0] : ""
+            }
+
+            // one row of the chat's model; the list shows only it
+            Item {
+                width: parent.width
+                height: shown.height
+                visible: page.modelRow >= 0
+                ListView {
+                    id: shown
+                    width: parent.width
+                    height: currentItem ? currentItem.height : 0
+                    interactive: false
+                    clip: true
+                    cacheBuffer: 0
+                    model: page.modelRow >= 0 ? page.timeline : null
+                    currentIndex: page.modelRow
+                    highlightRangeMode: ListView.StrictlyEnforceRange
+                    preferredHighlightBegin: 0
+                    preferredHighlightEnd: height
+                    highlightMoveDuration: 0
+                    delegate: MessageDelegate {
+                        roomId: page.info.roomId || ""
+                        roomName: page.info.roomName || ""
+                        inThread: page.inThread
+                        mediaAutoload: page.mediaAutoload
+                        linkPreviews: page.linkPreviews
+                    }
+                }
+                // not tappable here: no menu, reply, link or reaction; a
+                // drag still moves the page
+                MouseArea { anchors.fill: parent }
             }
 
             Repeater {
