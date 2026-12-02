@@ -1932,6 +1932,14 @@
         <source>The spaces you are in (groups of rooms) as a tab: their rooms, joining them, asking to join, and requests to join them.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-chat-effects">
+        <source>Chat effects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-chat-effects-hint">
+        <source>Confetti, snow and the like over the chat when a new message brings them.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-preview-lines">
         <source>Message preview</source>
         <translation type="unfinished"></translation>
@@ -4081,6 +4089,60 @@
     </message>
     <message id="rustrx-la-cmd-whois">
         <source>Show a person&apos;s details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-confetti">
+        <source>Send with confetti</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-fireworks">
+        <source>Send with fireworks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-hearts">
+        <source>Send with hearts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-rainfall">
+        <source>Send with rainfall</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-snowfall">
+        <source>Send with snowfall</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-spaceinvaders">
+        <source>Send with space invaders</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-confetti">
+        <source>sends confetti</source>
+        <extracomment>sent as an emote (/me) by /confetti without text, the emoji follows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-fireworks">
+        <source>sends fireworks</source>
+        <extracomment>sent as an emote (/me) by /fireworks without text, the emoji follows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-hearts">
+        <source>sends hearts</source>
+        <extracomment>sent as an emote (/me) by /hearts without text, the emoji follows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-rainfall">
+        <source>sends rainfall</source>
+        <extracomment>sent as an emote (/me) by /rainfall without text, the emoji follows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-snowfall">
+        <source>sends snowfall</source>
+        <extracomment>sent as an emote (/me) by /snowfall without text, the emoji follows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fx-sends-spaceinvaders">
+        <source>sends space invaders</source>
+        <extracomment>sent as an emote (/me) by /spaceinvaders without text, the emoji follows</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-quote">

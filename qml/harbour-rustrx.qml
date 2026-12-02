@@ -73,6 +73,7 @@ ApplicationWindow {
     readonly property real avatarRadius: cfg.avatarCorners / 100
     property alias showReadBy: cfg.showReadBy
     property alias highlightFavs: cfg.highlightFavs
+    property alias chatEffects: cfg.chatEffects
     property alias previewLines: cfg.previewLines
     // rooms and people as two tabs, or together in one list; favourites and
     // spaces as tabs of their own, or not

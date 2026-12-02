@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import "../components"
+import "../effects.js" as Effects
 
 // The conversation. The list runs bottom to top, so its header, the text
 // field, sits at the bottom, and the push-up menu with the attachments
@@ -109,7 +110,10 @@ Page {
         anchor.pageStatus(status)
         // a page comes over the chat: the receipt still waiting goes out
         // (the unread line stays until the room is left)
-        if (status === PageStatus.Deactivating) sendReceipt()
+        if (status === PageStatus.Deactivating) {
+            sendReceipt()
+            fxLoader.active = false
+        }
         if (status === PageStatus.Active && readOnly) {
             if (!inTimeline) rustrx.openRoom(roomId, app.settings.hideChanges)
             return
@@ -573,7 +577,55 @@ Page {
             page.markerRow = page.findMarker()
             page.position()
             page.readOnArrival()
+            page.fxScan()
         }
+        // a new message decrypted in place: the count stays
+        onDataChanged: if (topLeft.row < Effects.scanRows) page.fxScan()
+    }
+
+    // Chat effects (effects.js; Settings, App, Appearance): a message that
+    // arrives or is sent while the room is shown plays its effect over the
+    // page, one at a time; the room as it opened, history and scrolling
+    // play none. The newest rows are looked at even while switched off, so
+    // switching on never plays what came meanwhile
+    property real fxSince: Date.now()
+    property var fxChecked: ({})
+    property bool fxBaseline: true
+    function fxScan() {
+        var n = Math.min(rustrx.timeline.count, Effects.scanRows)
+        // emptied: the room opens anew (back from a room above, another
+        // account), and its rows are a new baseline
+        // a date shown (rows paged in at the newest end are old) or a left
+        // room read only: nothing plays, and their rows are a new baseline
+        if (n === 0 || !inTimeline || focused || readOnly) { fxBaseline = true; return }
+        var rows = []
+        for (var i = 0; i < n; i++) rows.push(rustrx.timeline.get(i))
+        var e = Effects.arrivals(rows, fxSince, fxChecked, fxBaseline)
+        fxBaseline = false
+        if (Effects.plays(e, app.chatEffects, status === PageStatus.Active && app.mainActive, fxLoader.active)) {
+            fxLoader.name = e
+            fxLoader.active = true
+        }
+    }
+    Loader {
+        id: fxLoader
+        property string name
+        z: 1000
+        anchors.fill: parent
+        active: false
+        sourceComponent: Component {
+            ChatEffect {
+                name: fxLoader.name
+                onDone: fxEnd.start()
+            }
+        }
+    }
+    // the effect goes once its own signal has returned
+    Timer { id: fxEnd; interval: 0; onTriggered: fxLoader.active = false }
+    // a page over the chat or the app sent away: what plays stops
+    Connections {
+        target: Qt.application
+        onActiveChanged: if (!app.mainActive) fxLoader.active = false
     }
     // the first unread message is above the view: a pill under the header
     // goes back to it

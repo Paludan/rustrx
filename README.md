@@ -207,15 +207,24 @@ and a message's long-press menu can be put in your own order.
   matches, each with a line on what it does, in a suggestion list up to
   seven rows high that scrolls beyond; only those your power level in the
   room allows show, and the list follows a changed role at once:
-  /ban, /deop, /ignore, /invite, /join (or /j, /goto), /kick (or
-  /remove), /leave (or /part), /lenny, /me, /msg, /myroomnick (or
-  /roomnick), /nick, /op, /plain, /react (while replying), /roomname,
-  /shrug, /spoiler, /tableflip, /topic, /unban, /unflip, /unignore,
-  /whois (opens the person's page); in a thread, the ones that act on
+  /ban, /confetti, /deop, /fireworks, /hearts, /ignore, /invite, /join
+  (or /j, /goto), /kick (or /remove), /leave (or /part), /lenny, /me,
+  /msg, /myroomnick (or /roomnick), /nick, /op, /plain, /rainfall,
+  /react (while replying), /roomname, /shrug, /snowfall, /spaceinvaders,
+  /spoiler, /tableflip, /topic, /unban, /unflip, /unignore, /whois
+  (opens the person's page); in a thread, the ones that act on
   the whole room are left out. /leave and /ignore run after a countdown. A person is a Matrix ID or a
   name picked with "@"; "//" sends a "/". A message with @room in a
   group, where you may notify the whole room, goes after a countdown
   ("Notifying everyone in the room"), so you can still stop it.
+- Chat effects, as Element has them: confetti, fireworks, rainfall,
+  snowfall, space invaders and hearts play over the chat when a new
+  message brings them, by its Element effect type or by one of the emoji
+  Element plays them for (🎉 🎊, 🎆, 🌧 ⛈ 🌦, ❄ 🌨, 👾 🌌, 💝), also your own;
+  never for older messages or when a room opens. /confetti and the others
+  send what Element sends, so Element plays them too (nheko plays its
+  two, confetti and rain); like Element, they go into the room, not into
+  a thread. Off switch: Settings > App > Appearance > Chat effects.
 - A hardware keyboard: Settings > App > Behaviour > "Send with a hardware
   keyboard" makes Enter send while the slide-out keyboard is open
   (Shift+Enter is then a new line), or Ctrl+Enter send; Off by default.

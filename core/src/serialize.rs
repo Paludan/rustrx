@@ -646,7 +646,22 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
             put(o, "geo_uri", l.geo_uri.as_str());
         }
         MessageType::VerificationRequest(_) => put(o, "type", "verification"),
-        _ => put(o, "type", "text"),
+        other => {
+            put(o, "type", "text");
+            if let Some(t) = custom_msgtype(other) {
+                put(o, "msgtype", t);
+            }
+        }
+    }
+}
+
+/// A message type the core shows as text: its msgtype when it is none of
+/// the spec's, as Element's chat effects (nic.custom.confetti and the
+/// like), for the UI to play (qml/effects.js); None for the spec's own.
+pub(crate) fn custom_msgtype(t: &MessageType) -> Option<&str> {
+    match t {
+        MessageType::_Custom(_) => Some(t.msgtype()),
+        _ => None,
     }
 }
 
@@ -1376,6 +1391,26 @@ mod tests {
 
     fn event(v: Value) -> AnySyncTimelineEvent {
         serde_json::from_value(v).unwrap()
+    }
+
+    /// A custom msgtype reaches the UI (a chat effect from Element), the
+    /// spec's own do not.
+    /// Planted-bug: return None for _Custom (no effect from others' /confetti).
+    #[test]
+    fn custom_msgtypes_named() {
+        let empty = serde_json::Map::new;
+        let fx = MessageType::new("io.element.effect.snowfall", "snow".into(), empty()).unwrap();
+        assert_eq!(custom_msgtype(&fx), Some("io.element.effect.snowfall"));
+        let text = MessageType::new("m.text", "hi".into(), empty()).unwrap();
+        assert_eq!(custom_msgtype(&text), None);
+        let notice = MessageType::new("m.server_notice", "n".into(), {
+            let mut m = empty();
+            m.insert("server_notice_type".into(), json!("m.server_notice.usage_limit_reached"));
+            m
+        });
+        if let Ok(n) = notice {
+            assert_eq!(custom_msgtype(&n), None);
+        }
     }
 
     /// The other events the room list names.

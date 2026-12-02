@@ -31,6 +31,8 @@ QtObject {
     property alias roundAvatars: look.roundAvatars
     property alias showReadBy: look.showReadBy
     property alias highlightFavs: look.highlightFavs
+    // full-screen effects for /confetti and the like (RoomPage, ChatEffect)
+    property alias chatEffects: look.chatEffects
     // how many lines of the last message the room list shows (1 to 3)
     property alias previewLines: look.previewLines
     // the room list's tabs
@@ -141,6 +143,7 @@ QtObject {
         property bool roundAvatars: true
         property bool showReadBy: true
         property bool highlightFavs: true
+        property bool chatEffects: true
         property int previewLines: 1
         property bool separateLists: true
         property bool separateFavs: true

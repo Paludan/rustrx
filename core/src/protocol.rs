@@ -90,6 +90,10 @@ pub(crate) enum Command {
         /// rooms picked while typing (#): their names in the body become
         /// links to them; nobody is mentioned by it
         rooms: Option<Vec<RoomPillArg>>,
+        /// a chat effect's msgtype (/confetti and the like, Element's
+        /// custom ones, timeline::EFFECT_MSGTYPES): the body goes plain,
+        /// as Element sends it; any other is refused
+        effect: Option<String>,
     },
     /// A reply typed into a notification: sent at once (not through the
     /// open timeline), then "reply_sent", or "reply_failed" once the server
@@ -792,6 +796,8 @@ mod tests {
             json!({"cmd": "send_text", "room_id": "!a:b", "body": "x", "reply_to": null, "markdown": null,
                    "emotes": null, "thread_root": null, "from_the_future": true}),
             json!({"cmd": "send_text", "room_id": "", "body": ""}),
+            json!({"cmd": "send_text", "room_id": "!a:b", "body": "x", "effect": "nic.custom.confetti"}),
+            json!({"cmd": "send_text", "room_id": "!a:b", "body": "x", "effect": null}),
             json!({"cmd": "send_text", "room_id": "!a:b", "body": long}),
             json!({"cmd": "send_text", "room_id": "!a:b", "body": "nul \u{0} and \"quotes\" and \\ and \u{1F600}"}),
             json!({"cmd": "paginate_back", "room_id": "!a:b", "count": 65535}),

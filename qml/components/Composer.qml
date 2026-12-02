@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../commands.js" as Commands
+import "../effects.js" as Effects
 import "../completion.js" as Completion
 import "../emoji-names.js" as EmojiNames
 
@@ -214,12 +215,15 @@ Column {
             Notices.show(qsTrId("rustrx-no-err-forbidden"), Notice.Short)
             return
         }
+        // a chat effect without text: Element's emote, its emoji after the
+        // words, which other clients play (effects.js)
+        if (c.effectFallback) c = { send: effectFallbackText(c.effectFallback), markdown: false, emote: true }
         if (c.send !== undefined) {
             // a mention of the whole room asks first, where it notifies it
             if (Commands.mentionsRoom(c.send) && notifiesRoom()) {
                 var self = composer, core = rustrx, room = roomId, root = rootId
                 var body = c.send, replyTo = mode === "reply" ? targetId : ""
-                var opts = { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(body), rooms: roomsIn(body) }
+                var opts = { markdown: c.markdown, emote: c.emote, effect: c.effect || "", mentions: mentionsIn(body), rooms: roomsIn(body) }
                 var emotes = emotesIn(body)
                 // the countdown stops once the text changes (TextArea below)
                 roomCountdown = true
@@ -234,7 +238,7 @@ Column {
                 return
             }
             rustrx.sendText(roomId, c.send, mode === "reply" ? targetId : "", emotesIn(c.send), rootId,
-                            { markdown: c.markdown, emote: c.emote, mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
+                            { markdown: c.markdown, emote: c.emote, effect: c.effect || "", mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
         } else if (!runCommand(c)) {
             return
         }
@@ -341,6 +345,34 @@ Column {
         return true
     }
     // what a command without its argument needs
+    // what a chat effect's command sends without text, Element's words
+    // with the effect's emoji after them, outside the translated text so a
+    // translation never loses what other clients play
+    function effectFallbackText(name) {
+        var words = ""
+        switch (name) {
+        //: sent as an emote (/me) by /confetti without text, the emoji follows
+        //% "sends confetti"
+        case "confetti": words = qsTrId("rustrx-la-fx-sends-confetti"); break
+        //: sent as an emote (/me) by /fireworks without text, the emoji follows
+        //% "sends fireworks"
+        case "fireworks": words = qsTrId("rustrx-la-fx-sends-fireworks"); break
+        //: sent as an emote (/me) by /hearts without text, the emoji follows
+        //% "sends hearts"
+        case "hearts": words = qsTrId("rustrx-la-fx-sends-hearts"); break
+        //: sent as an emote (/me) by /rainfall without text, the emoji follows
+        //% "sends rainfall"
+        case "rainfall": words = qsTrId("rustrx-la-fx-sends-rainfall"); break
+        //: sent as an emote (/me) by /snowfall without text, the emoji follows
+        //% "sends snowfall"
+        case "snowfall": words = qsTrId("rustrx-la-fx-sends-snowfall"); break
+        //: sent as an emote (/me) by /spaceinvaders without text, the emoji follows
+        //% "sends space invaders"
+        case "spaceinvaders": words = qsTrId("rustrx-la-fx-sends-spaceinvaders"); break
+        }
+        return words + " " + Effects.named(name).fallback
+    }
+
     function usageText(c) {
         switch (c.needs) {
         case "user":
@@ -547,6 +579,18 @@ Column {
         switch (name) {
         //% "Ban someone from the room"
         case "ban": return qsTrId("rustrx-la-cmd-ban")
+        //% "Send with confetti"
+        case "confetti": return qsTrId("rustrx-la-cmd-confetti")
+        //% "Send with fireworks"
+        case "fireworks": return qsTrId("rustrx-la-cmd-fireworks")
+        //% "Send with hearts"
+        case "hearts": return qsTrId("rustrx-la-cmd-hearts")
+        //% "Send with rainfall"
+        case "rainfall": return qsTrId("rustrx-la-cmd-rainfall")
+        //% "Send with snowfall"
+        case "snowfall": return qsTrId("rustrx-la-cmd-snowfall")
+        //% "Send with space invaders"
+        case "spaceinvaders": return qsTrId("rustrx-la-cmd-spaceinvaders")
         //% "Take someone's role away"
         case "deop": return qsTrId("rustrx-la-cmd-deop")
         //% "Ignore a person"

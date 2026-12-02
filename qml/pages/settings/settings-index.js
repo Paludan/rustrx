@@ -53,6 +53,7 @@ var entries = [
     { key: "typing-above-input", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-typing-above-input", texts: ["rustrx-la-typing-above-input-hint"], when: "" },
     { key: "avatar-corners", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-avatar-corners", texts: [], when: "" },
     { key: "highlight-favs", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-highlight-favs", texts: ["rustrx-la-highlight-favs-hint"], when: "" },
+    { key: "chat-effects", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-chat-effects", texts: ["rustrx-la-chat-effects-hint"], when: "" },
     { key: "preview-lines", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-preview-lines", texts: ["rustrx-la-preview-lines-hint", "rustrx-me-lines-1", "rustrx-me-lines-2", "rustrx-me-lines-3"], when: "" },
     { key: "separate-lists", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-separate-lists", texts: ["rustrx-la-separate-lists-hint"], when: "" },
     { key: "separate-favs", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-separate-favs", texts: ["rustrx-la-separate-favs-hint"], when: "" },

@@ -100,11 +100,16 @@ impl Core {
             PaginateForward { room_id, count } => self.paginate_forward(&room_id, count).await,
             EventAtTime { room_id, ts } => self.event_at_time(&room_id, ts).await,
             TimelineResync { room_id, thread_root } => self.timeline_resync(&room_id, given(&thread_root)).await,
-            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms } => {
-                self.send_text(&room_id, &body, given(&reply_to), markdown.unwrap_or(true), emotes.as_ref(),
-                               given(&thread_root), emote.unwrap_or(false), mentions.as_deref().unwrap_or(&[]),
-                               rooms.as_deref().unwrap_or(&[]))
-                    .await
+            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms, effect } => {
+                match given(&effect) {
+                    Some(effect) => self.send_effect(&room_id, &body, effect, given(&reply_to)).await,
+                    None => {
+                        self.send_text(&room_id, &body, given(&reply_to), markdown.unwrap_or(true), emotes.as_ref(),
+                                       given(&thread_root), emote.unwrap_or(false), mentions.as_deref().unwrap_or(&[]),
+                                       rooms.as_deref().unwrap_or(&[]))
+                            .await
+                    }
+                }
             }
             NotificationReply { room_id, body } => {
                 self.notification_reply(&room_id, &body).await;

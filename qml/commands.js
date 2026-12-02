@@ -10,6 +10,10 @@
 //   { deop: userId } { ignore | unignore: userId }
 //   { usage: "/name", needs: "text" | "user" | "room" | "level" }
 //                                     a command without what it needs
+//   { send: body, markdown: false, emote: false, effect: msgtype }
+//                                     a chat effect with text (/confetti hi)
+//   { effectFallback: "confetti" }    one without: the composer sends its
+//                                     "sends confetti 🎉" emote, as Element
 //   { unknown: "/name" }              not sent: the user decides
 // "//text" sends "/text" as a message. The rest of a command's line, its
 // argument, may hold spaces and new lines. A person is a Matrix ID, or a
@@ -21,10 +25,14 @@ var unflip = "┬─┬ノ( º _ ºノ)"
 
 // what the "/" list offers, alphabetical. may: the room_settings "may"
 // key the command needs (where the user's power level allows it); reply:
-// only while replying in the room (Composer.send's "/react")
+// only while replying in the room (Composer.send's "/react"); effect: a
+// chat effect's msgtype (Element's, effects.js), sent into the room only
 var table = [
     { name: "ban", may: "ban" },
+    { name: "confetti", effect: "nic.custom.confetti", thread: false },
     { name: "deop", may: "power_levels", thread: false },
+    { name: "fireworks", effect: "nic.custom.fireworks", thread: false },
+    { name: "hearts", effect: "io.element.effect.hearts", thread: false },
     { name: "ignore" },
     { name: "invite", may: "invite" },
     { name: "join", aliases: ["j", "goto"], thread: false },
@@ -37,9 +45,12 @@ var table = [
     { name: "nick" },
     { name: "op", may: "power_levels", thread: false },
     { name: "plain" },
+    { name: "rainfall", effect: "io.element.effect.rainfall", thread: false },
     { name: "react", reply: true },
     { name: "roomname", may: "name", thread: false },
     { name: "shrug" },
+    { name: "snowfall", effect: "io.element.effect.snowfall", thread: false },
+    { name: "spaceinvaders", effect: "io.element.effects.space_invaders", thread: false },
     { name: "spoiler" },
     { name: "tableflip" },
     { name: "topic", may: "topic", thread: false },
@@ -98,6 +109,16 @@ function parse(text, people) {
     case "tableflip": return face(arg, tableflip)
     case "unflip": return face(arg, unflip)
     case "lenny": return face(arg, lenny)
+    // as Element sends them: the text plain with the effect's msgtype, or
+    // without text its emote ("sends confetti 🎉")
+    case "confetti":
+    case "fireworks":
+    case "hearts":
+    case "rainfall":
+    case "snowfall":
+    case "spaceinvaders":
+        if (!arg.length) return { effectFallback: name }
+        return { send: arg, markdown: false, emote: false, effect: entry.effect }
     case "plain":
         if (!arg.length) return usage
         return { send: arg, markdown: false, emote: false }

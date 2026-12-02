@@ -497,12 +497,11 @@ impl Core {
         if track {
             builder = builder.track_read_marker_and_receipts(TimelineReadReceiptTracking::MessageLikeEvents);
         }
-        // the SDK's own filter first (edits, reactions and the like are no rows)
-        if hide_changes {
-            builder = builder.event_filter(|ev, rules| {
-                matrix_sdk_ui::timeline::default_event_filter(ev, rules) && !hidden_change(ev)
-            });
-        }
+        // the SDK's own filter first (edits, reactions and the like are no
+        // rows); it drops every msgtype outside the spec's, so a chat
+        // effect's message (Element's /confetti with text) is let through
+        // here, or it never showed, and one's own vanished once sent
+        builder = builder.event_filter(move |ev, rules| row_filter(ev, rules, hide_changes));
         Ok(Arc::new(builder.build().await?))
     }
 
@@ -751,6 +750,27 @@ impl Core {
         let tl = self.timeline_target(&room, thread_root).await?;
         let rooms = self.room_pills(rooms).await;
         let content = message_content(body, markdown, emote, emotes, mentions, &rooms);
+        match reply_to {
+            Some(reply) => {
+                let without: RoomMessageEventContentWithoutRelation = content.into();
+                tl.send_reply(without, EventId::parse(reply)?).await?;
+            }
+            None => {
+                tl.send(content.into()).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A chat effect's message (/confetti and the like): its msgtype and
+    /// the body plain, nothing else, as Element sends it (its
+    /// SlashCommands.tsx), so Element and nheko play the effect. Into the
+    /// room, never a thread (Element offers them in the room alone, and
+    /// its threads play none); a reply stays one.
+    pub(crate) async fn send_effect(&self, room_id: &str, body: &str, msgtype: &str, reply_to: Option<&str>) -> Result<()> {
+        let content = effect_content(msgtype, body)?;
+        let room = self.room(room_id).await?;
+        let tl = self.timeline_target(&room, None).await?;
         match reply_to {
             Some(reply) => {
                 let without: RoomMessageEventContentWithoutRelation = content.into();
@@ -1833,6 +1853,50 @@ impl Core {
 
 /// A message as the composer's text makes it: markdown or not, an emote
 /// (/me) or not, its custom emoji, pills and spoilers.
+/// The chat effects' msgtypes as Element sends them (its src/effects/
+/// index.ts); irregular names, kept exactly. The UI's table is
+/// qml/effects.js.
+pub(crate) const EFFECT_MSGTYPES: [&str; 6] = [
+    "nic.custom.confetti",
+    "nic.custom.fireworks",
+    "io.element.effect.rainfall",
+    "io.element.effect.snowfall",
+    "io.element.effects.space_invaders",
+    "io.element.effect.hearts",
+];
+
+/// Which events are rows: the SDK's, a chat effect's message, and without
+/// the membership and room changes `hide_changes` hides.
+pub(crate) fn row_filter(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent,
+                         rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules, hide_changes: bool) -> bool {
+    (matrix_sdk_ui::timeline::default_event_filter(ev, rules) || effect_message(ev)) && !(hide_changes && hidden_change(ev))
+}
+
+/// A message of one of the chat effects' msgtypes, not an edit: a row of
+/// its own, as a text (serialize.rs custom_msgtype names its msgtype).
+pub(crate) fn effect_message(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> bool {
+    use matrix_sdk::ruma::events::room::message::Relation;
+    use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent};
+    match ev {
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(m))) => {
+            EFFECT_MSGTYPES.contains(&m.content.msgtype.msgtype())
+                && !matches!(m.content.relates_to, Some(Relation::Replacement(_)))
+        }
+        _ => false,
+    }
+}
+
+/// A chat effect's message: `{msgtype, body}`, no formatted body, no
+/// mentions (Element's runFn). Only the six; anything else is refused, so
+/// the UI cannot send an arbitrary msgtype through it.
+fn effect_content(msgtype: &str, body: &str) -> Result<RoomMessageEventContent> {
+    if !EFFECT_MSGTYPES.contains(&msgtype) {
+        bail!("not a chat effect: {msgtype}");
+    }
+    let msgtype = MessageType::new(msgtype, body.to_owned(), serde_json::Map::new())?;
+    Ok(RoomMessageEventContent::new(msgtype))
+}
+
 fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&HashMap<String, String>>,
                    mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> RoomMessageEventContent {
     let mut content = match (emote, markdown) {
@@ -2344,6 +2408,51 @@ mod tests {
         assert!(!in_thread(&json!({"content": {"m.relates_to": {"rel_type": "m.replace", "event_id": "$r"}}})));
         assert!(!in_thread(&json!({"m.relates_to": {"rel_type": "m.thread"}})));
         assert!(!in_thread(&Value::Null));
+    }
+
+    /// A chat effect's message passes the timeline's filter (the SDK's
+    /// drops custom msgtypes), an edit of one and other custom ones do not.
+    /// Planted-bug: leave `|| effect_message(ev)` out of row_filter
+    /// (others' /confetti with text never shows, one's own vanishes once sent).
+    #[test]
+    fn effect_messages_are_rows() {
+        let ev = |content: serde_json::Value| -> matrix_sdk::ruma::events::AnySyncTimelineEvent {
+            serde_json::from_value(json!({"type": "m.room.message", "event_id": "$e", "sender": "@a:b",
+                                          "origin_server_ts": 1, "content": content})).unwrap()
+        };
+        let rules = matrix_sdk::ruma::room_version_rules::RoomVersionRules::V11;
+        for t in EFFECT_MSGTYPES {
+            let e = ev(json!({"msgtype": t, "body": "hi"}));
+            assert!(!matrix_sdk_ui::timeline::default_event_filter(&e, &rules), "the SDK lets {t} through now");
+            assert!(effect_message(&e), "{t}");
+            assert!(row_filter(&e, &rules, false) && row_filter(&e, &rules, true), "{t}");
+        }
+        assert!(row_filter(&ev(json!({"msgtype": "m.text", "body": "hi"})), &rules, true));
+        assert!(!row_filter(&ev(json!({"msgtype": "org.example.custom", "body": "x"})), &rules, false));
+        assert!(!effect_message(&ev(json!({"msgtype": "org.example.custom", "body": "x"}))));
+        assert!(!effect_message(&ev(json!({"msgtype": "m.text", "body": "🎉"}))));
+        let edit = ev(json!({"msgtype": "nic.custom.confetti", "body": "* hi",
+                             "m.new_content": {"msgtype": "nic.custom.confetti", "body": "hi"},
+                             "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}));
+        assert!(!effect_message(&edit));
+    }
+
+    /// A chat effect goes out as Element sends it: its msgtype, the body
+    /// plain, nothing else; an msgtype outside the six is refused.
+    /// Planted-bugs: a typo in one msgtype ("io.element.effect.space_invaders"),
+    /// the body sent as markdown (a formatted body added), m.text let through.
+    #[test]
+    fn effect_messages_as_element_sends_them() {
+        for t in EFFECT_MSGTYPES {
+            let c = effect_content(t, "happy *new* year").unwrap();
+            let v = serde_json::to_value(&c).unwrap();
+            assert_eq!(v, json!({"msgtype": t, "body": "happy *new* year"}), "{t}");
+        }
+        assert_eq!(EFFECT_MSGTYPES[4], "io.element.effects.space_invaders");
+        assert_eq!(EFFECT_MSGTYPES[0], "nic.custom.confetti");
+        for bad in ["m.text", "m.emote", "nic.custom.confetti2", "", "m.image"] {
+            assert!(effect_content(bad, "x").is_err(), "{bad}");
+        }
     }
 
     fn state_event(kind: &str, sender: &str, state_key: &str, content: serde_json::Value,

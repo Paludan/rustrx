@@ -351,6 +351,18 @@ SilicaFlickable {
             onClicked: app.highlightFavs = !app.highlightFavs
         }
 
+        // Element's chat effects, played over the room page (ChatEffect.qml)
+        TextSwitch {
+            objectName: "chat-effects"
+            //% "Chat effects"
+            text: qsTrId("rustrx-la-chat-effects")
+            //% "Confetti, snow and the like over the chat when a new message brings them."
+            description: qsTrId("rustrx-la-chat-effects-hint")
+            checked: app.chatEffects
+            automaticCheck: false
+            onClicked: app.chatEffects = !app.chatEffects
+        }
+
         ChoiceBox {
             objectName: "preview-lines"
             //% "Message preview"

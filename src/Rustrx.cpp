@@ -1477,6 +1477,10 @@ void Rustrx::sendText(const QString &roomId, const QString &body, const QString 
         cmd.insert("markdown", options.value("markdown").toBool());
     if (options.value("emote").toBool())
         cmd.insert("emote", true);
+    // a chat effect's msgtype (commands.js, /confetti and the like); the
+    // core takes only Element's six
+    if (!options.value("effect").toString().isEmpty())
+        cmd.insert("effect", options.value("effect").toString());
     if (!options.value("mentions").toList().isEmpty())
         cmd.insert("mentions", options.value("mentions"));
     if (!options.value("rooms").toList().isEmpty())

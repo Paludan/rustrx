@@ -465,7 +465,8 @@ public:
     Q_INVOKABLE void closeRoom();
     // emotes: the custom emoji the text uses, shortcode to mxc address
     // threadRoot: into that thread
-    // options: markdown (default true) and emote, as the slash commands set them;
+    // options: markdown (default true), emote and effect (a chat effect's
+    // msgtype), as the slash commands set them;
     // mentions ({user_id, name}) and rooms ({room_id, name}) picked while typing
     Q_INVOKABLE void sendText(const QString &roomId, const QString &body, const QString &replyTo,
                               const QVariantMap &emotes = QVariantMap(), const QString &threadRoot = QString(),
