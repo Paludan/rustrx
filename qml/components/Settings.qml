@@ -106,6 +106,7 @@ QtObject {
 
     // when Rustrx is closed: "push", "background" or "off"; "" until chosen
     property alias closedMode: own.closedMode
+    property alias closedModeWithPush: own.closedModeWithPush
     // notifications: the message itself or only a count, and the stand-in's line
     property alias notifyText: own.notifyText
     property alias showBackgroundLine: look.showBackgroundLine

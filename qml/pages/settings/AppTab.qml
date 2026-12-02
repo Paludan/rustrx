@@ -133,6 +133,9 @@ SilicaFlickable {
                 hint: qsTrId("rustrx-la-closed-off-hint")
             }])
             onChosen: {
+                // a choice made while push was not on offer is not a choice
+                // against it: a distributor installed later takes over
+                app.closedModeWithPush = rustrx.push.available
                 app.closedMode = value
                 app.applyClosedMode()
             }

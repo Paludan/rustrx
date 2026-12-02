@@ -83,6 +83,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(bool strangerInvites READ strangerInvites WRITE setStrangerInvites NOTIFY strangerInvitesChanged)
     Q_PROPERTY(bool notifyText READ notifyText WRITE setNotifyText NOTIFY notifyTextChanged)
     Q_PROPERTY(QString closedMode READ closedMode WRITE setClosedMode NOTIFY closedModeChanged)
+    Q_PROPERTY(bool closedModeWithPush READ closedModeWithPush WRITE setClosedModeWithPush NOTIFY closedModeWithPushChanged)
     Q_PROPERTY(bool reopenLast READ reopenLast WRITE setReopenLast NOTIFY reopenLastChanged)
     Q_PROPERTY(QString lastRoom READ lastRoom WRITE setLastRoom NOTIFY lastRoomChanged)
     Q_PROPERTY(int lastRoomAccount READ lastRoomAccount WRITE setLastRoomAccount NOTIFY lastRoomAccountChanged)
@@ -114,6 +115,8 @@ public:
     void setNotifyText(bool v) { set("notifyText", v); }
     QString closedMode() const { return get("closedMode").toString(); }
     void setClosedMode(const QString &v) { set("closedMode", v); }
+    bool closedModeWithPush() const { return get("closedModeWithPush").toBool(); }
+    void setClosedModeWithPush(bool v) { set("closedModeWithPush", v); }
     bool reopenLast() const { return get("reopenLast").toBool(); }
     void setReopenLast(bool v) { set("reopenLast", v); }
     QString lastRoom() const { return get("lastRoom").toString(); }
@@ -145,6 +148,7 @@ signals:
     void strangerInvitesChanged();
     void notifyTextChanged();
     void closedModeChanged();
+    void closedModeWithPushChanged();
     void reopenLastChanged();
     void lastRoomChanged();
     void lastRoomAccountChanged();

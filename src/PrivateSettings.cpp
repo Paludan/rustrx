@@ -48,6 +48,9 @@ static const QList<Entry> &entries()
         { "strangerInvites", true },
         { "notifyText", true },
         { "closedMode", QString() },
+        // whether push was on offer when closedMode was chosen: a stand-in
+        // chosen without a distributor gives way to one installed later
+        { "closedModeWithPush", false },
         { "reopenLast", false },
         { "lastRoom", QString() },
         { "lastRoomAccount", 0 },

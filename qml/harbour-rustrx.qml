@@ -108,6 +108,7 @@ ApplicationWindow {
     property alias callNoticeSeen: cfg.callNoticeSeen
     // when Rustrx is closed: "push", "background" or "off"; "" until chosen
     property alias closedMode: cfg.closedMode
+    property alias closedModeWithPush: cfg.closedModeWithPush
     // start in the chat that was open when the app was closed
     property alias reopenLast: cfg.reopenLast
     // the open chat, kept in dconf once route() has read the one from the
@@ -119,14 +120,17 @@ ApplicationWindow {
     property alias portraitOnly: cfg.portraitOnly
 
     // the choice made real; unchosen, push where a distributor is installed,
-    // else the background stand-in (asked again at every start, so installing
-    // Foghorn later moves to push)
+    // else the background stand-in. "Keep running in the background" chosen
+    // while no distributor was there (push was not offered) counts as
+    // unchosen, so Foghorn installed later takes over (the author 12-02,
+    // forum: it did not); looked at again when a distributor comes or goes
     function applyClosedMode() {
         // the distributor is looked up without waiting: until it is known no
         // choice is made (an unknown one would switch push off), see below
         if (!rustrx.push.lookedUp) return
         closedModeApplied = true
-        var m = closedMode.length ? closedMode : (rustrx.push.available ? "push" : "background")
+        var chosen = closedMode === "background" && !closedModeWithPush ? "" : closedMode
+        var m = chosen.length ? chosen : (rustrx.push.available ? "push" : "background")
         if (m === "push" && !rustrx.push.available) m = "background"
         rustrx.setPushEnabled(m === "push")
         // push paused while another app holds its name (audit 0.8.4 IPC2):
@@ -140,6 +144,9 @@ ApplicationWindow {
     }
     readonly property bool pushBlocked: rustrx.push.blocked
     onPushBlockedChanged: if (closedModeApplied) applyClosedMode()
+    // Foghorn installed or removed while Rustrx runs
+    readonly property bool pushAvailable: rustrx.push.available
+    onPushAvailableChanged: if (closedModeApplied) applyClosedMode()
 
     // a new distributor where the one push went through is gone (audit
     // 0.8.4 IPC3): asked once per start, after the other notices, never
