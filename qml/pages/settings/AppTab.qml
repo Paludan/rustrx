@@ -518,14 +518,15 @@ SilicaFlickable {
         // received media into Pictures, Videos, Music, Documents or
         // Downloads by itself, opt in (doctorflynt's wish, 0.8.7); only
         // what comes after it went on, never one's own (the core's
-        // auto_save.rs, src/SaveFolder.h)
+        // auto_save.rs, src/SaveFolder.h); never a kind the opening check
+        // refuses (Media::autoSaved): those only by hand (0.8.8, item 21)
         TextSwitch {
             objectName: "auto-save"
             //: settings switch: what others send is saved on the phone by itself
             //% "Save received media"
             text: qsTrId("rustrx-la-auto-save")
             //: under the switch Save received media
-            //% "Pictures, videos, sounds and files from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Files over 20 MB are not saved, and where pictures wait for a tap, they are saved once loaded. A room's page can say otherwise."
+            //% "Pictures, videos, sounds and documents from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Not saved: files over 20 MB, and kinds the phone's apps should not open, such as HEIC or TIFF pictures, archives and installers; Save in a message's menu still keeps those. Where pictures wait for a tap, they are saved once loaded. A room's page can say otherwise."
             description: qsTrId("rustrx-la-auto-save-hint")
             checked: app.settings.autoSave
             automaticCheck: false

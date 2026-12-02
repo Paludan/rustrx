@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick 2.6
+import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 
@@ -34,7 +35,10 @@ ShortPage {
     property string reason
     // another person's name, from their request (later events do not repeat it)
     property string otherName
-    Component.onCompleted: otherName = info.other_user_name || ""
+    Component.onCompleted: {
+        otherName = info.other_user_name || ""
+        otherDevice = info.other_device_name || info.other_device || ""
+    }
     property bool finished: phase === "done" || phase === "cancelled"
     // the QR ways the other side offers, from "ready" (later events do
     // not repeat them): it scans this device's code, it shows one to scan
@@ -49,6 +53,46 @@ ShortPage {
     property bool scanning
     // asking for a self-verification failed: said in place of the spinner
     property string failure
+    // the other device of one's own, by its name, from "requested" or
+    // "ready" (later events do not repeat it)
+    property string otherDevice
+    // who the flow waits on: that device, or the other person by their
+    // user ID (item 24)
+    readonly property string otherSide: info.self_verification === false ? (info.other_user || "")
+                                        : (otherDevice || info.other_user || "")
+    // the other side has to act: the spinner, and after a while the hint
+    readonly property bool waitingOnOther: phase === "waiting" || phase === "created"
+                                           || (phase === "ready" && !qrShow && !qrScan)
+                                           || phase === "sas" || phase === "confirmed" || phase === "qr_reciprocated"
+    // that has gone on for Tunables.verifyHintMs in this step (the emoji
+    // steps verifySasHintMs: the SDK cancels those 60 s after the other
+    // side's last step, the rest after 10 minutes)
+    property bool slow
+    onPhaseChanged: {
+        slow = false
+        if (slowTimer.running) slowTimer.restart()
+    }
+    Timer {
+        id: slowTimer
+        interval: page.phase === "sas" || page.phase === "confirmed" ? Tunables.verifySasHintMs : Tunables.verifyHintMs
+        running: page.waitingOnOther && !page.slow
+        onTriggered: page.slow = true
+    }
+
+    function hintText() {
+        if (!slow) return ""
+        if (info.self_verification === false)
+            //: verification page, under the spinner after a while; %1 the other person's user ID
+            //% "Nothing happening? %1 has to open the verification on their device. Going back cancels it here, and starting again is safe."
+            return qsTrId("rustrx-la-ver-hint-other").arg(otherSide)
+        if (otherDevice.length)
+            //: verification page, under the spinner after a while; %1 the name of the user's other device
+            //% "Nothing happening? Check %1 and open its notification about this verification. Going back cancels it here, and starting again is safe."
+            return qsTrId("rustrx-la-ver-hint-own").arg(otherDevice)
+        //: verification page, under the spinner after a while, before a device took the request
+        //% "Nothing happening? Check your other device and open its notification about this verification. Going back cancels it here, and starting again is safe."
+        return qsTrId("rustrx-la-ver-hint-own-any")
+    }
 
     onStatusChanged: {
         if (status === PageStatus.Active) scanning = false
@@ -64,22 +108,32 @@ ShortPage {
         switch (phase) {
         //% "Waiting for your other device to pick up the request…"
         case "waiting": return qsTrId("rustrx-la-ver-waiting")
-        case "created": return qsTrId("rustrx-la-ver-sent")
+        case "created":
+            //: verification page, after this phone asked another person; %1 their user ID
+            //% "Request sent to %1. They accept it on one of their devices."
+            if (info.self_verification === false) return qsTrId("rustrx-la-ver-sent-other").arg(otherSide)
+            //: verification page, after this phone asked the user's other devices
+            //% "Request sent to your other devices. Accept it on one of them."
+            return qsTrId("rustrx-la-ver-sent-own")
         case "ready":
             //: verification page, when the other device can also do a QR code
             //% "Compare emoji, or verify with a QR code."
             if (qrShow || qrScan) return qsTrId("rustrx-la-ver-choose")
-            //% "Request sent. Accept it on the other device."
-            return qsTrId("rustrx-la-ver-sent")
+            //: verification page: the other side accepted this phone's request, the emoji follow by themselves; %1 the other device's name or the person's user ID
+            //% "%1 accepted. Starting the emoji comparison…"
+            if (info.we_started) return qsTrId("rustrx-la-ver-accepted").arg(otherSide)
+            //: verification page: this phone accepted, the other side starts the emoji or the user does with the button below; %1 as above
+            //% "Waiting for %1 to start the emoji comparison, or start it here."
+            return qsTrId("rustrx-la-ver-ready-theirs").arg(otherSide)
         //: verification page, above this phone's QR code
         //% "Scan this code with the other device."
         case "qr_shown": return qsTrId("rustrx-la-ver-qr-shown")
         //: verification page, after the other device scanned this phone's code; answered with Yes, it worked or No
         //% "The other device scanned this code. Does it say the scan worked?"
         case "qr_scanned": return qsTrId("rustrx-la-ver-qr-scanned")
-        //: verification page, after this phone scanned the other device's code
-        //% "Code read. Waiting for the other device to confirm…"
-        case "qr_reciprocated": return qsTrId("rustrx-la-ver-qr-read")
+        //: verification page, after this phone scanned the other device's code; %1 the other device's name or the person's user ID
+        //% "Code read. Waiting for %1 to confirm the scan…"
+        case "qr_reciprocated": return qsTrId("rustrx-la-ver-qr-read").arg(otherSide)
         case "requested":
             // another person: named by their name and always their user ID,
             // not by a device name they chose (NET-6)
@@ -94,12 +148,14 @@ ShortPage {
             //: %1 the other device's name or id
             //% "%1 wants to verify this phone. Accept to verify, by emoji or QR code."
             return qsTrId("rustrx-la-ver-requested").arg(info.other_device_name || info.other_device || info.other_user || "")
-        //% "Starting the emoji comparison…"
-        case "sas": return qsTrId("rustrx-la-ver-starting")
+        //: verification page; %1 the other device's name or the person's user ID
+        //% "Starting the emoji comparison with %1…"
+        case "sas": return qsTrId("rustrx-la-ver-starting").arg(otherSide)
         //% "Compare the emoji with the other device. Same order, same symbols?"
         case "keys_exchanged": return qsTrId("rustrx-la-ver-compare")
-        //% "Waiting for the other device to confirm…"
-        case "confirmed": return qsTrId("rustrx-la-ver-confirming")
+        //: verification page, after They match here; %1 the other device's name or the person's user ID
+        //% "Waiting for %1: the same emoji have to be confirmed there too…"
+        case "confirmed": return qsTrId("rustrx-la-ver-confirming").arg(otherSide)
         case "done":
             //: %1 the person's name or user ID
             //% "Verified. %1 is now shown as verified here."
@@ -128,9 +184,8 @@ ShortPage {
             text: page.stateText()
             error: page.failure
             done: page.phase === "done"
-            busy: page.phase === "waiting" || page.phase === "created"
-                  || (page.phase === "ready" && !page.qrShow && !page.qrScan)
-                  || page.phase === "sas" || page.phase === "confirmed" || page.phase === "qr_reciprocated"
+            busy: page.waitingOnOther
+            hint: page.hintText()
         },
         // this device's code for the other one's camera, as large as the
         // page allows with the line above and the buttons below in view
@@ -278,6 +333,7 @@ ShortPage {
             if (data.state === "ready") { qrShow = data.qr_show === true; qrScan = data.qr_scan === true }
             info = data
             if (data.other_user_name) otherName = data.other_user_name
+            if (data.other_device_name || data.other_device) otherDevice = data.other_device_name || data.other_device
             // "qr" only says a QR way was taken; its steps come as qrVerification
             if (data.state !== "qr") phase = data.state
             if (data.state === "cancelled") reason = data.reason || ""

@@ -240,8 +240,11 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     checkDevMode();
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
-            if (st == Qt::ApplicationActive)
-                checkDevMode();
+            if (st != Qt::ApplicationActive)
+                return;
+            checkDevMode();
+            for (Account *a : m_accounts)
+                askRecentDmPresence(a);
         });
     // a share into another account's room names it (shareTo)
     connect(m_media, &Media::command, this, [this](const QVariantMap &cmd) {
@@ -1300,6 +1303,25 @@ void Rustrx::openRoom(const QString &roomId, bool hideChanges)
         emit openRoomChanged();
     }
     command({{"cmd", "open_room"}, {"room_id", roomId}, {"hide_changes", hideChanges}});
+    askDmPresence(m_cur, m_cur->lists->roomInfo(roomId));
+}
+
+void Rustrx::askDmPresence(Account *a, const QVariantMap &row)
+{
+    if (!a || !a->loggedIn || a->classicSync || windowless() || !row.value(QStringLiteral("is_dm")).toBool())
+        return;
+    const QString user = row.value(QStringLiteral("dm_user")).toString();
+    if (m_presence->claim(user))
+        commandTo(a->key, { { "cmd", "get_presence" }, { "user_id", user } });
+}
+
+void Rustrx::askRecentDmPresence(Account *a)
+{
+    if (!a || !a->loggedIn || a->classicSync || windowless() || a->firstRooms)
+        return;
+    for (const QString &user : Presence::recentDmUsers(a->lastRooms, Presence::kRecentDms))
+        if (m_presence->claim(user))
+            commandTo(a->key, { { "cmd", "get_presence" }, { "user_id", user } });
 }
 
 void Rustrx::closeRoom()
@@ -2141,6 +2163,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             Perf::mark("rooms_applied", -1, QStringLiteral("rooms=%1").arg(a->lastRooms.size()));
             emit roomsLoadedChanged();
         }
+        if (first)
+            askRecentDmPresence(a);
         // settled: the shown list's length unchanged for kPerfSettleMs (the window's start only)
         if (shown && m_settle && !m_handover.standIn() && !m_handover.pushWake() && a->lastRooms.size() != m_settleCount) {
             m_settleCount = a->lastRooms.size();

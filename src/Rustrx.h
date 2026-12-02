@@ -866,6 +866,13 @@ private:
     void refreshMerged(bool full = true);
     // allTargets fed anew, while followed
     void refreshAllTargets();
+    // the dots of direct chats where sliding sync brings no presence: the
+    // person of a direct chat (row, a room row of a), or of a's latest
+    // few (askRecentDmPresence), asked for with get_presence, each at most
+    // once a minute (Presence::claim); never for a classic sync, never
+    // without a window (the stand-in, a push wake)
+    void askDmPresence(Account *a, const QVariantMap &row);
+    void askRecentDmPresence(Account *a);
     // the merged rows of refreshMerged and refreshAllTargets, kept for the next
     RoomLists::MergeCache m_mergeCache;
     // accountMarks made again from accounts()

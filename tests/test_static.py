@@ -1423,6 +1423,24 @@ def test_verification_page_ends_on_a_message():
     assert 'cmd === "verification_scan_qr"' in scan and "rustrx-la-qr-scan-not-verification" in scan
 
 
+def test_verification_waits_say_what_to_do():
+    """Each waiting step of a verification shows the spinner, and after a
+    while a hint under it; the time starts again with each step, and the
+    emoji steps (which the SDK cancels after a minute without the other
+    side) get the shorter one (0.8.8, item 24).
+    Planted-bug: drop the restart in onPhaseChanged (a step after a slow
+    one showed the hint at once), or give "confirmed" verifyHintMs (the
+    hint came after the SDK had cancelled)."""
+    page = code(ROOT / "qml/pages/VerificationPage.qml")
+    assert "busy: page.waitingOnOther" in page and "hint: page.hintText()" in page
+    changed = page[page.index("onPhaseChanged:"):page.index("Timer {", page.index("onPhaseChanged:"))]
+    assert "slow = false" in changed and "slowTimer.restart()" in changed
+    assert re.search(r'interval: page\.phase === "sas" \|\| page\.phase === "confirmed" \? Tunables\.verifySasHintMs : Tunables\.verifyHintMs', page)
+    assert "running: page.waitingOnOther && !page.slow" in page
+    flow = code(ROOT / "qml/components/FlowStatus.qml")
+    assert "text: status.busy && !status.error.length ? status.hint : \"\"" in flow
+
+
 def test_more_page_shows_the_message_without_taps():
     """The More… page shows the message as a MessageDelegate over the
     chat's model, under a MouseArea that takes every tap (a tap on a

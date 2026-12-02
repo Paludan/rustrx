@@ -180,6 +180,11 @@ QtObject {
     // after a new login, the offer to verify waits this long after the last
     // change of the encryption state (it settles over the first syncs)
     readonly property int verifyNoticeDelayMs: 3000
+    // a verification that waits on the other side this long gets the
+    // hint what to do there (0.8.8, item 24); the emoji steps sooner, as
+    // the SDK cancels them 60 s after the other side's last step
+    readonly property int verifyHintMs: 60000
+    readonly property int verifySasHintMs: 20000
     // the QR scanner reads a picture of the viewfinder this often, at most
     // this wide (wider ones cost time on the UI thread and read no better)
     // a QR login's rendezvous lives this long from the moment the code is

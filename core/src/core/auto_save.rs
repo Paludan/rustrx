@@ -10,14 +10,18 @@
 //! ("auto_save_config"); without it nothing is saved. A file goes into the
 //! UI's private staging folder first ("auto_saved"): the UI checks it as
 //! it checks a file to open (OpenCheck) and places it ("place_saved"), or
-//! drops it. Messages decrypted only after the sync that brought them are
-//! not seen here.
+//! drops it. A message decrypted only after the sync that brought it (its
+//! keys came later) is seen when the SDK's redecryptor reports it, if it
+//! was sent within AUTO_SAVE_LATE_WINDOW_MS. Two accounts in one room
+//! save a file once in a process (`claim`).
 //! (part of `impl Core`)
 
 use super::*;
 use super::timeline::{export_extension, export_names, export_new_file, mime_of};
+use matrix_sdk::event_cache::RedecryptorReport;
 use matrix_sdk::ruma::events::room::message::Relation;
 use matrix_sdk::ruma::serde::Raw;
+use std::collections::VecDeque;
 
 /// Where the rooms' choices are kept, in the state store (a logout takes
 /// them along with it), and the event ids saved already.
@@ -98,6 +102,46 @@ fn held(autoload: &str, is_dm: bool, join_rule: &str) -> bool {
     }
 }
 
+/// The files being saved or saved in this process, by any account's core
+/// (room and event id): two accounts in one room saved the same file
+/// twice (0.8.7). The oldest dropped past AUTO_SAVED_KEPT. A later start
+/// does not know them; each account's store then still saves an event
+/// once for itself.
+static CLAIMED: std::sync::Mutex<VecDeque<String>> = std::sync::Mutex::new(VecDeque::new());
+
+fn claim_key(room_id: &str, event_id: &str) -> String {
+    format!("{room_id} {event_id}")
+}
+
+/// The file taken for this account; false when another account (or this
+/// one) has it already.
+fn claim(key: &str) -> bool {
+    let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+    note_saved(&mut claimed, key)
+}
+
+/// Given back after it was not saved: another account may save it.
+fn unclaim(key: &str) {
+    CLAIMED.lock().unwrap_or_else(|e| e.into_inner()).retain(|k| k != key);
+}
+
+/// Whether a message decrypted late was sent recently enough to be saved.
+fn late_enough(ts: u64, now: u64) -> bool {
+    now.saturating_sub(ts) <= AUTO_SAVE_LATE_WINDOW_MS
+}
+
+/// Whether a message's raw content names a file (the sync handler's and the
+/// late path's check before deserializing it whole).
+fn names_a_file(raw: &Raw<OriginalSyncRoomMessageEvent>) -> bool {
+    #[derive(Deserialize)]
+    struct Content {
+        msgtype: Option<String>,
+    }
+    raw.get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.message")
+        && raw.get_field::<Content>("content").ok().flatten().and_then(|c| c.msgtype)
+            .is_some_and(|t| matches!(t.as_str(), "m.image" | "m.video" | "m.audio" | "m.file"))
+}
+
 /// What the choice needs to know of a received file.
 #[derive(Clone, Copy, Debug)]
 struct Received {
@@ -172,18 +216,9 @@ impl Core {
     /// Received messages of every room, as the sync brings them (decrypted
     /// where the keys were there): a file to save is fetched beside the sync.
     pub(crate) fn install_auto_save_handler(&'static self, client: &Client) {
-        #[derive(Deserialize)]
-        struct Content {
-            msgtype: Option<String>,
-        }
         client.add_event_handler(move |raw: Raw<OriginalSyncRoomMessageEvent>, room: Room| async move {
             // nothing chosen yet: not even deserialized
-            if self.auto_save_config().is_none() {
-                return;
-            }
-            let file = raw.get_field::<Content>("content").ok().flatten().and_then(|c| c.msgtype)
-                .is_some_and(|t| matches!(t.as_str(), "m.image" | "m.video" | "m.audio" | "m.file"));
-            if !file {
+            if self.auto_save_config().is_none() || !names_a_file(&raw) {
                 return;
             }
             let Ok(ev) = raw.deserialize() else { return };
@@ -193,6 +228,48 @@ impl Core {
                 }
             });
         });
+    }
+
+    /// Messages the SDK decrypted after their sync (the redecryptor, R2D2:
+    /// their keys came later), in every room, one after another: each read
+    /// from the event cache only (a key backup can resolve thousands; no
+    /// fetch from the server), saved as one from the sync would be if it was
+    /// sent within AUTO_SAVE_LATE_WINDOW_MS. For the login's life.
+    pub(crate) async fn auto_save_late_task(&'static self, client: Client) {
+        let Some(cache) = client.event_cache() else { return };
+        let mut reports = cache.subscribe_to_decryption_reports();
+        while let Some(report) = reports.next().await {
+            let (room_id, events) = match report {
+                Ok(RedecryptorReport::ResolvedUtds { room_id, events }) => (room_id, events),
+                Ok(_) => continue,
+                // more than the channel holds came at once: those are not seen
+                Err(e) => {
+                    tracing::info!("auto save: decryption reports missed ({e})");
+                    continue;
+                }
+            };
+            if self.auto_save_config().is_none() {
+                continue;
+            }
+            let Some(room) = client.get_room(&room_id) else { continue };
+            let Ok((room_cache, _handles)) = cache.room(&room_id).await else { continue };
+            for event_id in events {
+                let Ok(Some(event)) = room_cache.find_event(&event_id).await else { continue };
+                let raw: Raw<OriginalSyncRoomMessageEvent> = event.raw().clone().cast_unchecked();
+                if !names_a_file(&raw) {
+                    continue;
+                }
+                let Ok(ev) = raw.deserialize() else { continue };
+                if !late_enough(u64::from(ev.origin_server_ts.0), now_ms()) {
+                    tracing::debug!(room = %room_id, event = %event_id, "auto save: decrypted late, too old");
+                    continue;
+                }
+                tracing::info!(room = %room_id, event = %event_id, "auto save: decrypted late");
+                if let Err(e) = self.auto_save_received(&room, &ev, false).await {
+                    tracing::info!(room = %room_id, event = %event_id, "auto save: {e:#}");
+                }
+            }
+        }
     }
 
     /// "auto_save_loaded": the user loaded a file the room's setting held
@@ -227,13 +304,27 @@ impl Core {
             return Ok(());
         }
         let event_id = ev.event_id.as_str();
-        if !self.auto_saved_mark(&client, event_id).await? {
+        // another account in this room has it (or is fetching it)
+        let key = claim_key(room.room_id().as_str(), event_id);
+        if !claim(&key) {
+            tracing::debug!(room = %room.room_id(), event = %event_id, "auto save: taken in this process already");
             return Ok(());
         }
+        match self.auto_saved_mark(&client, event_id).await {
+            Ok(true) => {}
+            // this account saved it before: it stays taken
+            Ok(false) => return Ok(()),
+            Err(e) => {
+                unclaim(&key);
+                return Err(e);
+            }
+        }
         let staged = self.auto_save_fetch(room, ev, voice, &cfg).await;
-        // not saved after all (a weak network, a logout): a later tap may try again
+        // not saved after all (a weak network, a logout): a later tap, or
+        // another account, may try again
         if staged.is_err() {
             self.auto_saved_unmark(&client, event_id).await;
+            unclaim(&key);
         }
         staged
     }
@@ -475,6 +566,45 @@ mod tests {
         assert!(!staged_in(s, std::path::Path::new("/cache/saving/../x1/a.jpg")));
         assert!(!staged_in(s, std::path::Path::new("/cache/saving/x1/../../etc")));
         assert!(!staged_in(s, std::path::Path::new("/home/x1/a.jpg")));
+    }
+
+    /// Two accounts' cores in one process save an event once; given back
+    /// after a failure, the other may take it. Planted-bug: no claim (each
+    /// account's own store alone let both save), or unclaim leaving it.
+    #[test]
+    fn one_file_once_across_accounts() {
+        let key = claim_key("!r:x", "$claim-test-1");
+        assert!(claim(&key));
+        assert!(!claim(&key));
+        // another room's event of the same id is another file
+        assert!(claim(&claim_key("!other:x", "$claim-test-1")));
+        unclaim(&key);
+        assert!(claim(&key));
+    }
+
+    /// A message decrypted late is saved only when sent within the window.
+    /// Planted-bug: `<` instead of `<=`, or the window ignored (a key
+    /// backup's whole history saved).
+    #[test]
+    fn late_decryptions_only_recent() {
+        let now = 10 * AUTO_SAVE_LATE_WINDOW_MS;
+        assert!(late_enough(now, now));
+        assert!(late_enough(now - AUTO_SAVE_LATE_WINDOW_MS, now));
+        assert!(!late_enough(now - AUTO_SAVE_LATE_WINDOW_MS - 1, now));
+        // a clock ahead of ours: not old
+        assert!(late_enough(now + 5000, now));
+    }
+
+    /// Only file messages pass before the whole event is read. Planted-bug:
+    /// the type check dropped (an m.room.encrypted with a msgtype field).
+    #[test]
+    fn only_file_messages_are_read() {
+        let raw = |v: Value| Raw::<OriginalSyncRoomMessageEvent>::from_json(serde_json::value::to_raw_value(&v).unwrap());
+        assert!(names_a_file(&raw(json!({"type": "m.room.message", "content": {"msgtype": "m.image"}}))));
+        assert!(names_a_file(&raw(json!({"type": "m.room.message", "content": {"msgtype": "m.file"}}))));
+        assert!(!names_a_file(&raw(json!({"type": "m.room.message", "content": {"msgtype": "m.text"}}))));
+        assert!(!names_a_file(&raw(json!({"type": "m.room.encrypted", "content": {"msgtype": "m.image"}}))));
+        assert!(!names_a_file(&raw(json!({"type": "m.room.message", "content": {}}))));
     }
 
     /// Each event is saved once, and the list stays bounded. Planted-bug:

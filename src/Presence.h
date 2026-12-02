@@ -6,8 +6,12 @@
 #include <QHash>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
+#include <QVariantList>
 #include <QVariantMap>
+#include <QVector>
+#include <algorithm>
 
 // Others' presence and status messages ("presence" events of every
 // account), for the dots on direct chats' pictures and a person's page
@@ -16,6 +20,10 @@
 // state counts for kFetchedForMs, the time a server takes to turn a quiet
 // "online" into "unavailable", after that its dot goes (the status message
 // stays). A burst of events (a classic sync's first answer) is one change.
+// The dots of direct chats (0.8.8, item 19) are asked for where sliding
+// sync brings none: a chat's person when it opens, the few latest chats'
+// when the window comes up (Rustrx::askDmPresence), each at most once in
+// kAskAgainMs.
 class Presence : public QObject
 {
     Q_OBJECT
@@ -23,6 +31,9 @@ class Presence : public QObject
     Q_PROPERTY(int version READ version NOTIFY changed)
 public:
     static const qint64 kFetchedForMs = 5 * 60 * 1000;
+    static const qint64 kAskAgainMs = 60 * 1000;
+    // the latest direct chats whose people are asked for when the window comes up
+    static const int kRecentDms = 5;
     static const int kSettleMs = 250;
 
     explicit Presence(QObject *parent = nullptr)
@@ -34,6 +45,14 @@ public:
         connect(&m_settle, &QTimer::timeout, this, [this]() {
             ++m_version;
             emit changed();
+        });
+        // a fetched dot that grew stale goes: nothing else would read
+        // state() again
+        m_expire.setSingleShot(true);
+        connect(&m_expire, &QTimer::timeout, this, [this]() {
+            ++m_version;
+            emit changed();
+            scheduleExpiry();
         });
     }
 
@@ -58,6 +77,54 @@ public:
         m_entries.insert(user, e);
         if (!m_settle.isActive())
             m_settle.start();
+        if (e.fetched)
+            scheduleExpiry();
+    }
+
+    // whether to ask the server for this person's presence now: not when
+    // the sync keeps it (the classic sync's live state, which a fetched
+    // one would replace and let go stale), nor again within kAskAgainMs
+    // (answered or not: a server without presence answers with an
+    // error). Counts as asked.
+    bool claim(const QString &userId)
+    {
+        if (userId.isEmpty())
+            return false;
+        const auto it = m_entries.constFind(userId);
+        if (it != m_entries.constEnd() && !it->fetched)
+            return false;
+        const qint64 now = m_clock.elapsed();
+        const auto asked = m_asked.constFind(userId);
+        if (asked != m_asked.constEnd() && now - *asked < kAskAgainMs)
+            return false;
+        m_asked.insert(userId, now);
+        return true;
+    }
+
+    // the people of the n direct chats with the latest activity in one
+    // account's room rows (the core's "rooms" items); no invitations
+    static QStringList recentDmUsers(const QVariantList &rows, int n)
+    {
+        QVector<QPair<qint64, QString>> dms;
+        for (const QVariant &v : rows) {
+            const QVariantMap r = v.toMap();
+            const QString user = r.value(QStringLiteral("dm_user")).toString();
+            if (!r.value(QStringLiteral("is_dm")).toBool() || user.isEmpty()
+                    || r.value(QStringLiteral("state")).toString() == QLatin1String("invited"))
+                continue;
+            dms.append({ r.value(QStringLiteral("ts")).toLongLong(), user });
+        }
+        std::stable_sort(dms.begin(), dms.end(), [](const QPair<qint64, QString> &a, const QPair<qint64, QString> &b) {
+            return a.first > b.first;
+        });
+        QStringList out;
+        for (const auto &d : dms) {
+            if (out.size() >= n)
+                break;
+            if (!out.contains(d.second))
+                out << d.second;
+        }
+        return out;
     }
 
     // "online", "unavailable", or "" (offline, unknown, or a fetched state
@@ -94,12 +161,35 @@ public:
             e.at -= ms;
             e.lastActive -= ms;
         }
+        for (auto &a : m_asked)
+            a -= ms;
+        // what went stale now goes at once (a timer take() armed)
+        if (m_expire.isActive())
+            m_expire.start(0);
     }
 
 signals:
     void changed();
 
 private:
+    // the timer to the next fetched dot that grows stale
+    void scheduleExpiry()
+    {
+        const qint64 now = m_clock.elapsed();
+        qint64 next = -1;
+        for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+            const Entry &e = *it;
+            const qint64 left = e.at + kFetchedForMs - now;
+            if (!e.fetched || e.state == QLatin1String("offline") || left < 0)
+                continue;
+            next = next < 0 ? left : qMin(next, left);
+        }
+        if (next < 0)
+            m_expire.stop();
+        else
+            m_expire.start(int(next + 1));
+    }
+
     struct Entry {
         QString state;
         QString statusMsg;
@@ -110,8 +200,11 @@ private:
         qint64 lastActive = 0;  // m_clock at the last activity, where known
     };
     QHash<QString, Entry> m_entries;
+    // when each person's presence was last asked for (claim)
+    QHash<QString, qint64> m_asked;
     QElapsedTimer m_clock;
     QTimer m_settle;
+    QTimer m_expire;
     int m_version = 0;
 };
 

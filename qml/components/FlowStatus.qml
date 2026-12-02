@@ -20,9 +20,10 @@ import Sailfish.Silica 1.0
 
 // Where a flow stands (QR login, Link a new device, verification): the
 // large green check when it is done, the line saying the state, a spinner
-// while the other side has to act. One look for the three pages (0.8
-// audit). The check is the security ring's green; the text stays in the
-// highlight colour, green text was hard to read on a light ambience.
+// while the other side has to act, and under it a hint when that takes
+// long. One look for the three pages (0.8 audit). The check is the
+// security ring's green; the text stays in the highlight colour, green
+// text was hard to read on a light ambience.
 Column {
     id: status
 
@@ -31,6 +32,9 @@ Column {
     property string error
     property bool done
     property bool busy
+    // what the user can do when the other side is slow, under the
+    // spinner (VerificationPage); empty on the other pages
+    property string hint
 
     width: parent ? parent.width : 0
     spacing: Theme.paddingLarge
@@ -54,5 +58,11 @@ Column {
         size: BusyIndicatorSize.Medium
         running: status.busy && !status.error.length
         visible: running
+    }
+
+    Note {
+        kind: "status"
+        horizontalAlignment: Text.AlignHCenter
+        text: status.busy && !status.error.length ? status.hint : ""
     }
 }

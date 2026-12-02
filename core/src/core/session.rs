@@ -631,17 +631,18 @@ impl Core {
         let rules = self.rt.spawn(self.account_notifications_task(client.clone()));
         // in the app and the stand-in, not in a process woken for one push
         let expiry = self.rt.spawn(self.auto_delete_task(client.clone()));
+        let late = self.rt.spawn(self.auto_save_late_task(client.clone()));
         {
             let mut st = self.state.lock().await;
             if st.generation != generation {
                 // ended already (an expired session's first request)
-                for t in [watch, rooms, sends, rules, expiry] {
+                for t in [watch, rooms, sends, rules, expiry, late] {
                     t.abort();
                 }
                 return Ok(());
             }
             st.login_tasks.retain(|t| !t.is_finished());
-            st.login_tasks.extend([watch, rooms, sends, rules, expiry]);
+            st.login_tasks.extend([watch, rooms, sends, rules, expiry, late]);
         }
         self.start_sync(client).await
     }

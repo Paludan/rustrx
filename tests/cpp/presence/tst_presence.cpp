@@ -75,6 +75,68 @@ private slots:
         p.take(ev("", "online"));
         QVERIFY(!spy.wait(Presence::kSettleMs * 2));
     }
+
+    // A fetched dot that grows stale goes from the list by itself: a
+    // change is signalled then, nothing else would ask state() again.
+    // Planted-bug: no expiry timer (the dot stayed lit), or one for the
+    // classic sync's live entries too.
+    void staleDotIsAChange()
+    {
+        Presence p;
+        QSignalSpy spy(&p, &Presence::changed);
+        p.take(ev("@asked:x", "online", QVariant(), true));
+        QVERIFY(spy.wait(Presence::kSettleMs * 8));
+        spy.clear();
+        p.age(Presence::kFetchedForMs + 1);
+        QVERIFY(spy.wait(1000));
+        QCOMPARE(p.state("@asked:x"), QString());
+        // nothing fetched left fresh: no more changes
+        spy.clear();
+        QVERIFY(!spy.wait(300));
+
+        Presence live;
+        QSignalSpy liveSpy(&live, &Presence::changed);
+        live.take(ev("@live:x", "online"));
+        QVERIFY(liveSpy.wait(Presence::kSettleMs * 8));
+        liveSpy.clear();
+        QVERIFY(!liveSpy.wait(Presence::kSettleMs * 2));
+    }
+
+    // A person is asked for at most once in kAskAgainMs, never while the
+    // classic sync keeps them, and again once that time is over.
+    // Planted-bug: claim() without the time check (every room open asked
+    // again), or asking over a live entry (its dot would go stale).
+    void askedOnceAMinute()
+    {
+        Presence p;
+        QVERIFY(p.claim("@a:x"));
+        QVERIFY(!p.claim("@a:x"));
+        QVERIFY(!p.claim(""));
+        p.age(Presence::kAskAgainMs - 1000);
+        QVERIFY(!p.claim("@a:x"));
+        p.age(2000);
+        QVERIFY(p.claim("@a:x"));
+        p.take(ev("@live:x", "unavailable"));
+        QVERIFY(!p.claim("@live:x"));
+        // one fetched before is asked again
+        p.take(ev("@f:x", "online", QVariant(), true));
+        QVERIFY(p.claim("@f:x"));
+    }
+
+    // The latest direct chats by activity, each person once, no
+    // invitations, no group rooms.
+    // Planted-bug: the rows' order taken as it comes, or invitations in.
+    void recentDirectChats()
+    {
+        auto row = [](const QString &user, qint64 ts, bool dm = true, const QString &state = "joined") {
+            return QVariant(QVariantMap{ { "dm_user", user }, { "ts", ts }, { "is_dm", dm }, { "state", state } });
+        };
+        const QVariantList rows{ row("@inv:x", 900, true, "invited"), row("@old:x", 10), row("@group:x", 800, false),
+                                 row("@new:x", 500), row("@mid:x", 300), row("@new:x", 200), row("", 700) };
+        QCOMPARE(Presence::recentDmUsers(rows, 2), QStringList({ "@new:x", "@mid:x" }));
+        QCOMPARE(Presence::recentDmUsers(rows, 5), QStringList({ "@new:x", "@mid:x", "@old:x" }));
+        QVERIFY(Presence::recentDmUsers({}, 5).isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPresence)

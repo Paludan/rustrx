@@ -568,8 +568,24 @@
         <source>Waiting for your other device to pick up the request…</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-ver-sent">
-        <source>Request sent. Accept it on the other device.</source>
+    <message id="rustrx-la-ver-sent-own">
+        <source>Request sent to your other devices. Accept it on one of them.</source>
+        <extracomment>verification page, after this phone asked the user&apos;s other devices</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-sent-other">
+        <source>Request sent to %1. They accept it on one of their devices.</source>
+        <extracomment>verification page, after this phone asked another person; %1 their user ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-accepted">
+        <source>%1 accepted. Starting the emoji comparison…</source>
+        <extracomment>verification page: the other side accepted this phone&apos;s request, the emoji follow by themselves; %1 the other device&apos;s name or the person&apos;s user ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-ready-theirs">
+        <source>Waiting for %1 to start the emoji comparison, or start it here.</source>
+        <extracomment>verification page: this phone accepted, the other side starts the emoji or the user does with the button below; %1 as above</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-requested">
@@ -578,7 +594,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-starting">
-        <source>Starting the emoji comparison…</source>
+        <source>Starting the emoji comparison with %1…</source>
+        <extracomment>verification page; %1 the other device&apos;s name or the person&apos;s user ID</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-compare">
@@ -586,7 +603,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-confirming">
-        <source>Waiting for the other device to confirm…</source>
+        <source>Waiting for %1: the same emoji have to be confirmed there too…</source>
+        <extracomment>verification page, after They match here; %1 the other device&apos;s name or the person&apos;s user ID</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-done">
@@ -600,6 +618,21 @@
     </message>
     <message id="rustrx-la-ver-unsupported">
         <source>The other device chose a method this app does not support.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-hint-own">
+        <source>Nothing happening? Check %1 and open its notification about this verification. Going back cancels it here, and starting again is safe.</source>
+        <extracomment>verification page, under the spinner after a while; %1 the name of the user&apos;s other device</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-hint-own-any">
+        <source>Nothing happening? Check your other device and open its notification about this verification. Going back cancels it here, and starting again is safe.</source>
+        <extracomment>verification page, under the spinner after a while, before a device took the request</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ver-hint-other">
+        <source>Nothing happening? %1 has to open the verification on their device. Going back cancels it here, and starting again is safe.</source>
+        <extracomment>verification page, under the spinner after a while; %1 the other person&apos;s user ID</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-verify">
@@ -4386,7 +4419,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-auto-save-hint">
-        <source>Pictures, videos, sounds and files from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Files over 20 MB are not saved, and where pictures wait for a tap, they are saved once loaded. A room&apos;s page can say otherwise.</source>
+        <source>Pictures, videos, sounds and documents from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Not saved: files over 20 MB, and kinds the phone&apos;s apps should not open, such as HEIC or TIFF pictures, archives and installers; Save in a message&apos;s menu still keeps those. Where pictures wait for a tap, they are saved once loaded. A room&apos;s page can say otherwise.</source>
         <extracomment>under the switch Save received media</extracomment>
         <translation type="unfinished"></translation>
     </message>
@@ -4469,8 +4502,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-ver-qr-read">
-        <source>Code read. Waiting for the other device to confirm…</source>
-        <extracomment>verification page, after this phone scanned the other device&apos;s code</extracomment>
+        <source>Code read. Waiting for %1 to confirm the scan…</source>
+        <extracomment>verification page, after this phone scanned the other device&apos;s code; %1 the other device&apos;s name or the person&apos;s user ID</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-ver-scan-qr">
