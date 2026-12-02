@@ -729,8 +729,10 @@ Column {
             width: Theme.itemSizeSmall
             height: Math.max(input.height, Theme.itemSizeSmall)
             onClicked: composer.emojiClicked()
+            // at its one-line place from the bottom, as Send (the author, 12-02)
             Label {
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(emojiButton.height - (sendButton.oneLine + height) / 2)
                 text: "🙂"
                 font.pixelSize: Theme.fontSizeLarge
                 opacity: emojiButton.highlighted || composer.emojiOpen ? 1.0 : Theme.opacityHigh
