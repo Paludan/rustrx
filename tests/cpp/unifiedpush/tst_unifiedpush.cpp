@@ -4,6 +4,10 @@
 // name, kept once chosen (across a logout too), another one only offered;
 // and the connector's name held by an app that cannot prove it is a
 // Rustrx: push paused, on disk for the stand-in, until the name is free.
+// And a registration the distributor drops (Unregistered, e.g. another
+// push server chosen in Foghorn): the pusher removed, the stand-in
+// meanwhile, asked again once, never in a loop; a changed endpoint
+// replaces the pusher.
 #include "UnifiedPush.h"
 #include "Keys.h"
 #include "NameProof.h"
@@ -26,6 +30,25 @@ public slots:
     Q_SCRIPTABLE QString proveName(const QString &, const QString &) { return QString(64, QLatin1Char('a')); }
 };
 
+// a distributor on the bus: counts Register, answers as told
+class FakeDistributor : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.unifiedpush.Distributor2")
+public:
+    QStringList tokens;
+    bool accept = true;
+public slots:
+    QVariantMap Register(const QVariantMap &args)
+    {
+        tokens << args.value("token").toString();
+        if (accept)
+            return { { "success", QStringLiteral("REGISTRATION_SUCCEEDED") } };
+        return { { "success", QStringLiteral("REGISTRATION_FAILED") }, { "reason", QStringLiteral("ACTION_REQUIRED") } };
+    }
+    QVariantMap Unregister(const QVariantMap &) { return QVariantMap(); }
+};
+
 class TestUnifiedPush : public QObject
 {
     Q_OBJECT
@@ -43,6 +66,40 @@ class TestUnifiedPush : public QObject
         QDir().mkpath(d);
         return d;
     }
+    void write(const QString &dir, const QByteArray &json) const
+    {
+        QFile f(dir + QLatin1Char('/') + QLatin1String(Keys::kPushStateFile));
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(json);
+    }
+    // the endpoints of the core commands `cmd` sent
+    static QStringList sent(const QSignalSpy &spy, const char *cmd, const char *key = "endpoint")
+    {
+        QStringList out;
+        for (const QList<QVariant> &call : spy) {
+            const QVariantMap c = call.value(0).toMap();
+            if (c.value("cmd").toString() == QLatin1String(cmd))
+                out << c.value(key).toString();
+        }
+        return out;
+    }
+    // the fake distributor on its own connection, by Foghorn's name
+    FakeDistributor *m_fake = nullptr;
+    void startFake()
+    {
+        QDBusConnection c = QDBusConnection::connectToBus(QString::fromLocal8Bit(qgetenv("DBUS_SESSION_BUS_ADDRESS")),
+                                                          QStringLiteral("fake"));
+        m_fake = new FakeDistributor;
+        QVERIFY(c.registerObject(QString::fromLatin1(Keys::kDistributorPath), m_fake, QDBusConnection::ExportAllSlots));
+        QVERIFY(c.registerService(QString::fromLatin1(Keys::kDistributorFoghorn)));
+    }
+    void stopFake()
+    {
+        QDBusConnection::disconnectFromBus(QStringLiteral("fake"));
+        delete m_fake;
+        m_fake = nullptr;
+    }
+    static const char *const kLive;
 
 private slots:
     void initTestCase()
@@ -56,6 +113,13 @@ private slots:
         // before the first sessionBus(): UnifiedPush's bus is this one
         qputenv("DBUS_SESSION_BUS_ADDRESS", address);
         QVERIFY(QDBusConnection::sessionBus().isConnected());
+    }
+    // a failed test leaves no fake distributor or woken flag to the next
+    void cleanup()
+    {
+        if (m_fake)
+            stopFake();
+        UnifiedPush::setWoken(false);
     }
     void cleanupTestCase()
     {
@@ -248,7 +312,221 @@ private slots:
         daemon.terminate();
         daemon.waitForFinished(3000);
     }
+
+    // The distributor drops the registration while the app runs, through
+    // the connector's D-Bus object. Planted-bugs: the pusher left on the
+    // homeserver (the code before); push still counted as registered (no
+    // stand-in); no new registration; one per Unregistered (a loop with a
+    // distributor that keeps refusing); a re-login asking again.
+    void droppedRegistrationFallsBackAndAsksOnce()
+    {
+        startFake();
+        const QString d = dir("dropped");
+        write(d, kLive);
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens, QStringList{ QStringLiteral("t1") }, 5000);
+            QVERIFY(up.registered());
+            QVERIFY(UnifiedPush::activeOnDisk(d));
+            // Unregistered over the bus, from the distributor's connection
+            QDBusMessage call = QDBusMessage::createMethodCall(QString::fromLatin1(UnifiedPush::kConnectorName),
+                    QString::fromLatin1(Keys::kConnectorPath), QStringLiteral("org.unifiedpush.Connector2"), QStringLiteral("Unregistered"));
+            call << QVariantMap{ { "token", QStringLiteral("t1") } };
+            QDBusConnection::connectToBus(QString::fromLocal8Bit(qgetenv("DBUS_SESSION_BUS_ADDRESS")), QStringLiteral("fake"))
+                    .asyncCall(call);
+            QTRY_VERIFY_WITH_TIMEOUT(!up.registered(), 5000);
+            QCOMPARE(sent(commands, "push_remove"), QStringList{ QStringLiteral("https://push.invalid/a") });
+            QVERIFY(UnifiedPush::droppedOnDisk(d));
+            QVERIFY(!UnifiedPush::activeOnDisk(d));
+            QVERIFY(!up.active());
+            QCOMPARE(state(d).value("endpoint").toString(), QString());
+            // asked again at once, with a new token
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 2, 5000);
+            const QString t2 = m_fake->tokens.last();
+            QVERIFY(!t2.isEmpty() && t2 != QLatin1String("t1"));
+            QVERIFY(!up.refused());
+            // dropped again: refused, no more asking (no loop), nor at a re-login
+            QVERIFY(UnifiedPush::dispatchUnregistered({ { "token", t2 } }).isEmpty());
+            QVERIFY(up.refused());
+            QTest::qWait(500);
+            up.loggedIn();
+            QTest::qWait(500);
+            QCOMPARE(m_fake->tokens.size(), 2);
+            QVERIFY(UnifiedPush::droppedOnDisk(d));
+            // the distributor back on the bus: asked once more
+            QDBusConnection fake = QDBusConnection::connectToBus(QString::fromLocal8Bit(qgetenv("DBUS_SESSION_BUS_ADDRESS")),
+                                                                 QStringLiteral("fake"));
+            QVERIFY(fake.unregisterService(QString::fromLatin1(Keys::kDistributorFoghorn)));
+            QVERIFY(fake.registerService(QString::fromLatin1(Keys::kDistributorFoghorn)));
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 3, 5000);
+            QTest::qWait(300);
+            QCOMPARE(m_fake->tokens.size(), 3);
+            // a new endpoint: no longer refused, but the stand-in covers
+            // until its pusher is set (a woken process may leave before)
+            const QString t3 = m_fake->tokens.last();
+            UnifiedPush::dispatchNewEndpoint({ { "token", t3 }, { "endpoint", QStringLiteral("https://push.invalid/b") } });
+            QVERIFY(!up.refused());
+            QVERIFY(!up.registered());
+            QVERIFY(UnifiedPush::droppedOnDisk(d));
+            // dropped once more before the pusher is set (the user switched
+            // again): a new drop, asked again at once, no refusal
+            UnifiedPush::dispatchUnregistered({ { "token", t3 } });
+            QVERIFY(!up.refused());
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 4, 5000);
+            const QString t4 = m_fake->tokens.last();
+            UnifiedPush::dispatchNewEndpoint({ { "token", t4 }, { "endpoint", QStringLiteral("https://push.invalid/b") } });
+            up.pusherSet(QStringLiteral("https://push.invalid/b"));
+            QVERIFY(up.registered());
+            QVERIFY(!UnifiedPush::droppedOnDisk(d));
+            QVERIFY(UnifiedPush::activeOnDisk(d));
+        }
+    }
+
+    // The distributor refuses the new registration by its answer.
+    // Planted-bug: a failed Register leaves "waiting" without "refused",
+    // or asks again.
+    void refusedByTheAnswerStaysOnTheStandIn()
+    {
+        startFake();
+        m_fake->accept = false;
+        const QString d = dir("refused");
+        write(d, kLive);
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 1, 5000);
+            UnifiedPush::dispatchUnregistered({ { "token", QStringLiteral("t1") } });
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 2, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(up.refused(), 5000);
+            QVERIFY(!up.registered());
+            QTest::qWait(500);
+            QCOMPARE(m_fake->tokens.size(), 2);
+        }
+        // the next start asks once
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QVERIFY(!up.registered());
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 3, 5000);
+            QTest::qWait(500);
+            QCOMPARE(m_fake->tokens.size(), 3);
+        }
+    }
+
+    // Push switched off: Unregistered confirms our own Unregister.
+    // Planted-bug: the confirmation taken for a drop (registered again,
+    // the stand-in started for push that is off).
+    void pushOffConfirmationIsNoDrop()
+    {
+        startFake();
+        const QString d = dir("offconfirm");
+        write(d, "{\"enabled\":false,\"token\":\"t1\"}");
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_VERIFY_WITH_TIMEOUT(up.lookedUp(), 5000);
+            UnifiedPush::dispatchUnregistered({ { "token", QStringLiteral("t1") } });
+            QTest::qWait(500);
+            QVERIFY(up.registered());
+            QVERIFY(!UnifiedPush::droppedOnDisk(d));
+            QCOMPARE(m_fake->tokens.size(), 0);
+            QCOMPARE(sent(commands, "push_remove"), QStringList());
+        }
+    }
+
+    // A process woken by the Unregistered is not logged in yet: the pusher
+    // goes at its login, it asks once; a later woken process asks never.
+    // Planted-bugs: the removal skipped before login (dropPusher's
+    // m_loggedIn check); a woken process registering at its start (a loop
+    // through D-Bus activation with a refusing distributor).
+    void wokenProcessRemovesAtLoginAndAsksOnlyForItsWake()
+    {
+        startFake();
+        UnifiedPush::setWoken(true);
+        const QString d = dir("woken");
+        write(d, kLive);
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            UnifiedPush::dispatchUnregistered({ { "token", QStringLiteral("t1") } });
+            QTest::qWait(300);
+            QCOMPARE(sent(commands, "push_remove"), QStringList());
+            QCOMPARE(m_fake->tokens.size(), 0);
+            QCOMPARE(state(d).value("dropEndpoints").toStringList(), QStringList{ QStringLiteral("https://push.invalid/a") });
+            up.loggedIn();
+            QCOMPARE(sent(commands, "push_remove"), QStringList{ QStringLiteral("https://push.invalid/a") });
+            QVERIFY(!state(d).contains("dropEndpoints"));
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 1, 5000);
+        }
+        {
+            // the endpoint for the one new registration came (to a process
+            // that left before its pusher was set), the gateway known
+            QVariantMap was = state(d);
+            QVERIFY(!was.value("token").toString().isEmpty());
+            was.insert("endpoint", QStringLiteral("https://push.invalid/n"));
+            was.insert("gateway", QStringLiteral("https://push.invalid/_matrix/push/v1/notify"));
+            write(d, QJsonDocument(QJsonObject::fromVariantMap(was)).toJson());
+            QVERIFY(UnifiedPush::droppedOnDisk(d));
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_VERIFY_WITH_TIMEOUT(up.lookedUp(), 5000);
+            QTest::qWait(500);
+            // no Register at a woken start, but the pusher is set
+            QCOMPARE(m_fake->tokens.size(), 1);
+            QCOMPARE(sent(commands, "push_set"), QStringList{ QStringLiteral("https://push.invalid/n") });
+        }
+    }
+
+    // The provider switched without an Unregistered: NewEndpoint with
+    // another endpoint replaces the pusher (push_set names the old one,
+    // which the core deletes), also when it comes before the login.
+    // Planted-bug: the old endpoint not handed to push_set.
+    void changedEndpointReplacesThePusher()
+    {
+        startFake();
+        const QString d = dir("changed");
+        write(d, kLive);
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 1, 5000);
+            UnifiedPush::dispatchNewEndpoint({ { "token", QStringLiteral("t1") }, { "endpoint", QStringLiteral("https://push.invalid/b") } });
+            QCOMPARE(sent(commands, "push_set"), QStringList{ QStringLiteral("https://push.invalid/b") });
+            QCOMPARE(sent(commands, "push_set", "old"), QStringList{ QStringLiteral("https://push.invalid/a") });
+            QVERIFY(!up.active());
+            up.pusherSet(QStringLiteral("https://push.invalid/b"));
+            QVERIFY(up.active());
+            QVERIFY(!state(d).contains("oldEndpoint"));
+        }
+        // before the login (a woken process): the pusher at the login
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            UnifiedPush::dispatchNewEndpoint({ { "token", QStringLiteral("t1") }, { "endpoint", QStringLiteral("https://push.invalid/c") } });
+            QCOMPARE(sent(commands, "push_set"), QStringList());
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(sent(commands, "push_set"), QStringList{ QStringLiteral("https://push.invalid/c") }, 5000);
+            QCOMPARE(sent(commands, "push_set", "old"), QStringList{ QStringLiteral("https://push.invalid/b") });
+        }
+    }
 };
+
+// push working: endpoint, pusher and the push server's gateway (no probe)
+const char *const TestUnifiedPush::kLive = "{\"enabled\":true,\"token\":\"t1\",\"pusherSet\":true,"
+        "\"endpoint\":\"https://push.invalid/a\",\"gateway\":\"https://push.invalid/_matrix/push/v1/notify\"}";
 
 // aNameThatCannotBeOwnedIsNoSquat's child: the connector exported on a
 // bus that refuses its name, its verdict once the look is over

@@ -21,6 +21,7 @@
 #include <QObject>
 #include <QVariantMap>
 
+class QDBusServiceWatcher;
 class QNetworkAccessManager;
 
 // Push through UnifiedPush (a distributor such as Foghorn on Sailfish OS):
@@ -55,6 +56,15 @@ class UnifiedPush : public QObject
     // one before it. Asked once per start, by the app only
     Q_PROPERTY(QString offered READ offered NOTIFY changed)
     Q_PROPERTY(QString pinned READ pinned NOTIFY changed)
+    // false while the distributor has dropped a registration (its
+    // Unregistered, e.g. after the user switched its push server) and no
+    // new endpoint has come: the stand-in meanwhile, push stays chosen.
+    // Any account's, as activeOnDisk counts every account
+    Q_PROPERTY(bool registered READ registered NOTIFY changed)
+    // dropped, and the distributor refused the one new registration this
+    // process may ask for: asked again at the next start, or when the
+    // distributor comes back on the bus
+    Q_PROPERTY(bool refused READ refused NOTIFY changed)
 
 public:
     static const char *const kConnectorName;
@@ -99,6 +109,14 @@ public:
     // the data folder's push.json says the connector's name was held by
     // another app at the last look
     static bool blockedOnDisk(const QString &dataDir);
+    // some account's registration was dropped by the distributor and push
+    // is on: the stand-in covers until a new endpoint comes
+    static bool droppedOnDisk(const QString &dataDir);
+    // a process woken for a push: it registers again only for the
+    // Unregistered that woke it, never at its start (no loop through activation)
+    static void setWoken(bool on);
+    bool registered() const;
+    bool refused() const { return m_refused; }
 
     // the connector object on the bus and its name (app, stand-in, woken process)
     bool exportConnector();
@@ -153,6 +171,11 @@ private:
     void registerIfFree();
     // the homeserver stops pushing to an endpoint another app receives
     void dropPusher();
+    // the pusher for a dead endpoint removed now, or at the next login
+    void removePusher(const QString &endpoint);
+    // dropped: the distributor's name watched, its return asks again
+    void watchDistributor();
+    void emitAllChanged();
 
     QString m_path;
     QVariantMap m_state;   // enabled, token, endpoint, oldEndpoint, gateway, gatewayGuess, pusherSet
@@ -171,6 +194,13 @@ private:
     QNetworkAccessManager *m_net = nullptr;
     // probes without an answer since the last answer
     int m_probeTries = 0;
+    // dropped by the distributor: the one new registration this process
+    // may still ask for (re-armed by a start or the distributor's return)
+    bool m_retryArmed = false;
+    // and the one a start may ask for (not a process woken for a push)
+    bool m_startTry = true;
+    bool m_refused = false;
+    QDBusServiceWatcher *m_watcher = nullptr;
 };
 
 // org.unifiedpush.Connector2 at /org/unifiedpush/Connector

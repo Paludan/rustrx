@@ -403,6 +403,7 @@ public:
     void setSpaceFilter(const QString &key);
     QString spaceFilterName() const;
     bool background() const;
+    void standInLeaveForPush();
     void setBackground(bool on);
     bool standIn() const { return m_handover.standIn(); }
     bool windowless() const { return m_handover.standIn() || m_handover.pushWake(); }
@@ -837,6 +838,8 @@ private:
     // the stand-in's own line: only while it is up is its Quit taken over D-Bus
     NotifyGate::StandInLine m_standInLine;
     bool m_leaving = false;
+    // the stand-in leaves for push that works again (once)
+    bool m_standInLeaving = false;
     // a call's action, or a dev command, that came while leaving: logged, not done
     bool leaving(const char *what) const;
     QObject *m_share = nullptr;

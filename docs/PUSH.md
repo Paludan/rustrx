@@ -70,6 +70,29 @@ offered when a distributor is installed).
    pushed: the ring then lasts its lifetime and ends as a missed call.
 6. **Off / logout.** Remove this installation's pusher, unregister from
    the distributor, forget the endpoint.
+7. **Dropped by the distributor.** The distributor's `Unregistered`
+   (Foghorn sends it to every app when the user switches its push server
+   or removes its account; the spec: "If the app wants to remain
+   registered, it MUST register again"). With push off it is the
+   confirmation of our own Unregister and only forgotten. With push on:
+   the homeserver's pusher for the dead endpoint is removed (a process
+   woken by the call does it at its login, `dropEndpoints`), push.json
+   gets `dropped` (the token goes, a new one comes with the next
+   registration), and the stand-in covers while push stays chosen: the
+   app sets the background flag as for `blocked`, a woken process asks
+   for the stand-in as it leaves, and the stand-in starts on `dropped`
+   without the flag. The distributor is asked again once at once; after
+   that once per start of the app or the stand-in (a woken process never
+   registers at its start: no loop through D-Bus activation) and when
+   the distributor comes back on the bus. A second Unregistered before
+   any new endpoint, or a failed Register, is a refusal: no more asking
+   until then, and Settings says so. The wait ends when the new
+   endpoint's pusher is set (`pusher_set`, so a woken process that
+   leaves before still hands over to the stand-in), and a running
+   stand-in leaves once push works for every account (after a call,
+   never during one). A NewEndpoint with another endpoint and no
+   Unregistered (the push server moved the address) replaces the pusher:
+   `push_set` names the old endpoint, which the core deletes.
 
 ## What leaves the phone
 

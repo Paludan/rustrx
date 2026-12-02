@@ -3717,6 +3717,16 @@
         <extracomment>notification body (or, while chat names stay inside Rustrx, its title) for a call nobody answered</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-push-refused">
+        <source>The distributor dropped Rustrx&apos;s push registration and refused a new one. Rustrx keeps running in the background and asks again at its next start.</source>
+        <extracomment>push hint: the distributor dropped the registration and refused a new one</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-push-waiting">
+        <source>The distributor dropped Rustrx&apos;s push registration, maybe for another push server. Until a new one is in, Rustrx keeps running in the background.</source>
+        <extracomment>push hint: the distributor dropped the registration (e.g. another push server chosen), a new one is asked for</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-push-blocked">
         <source>Another app holds Rustrx&apos;s push name, so push is paused. Until it lets go, Rustrx keeps running in the background.</source>
         <extracomment>push hint, shown in red: another app owns the push connector&apos;s bus name</extracomment>

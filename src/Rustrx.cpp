@@ -262,6 +262,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     Perf::mark("unifiedpush");
     // (GStreamer only at the first call: perf: gst)
     m_voip = new Voip(this);
+    // a call going on holds the stand-in's leave for push (standInLeaveForPush)
+    connect(m_voip, &Voip::changed, this, &Rustrx::standInLeaveForPush);
     Perf::mark("voip");
     // a call's events go to the account it is on
     connect(m_voip, &Voip::command, this, [this](const QVariantMap &cmd) { commandTo(m_voipKey, cmd); });
@@ -703,6 +705,20 @@ bool Rustrx::activateWith(const QString &secret)
         m_handover.handOver();
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
     return true;
+}
+
+// A stand-in that covered for push (its registration dropped by the
+// distributor, then a new one): not wanted once push works for every
+// account, as at its start (main.cpp); never during a call
+void Rustrx::standInLeaveForPush()
+{
+    if (!m_handover.standIn() || m_standInLeaving || m_voip->state() != QLatin1String("idle")
+            || !UnifiedPush::activeOnDisk(m_dataDir))
+        return;
+    m_standInLeaving = true;
+    qInfo() << "stand-in: push works again, leaving";
+    // outside any D-Bus call that led here (quit() checks its caller)
+    QTimer::singleShot(0, this, &Rustrx::quit);
 }
 
 bool Rustrx::background() const
@@ -2243,6 +2259,9 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     if (key)
         a->push->setEnabled(m_push->enabled());
     connect(a->push, &UnifiedPush::command, this, [this, a](const QVariantMap &cmd) { commandTo(a->key, cmd); });
+    // a stand-in that covered for push (its registration dropped, then a
+    // new one): not wanted once push works for every account, as at its start
+    connect(a->push, &UnifiedPush::changed, this, &Rustrx::standInLeaveForPush);
     // a push: the woken process fetches the message; a running app or
     // stand-in has it from its sync anyway
     connect(a->push, &UnifiedPush::pushed, this, [this, a](const QString &roomId, const QString &eventId) {

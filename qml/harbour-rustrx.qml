@@ -133,9 +133,11 @@ ApplicationWindow {
         var m = chosen.length ? chosen : (rustrx.push.available ? "push" : "background")
         if (m === "push" && !rustrx.push.available) m = "background"
         rustrx.setPushEnabled(m === "push")
-        // push paused while another app holds its name (audit 0.8.4 IPC2):
-        // the stand-in meanwhile, push stays chosen
-        rustrx.background = m === "background" || (m === "push" && rustrx.push.blocked)
+        // push paused while another app holds its name (audit 0.8.4 IPC2),
+        // or while the distributor has dropped its registration and no new
+        // one has come (Foghorn's author, forum 12-02): the stand-in
+        // meanwhile, push stays chosen
+        rustrx.background = m === "background" || (m === "push" && (rustrx.push.blocked || !rustrx.push.registered))
     }
     property bool closedModeApplied
     Connections {
@@ -144,6 +146,8 @@ ApplicationWindow {
     }
     readonly property bool pushBlocked: rustrx.push.blocked
     onPushBlockedChanged: if (closedModeApplied) applyClosedMode()
+    readonly property bool pushRegistered: rustrx.push.registered
+    onPushRegisteredChanged: if (closedModeApplied) applyClosedMode()
     // Foghorn installed or removed while Rustrx runs
     readonly property bool pushAvailable: rustrx.push.available
     onPushAvailableChanged: if (closedModeApplied) applyClosedMode()

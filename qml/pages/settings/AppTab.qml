@@ -108,7 +108,15 @@ SilicaFlickable {
             choices: (rustrx.push.available ? [{
                 //% "Push notifications"
                 value: "push", text: qsTrId("rustrx-la-push"),
-                hint: rustrx.push.active
+                hint: !rustrx.push.registered && !rustrx.push.blocked
+                      ? (rustrx.push.refused
+                         //: push hint: the distributor dropped the registration and refused a new one
+                         //% "The distributor dropped Rustrx's push registration and refused a new one. Rustrx keeps running in the background and asks again at its next start."
+                         ? qsTrId("rustrx-la-push-refused")
+                         //: push hint: the distributor dropped the registration (e.g. another push server chosen), a new one is asked for
+                         //% "The distributor dropped Rustrx's push registration, maybe for another push server. Until a new one is in, Rustrx keeps running in the background."
+                         : qsTrId("rustrx-la-push-waiting"))
+                      : rustrx.push.active
                       //: %1 the push gateway's host
                       //% "Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says."
                       ? qsTrId("rustrx-la-push-active").arg(rustrx.push.gatewayHost)

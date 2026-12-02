@@ -24,6 +24,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -65,6 +66,13 @@ static int s_connector = ConnectorUnknown;
 // the distributor waiting for the user's yes (IPC3), once per process
 static QString s_offered;
 static bool s_offerMade = false;
+// a process woken for a push (RUSTRX_PUSH_WAKE)
+static bool s_woken = false;
+
+void UnifiedPush::setWoken(bool on)
+{
+    s_woken = on;
+}
 
 QStringList UnifiedPush::accountDirs(const QString &dataDir)
 {
@@ -84,6 +92,16 @@ bool UnifiedPush::enabledOnDisk(const QString &dataDir)
 bool UnifiedPush::blockedOnDisk(const QString &dataDir)
 {
     return readState(statePath(dataDir)).value("blocked").toBool();
+}
+
+bool UnifiedPush::droppedOnDisk(const QString &dataDir)
+{
+    if (!enabledOnDisk(dataDir))
+        return false;
+    for (const QString &dir : accountDirs(dataDir))
+        if (readState(statePath(dir)).value("dropped").toBool())
+            return true;
+    return false;
 }
 
 bool UnifiedPush::activeOnDisk(const QString &dataDir)
@@ -122,6 +140,20 @@ UnifiedPush *UnifiedPush::home()
 bool UnifiedPush::blocked() const
 {
     return s_connector == ConnectorBlocked;
+}
+
+bool UnifiedPush::registered() const
+{
+    for (const UnifiedPush *p : s_instances)
+        if (p->m_state.value("dropped").toBool())
+            return false;
+    return true;
+}
+
+void UnifiedPush::emitAllChanged()
+{
+    for (UnifiedPush *p : s_instances)
+        emit p->changed();
 }
 
 QString UnifiedPush::offered() const
@@ -264,6 +296,8 @@ void UnifiedPush::distributorFound(QStringList names)
     } else if (first || !offer.isEmpty()) {
         emit changed();
     }
+    if (m_state.value("dropped").toBool())
+        watchDistributor();
     if (m_registerWanted) {
         m_registerWanted = false;
         registerIfFree();
@@ -303,6 +337,8 @@ void UnifiedPush::useDistributor(const QString &name)
     for (UnifiedPush *p : s_instances) {
         p->m_distributor = name;
         emit p->changed();
+        // the user's yes is worth one more try for a dropped registration
+        p->m_retryArmed = true;
         p->registerIfFree();
     }
 }
@@ -329,7 +365,23 @@ void UnifiedPush::registerIfFree()
         dropPusher();
         return;
     }
-    registerApp();
+    // dropped by the distributor (Unregistered): asked again once at once,
+    // once per start (a woken process: only for the Unregistered that woke
+    // it) and when the distributor comes back on the bus; never in a loop.
+    // The stand-in covers meanwhile
+    bool ask = true;
+    if (m_state.value("dropped").toBool()) {
+        ask = m_retryArmed || (m_startTry && !s_woken);
+        if (ask) {
+            m_retryArmed = false;
+            m_startTry = false;
+        } else {
+            qInfo() << "push: dropped by the distributor, not asking again before the next start";
+        }
+    }
+    // an endpoint that came meanwhile still gets its pusher
+    if (ask)
+        registerApp();
     setPusherIfNeeded();
 }
 
@@ -341,6 +393,42 @@ void UnifiedPush::dropPusher()
     emit command({ { "cmd", "push_remove" }, { "endpoint", endpoint } });
     m_state.remove("pusherSet");
     save();
+}
+
+void UnifiedPush::removePusher(const QString &endpoint)
+{
+    if (endpoint.isEmpty())
+        return;
+    if (m_loggedIn) {
+        emit command({ { "cmd", "push_remove" }, { "endpoint", endpoint } });
+        return;
+    }
+    // a process woken by the Unregistered is not logged in yet: at its login
+    QStringList later = m_state.value("dropEndpoints").toStringList();
+    if (!later.contains(endpoint))
+        later << endpoint;
+    m_state.insert("dropEndpoints", later);
+}
+
+void UnifiedPush::watchDistributor()
+{
+    const QString name = m_distributor.isEmpty() ? pinned() : m_distributor;
+    if (name.isEmpty())
+        return;
+    if (!m_watcher) {
+        m_watcher = new QDBusServiceWatcher(this);
+        m_watcher->setConnection(QDBusConnection::sessionBus());
+        m_watcher->setWatchMode(QDBusServiceWatcher::WatchForRegistration);
+        connect(m_watcher, &QDBusServiceWatcher::serviceRegistered, this, [this]() {
+            if (!m_state.value("dropped").toBool() || !enabled())
+                return;
+            qInfo() << "push: the distributor is back, asking it again";
+            m_retryArmed = true;
+            m_registerWanted = m_loggedIn;
+            findDistributor();
+        });
+    }
+    m_watcher->setWatchedServices({ name });
 }
 
 void UnifiedPush::setConnector(int state)
@@ -468,7 +556,13 @@ void UnifiedPush::setEnabled(bool on)
         }
         m_state.remove("endpoint");
         m_state.remove("pusherSet");
+        // push off: nothing waits for a new registration
+        const bool wasDropped = m_state.take("dropped").toBool();
+        m_state.remove("droppedAnswered");
+        m_refused = false;
         save();
+        if (wasDropped)
+            emitAllChanged();
         setStatus(QStringLiteral("off"));
     }
 }
@@ -476,6 +570,14 @@ void UnifiedPush::setEnabled(bool on)
 void UnifiedPush::loggedIn()
 {
     m_loggedIn = true;
+    // pushers for endpoints the distributor dropped before this login
+    const QStringList dead = m_state.value("dropEndpoints").toStringList();
+    if (!dead.isEmpty()) {
+        m_state.remove("dropEndpoints");
+        save();
+        for (const QString &e : dead)
+            removePusher(e);
+    }
     // the common gateway taken without an answer from the push server
     if (enabled() && m_state.value("gatewayGuess").toBool() && m_state.value("pusherSet").toBool())
         discoverGateway(true);
@@ -499,6 +601,9 @@ void UnifiedPush::loggedOut()
     const bool on = enabled();
     const QVariant pin = m_state.value("distributor");
     const bool wasBlocked = m_state.value("blocked").toBool();
+    // nothing waits for a new registration without a login
+    const bool wasDropped = m_state.value("dropped").toBool();
+    m_refused = false;
     m_state.clear();
     m_state.insert("enabled", on);
     if (!pin.toString().isEmpty())
@@ -506,6 +611,8 @@ void UnifiedPush::loggedOut()
     if (wasBlocked)
         m_state.insert("blocked", true);
     save();
+    if (wasDropped)
+        emitAllChanged();
 }
 
 // at every start (as the spec has it); the endpoint comes by NewEndpoint
@@ -524,16 +631,19 @@ void UnifiedPush::registerApp()
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QVariantMap> reply = *w;
         w->deleteLater();
-        if (reply.isError()) {
-            setStatus(QStringLiteral("register failed: ") + reply.error().message());
-            return;
-        }
-        const QVariantMap r = reply.value();
-        if (r.value("success").toString() == QLatin1String("REGISTRATION_SUCCEEDED"))
+        const bool dropped = m_state.value("dropped").toBool();
+        const QVariantMap r = reply.isError() ? QVariantMap() : reply.value();
+        if (!reply.isError() && r.value("success").toString() == QLatin1String("REGISTRATION_SUCCEEDED")) {
             setStatus(m_state.value("endpoint").toString().isEmpty() ? QStringLiteral("registered, waiting for an endpoint")
                                                                      : QStringLiteral("registered"));
-        else
-            setStatus(QStringLiteral("register failed: ") + r.value("reason").toString());
+            return;
+        }
+        setStatus(QStringLiteral("register failed: ") + (reply.isError() ? reply.error().message() : r.value("reason").toString()));
+        // a dropped registration refused again: the stand-in stays
+        if (dropped && !m_refused) {
+            m_refused = true;
+            emit changed();
+        }
     });
 }
 
@@ -575,7 +685,12 @@ void UnifiedPush::pusherSet(const QString &endpoint)
         return;
     m_state.insert("pusherSet", true);
     m_state.remove("oldEndpoint");
+    // a dropped registration replaced: push works again, no stand-in needed
+    const bool wasDropped = m_state.take("dropped").toBool();
+    m_state.remove("droppedAnswered");
     save();
+    if (wasDropped)
+        emitAllChanged();
     setStatus(QStringLiteral("active"));
 }
 
@@ -666,6 +781,18 @@ QVariantMap UnifiedPush::newEndpoint(const QVariantMap &args)
         setStatus(QStringLiteral("endpoint not https, ignored"));
         return QVariantMap();
     }
+    // a new registration after the distributor dropped the last one: the
+    // stand-in covers on until its pusher is set (pusherSet)
+    if (m_state.value("dropped").toBool()) {
+        m_refused = false;
+        if (m_watcher)
+            m_watcher->setWatchedServices({});
+        // an Unregistered from here on is a new drop, not a refusal
+        m_state.insert("droppedAnswered", true);
+        save();
+        qInfo() << "push: registered again after the distributor dropped it";
+        emit changed();
+    }
     if (endpoint != m_state.value("endpoint").toString()) {
         const QString old = m_state.value("endpoint").toString();
         if (!old.isEmpty() && m_state.value("pusherSet").toBool())
@@ -684,15 +811,50 @@ QVariantMap UnifiedPush::newEndpoint(const QVariantMap &args)
     return QVariantMap();
 }
 
+// The distributor dropped the registration (the user switched its push
+// server, removed its account, or confirms our own Unregister). Push off:
+// that confirmation, forgotten. Push on: the homeserver's pusher for the
+// dead endpoint goes, the stand-in covers (droppedOnDisk, `registered`) and
+// the distributor is asked again: once at once, then once per start and
+// when it comes back on the bus. Refused again: the stand-in stays.
 QVariantMap UnifiedPush::unregistered(const QVariantMap &args)
 {
     if (!fromDistributor(args))
         return QVariantMap();
+    const QString endpoint = m_state.value("endpoint").toString();
+    const QString old = m_state.value("oldEndpoint").toString();
     m_state.remove("endpoint");
+    m_state.remove("oldEndpoint");
     m_state.remove("pusherSet");
+    // a new registration takes a new token (the old one is the distributor's no more)
     m_state.remove("token");
+    if (!enabled()) {
+        save();
+        setStatus(QStringLiteral("unregistered by the distributor"));
+        return QVariantMap();
+    }
+    removePusher(endpoint);
+    if (old != endpoint)
+        removePusher(old);
+    const bool again = m_state.value("dropped").toBool() && !m_state.value("droppedAnswered").toBool();
+    m_state.insert("dropped", true);
+    m_state.remove("droppedAnswered");
     save();
-    setStatus(QStringLiteral("unregistered by the distributor"));
+    if (again) {
+        // the one new registration refused: no more until the next start
+        m_retryArmed = false;
+        m_startTry = false;
+        m_refused = true;
+        setStatus(QStringLiteral("unregistered by the distributor again, the stand-in meanwhile"));
+    } else {
+        m_retryArmed = true;
+        m_refused = false;
+        setStatus(QStringLiteral("unregistered by the distributor, registering again"));
+    }
+    watchDistributor();
+    emitAllChanged();
+    // after this call is answered: the distributor waits for it
+    QTimer::singleShot(0, this, [this]() { registerIfFree(); });
     return QVariantMap();
 }
 

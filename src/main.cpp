@@ -163,8 +163,11 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType(QUrl::fromLocalFile(SailfishApp::pathTo(QStringLiteral("qml/singletons/Tunables.qml")).toLocalFile()),
                              "Rustrx", 1, 0, "Tunables");
 
-    // the stand-in is the fallback: not wanted while push works
-    if (standIn && (!QFile::exists(Rustrx::backgroundFlagPath()) || UnifiedPush::activeOnDisk(dataDir)))
+    // the stand-in is the fallback: not wanted while push works. Wanted
+    // when chosen, and while the distributor has dropped push's
+    // registration (push stays chosen; set by a process woken for it)
+    if (standIn && ((!QFile::exists(Rustrx::backgroundFlagPath()) && !UnifiedPush::droppedOnDisk(dataDir))
+                    || UnifiedPush::activeOnDisk(dataDir)))
         return 0;
     // nor logged out: it took the name for a moment, and a launcher tap in
     // that moment reached a process on its way out (the Prawn, 2026-11-25)
@@ -294,6 +297,7 @@ int main(int argc, char *argv[])
     });
     rustrx.setStandIn(standIn);
     rustrx.setPushWake(pushWake);
+    UnifiedPush::setWoken(pushWake);
     // the connector (pushes reach whichever Rustrx process runs)
     rustrx.firstPush()->exportConnector();
     // the app's alone: a process woken for a push in the moment between a
@@ -365,7 +369,15 @@ int main(int argc, char *argv[])
                 maxLife.start(Keys::kPushIdleMs);
         });
         maxLife.start(Keys::kPushMaxLifeMs);
-        return app->exec();
+        const int rc = app->exec();
+        // woken by the distributor's Unregistered (or still without a new
+        // registration): nothing would cover a closed Rustrx, so the stand-in
+        if (!QuitSignals::received() && UnifiedPush::droppedOnDisk(dataDir) && !UnifiedPush::activeOnDisk(dataDir)
+                && Handover::sessionOnDisk(dataDir)) {
+            qInfo() << "push: registration dropped, asking for the stand-in";
+            Rustrx::request(Keys::kStandInRequest);
+        }
+        return rc;
     }
     if (standIn)
         return app->exec();
@@ -410,7 +422,8 @@ int main(int argc, char *argv[])
     const int rc = app->exec();
     // closed in background mode: the stand-in takes over (it waits for this
     // process to be gone); not when a signal ended it (the session's end)
-    if (!QuitSignals::received() && rustrx.background() && !UnifiedPush::activeOnDisk(dataDir) && Handover::sessionOnDisk(dataDir))
+    if (!QuitSignals::received() && (rustrx.background() || UnifiedPush::droppedOnDisk(dataDir))
+            && !UnifiedPush::activeOnDisk(dataDir) && Handover::sessionOnDisk(dataDir))
         Rustrx::request(Keys::kStandInRequest);
     return rc;
 }
