@@ -32,7 +32,8 @@ without sailfish-secrets. It makes classic 1:1 calls with Element and nheko,
 end-to-end encrypted and on the earpiece, which ring full screen as in the
 phone app, over the lock screen too; Element Call works in unencrypted rooms.
 It has threads, spaces with requests to join, Twemoji with custom emoji and
-stickers, and voice messages. It holds as many accounts as you like, each
+stickers and an editor for their packs, Element's chat effects, and voice
+messages. It holds as many accounts as you like, each
 notifying on its own, and shows them apart or all in one list. What cannot
 be undone sits apart, under a "Danger Zone" header at the end of its page,
 and a message's long-press menu can be put in your own order.
@@ -60,7 +61,9 @@ and a message's long-press menu can be put in your own order.
   background and through push too; notifications name no account, and a
   tap opens the right one. Each keeps its own store and keys. "All accounts
   in one list" (Settings > App > Appearance, off by default) shows every account's rooms together, each marked with its
-  account's colour, and opens a room in its own account.
+  account's colour, opens a room in its own account and answers every
+  account's requests to join, each through its own account. Starting a
+  chat, creating a room and searching say which account acts ("as …").
 - Logging in with a QR code, both ways: Settings > Account > Link a new
   device shows a code for a new phone or scans the new phone's code, and
   the login page scans the code of a device that is logged in. The new
@@ -82,7 +85,10 @@ and a message's long-press menu can be put in your own order.
   your own last message was read. A direct chat's picture has a dot while
   the person is online or away, where the server tells. Long press to favourite, mark read or
   unread (a badge without a number until you read it) or leave; "Mark all
-  as read" in the pulley menu.
+  as read" in the pulley menu. Settings > Account > "Left rooms" lists the
+  rooms you left or were removed or banned from, with when; a tap shows
+  their history read only where the server allows, with Rejoin where the
+  room's join rule allows it and Forget.
 - A filter icon at the tabs: order by activity, unread first (most on top)
   or alphabetically; favourites on top, low priority at the bottom, hide
   muted, and only Unread or only Mentions as switches; "Filter by space",
@@ -116,12 +122,14 @@ and a message's long-press menu can be put in your own order.
   reacted, each reaction with its people; on a message, the reactions row
   and the entries above the menu's More… line, as many as the chat's
   height has room for (by default Reply, Reply in thread, Edit, Edit
-  history, End poll, Copy text and Save, where the message has them); the rest are on the "More…" page.
+  history, End poll, Copy text and Save, where the message has them); the rest are on the "More…" page,
+  which shows the whole message as it looks in the chat above them.
   Settings > App > Behaviour > "Longpress option order" puts the entries
   and the More… line in your own order by dragging them. The entries:
   reply, reply in thread, quote (the message into the text field as a
   "> Sender: text" quote), edit and remove your own messages (a picture's,
-  video's, file's or audio's caption too, keeping the file), the edit
+  video's, file's or audio's caption too, keeping the file; an edited /me
+  stays an /me), the edit
   history of an edited message (its versions, newest first), end your own
   poll, copy the text
   (a caption too), save a picture, video, sound or file (into Pictures,
@@ -152,7 +160,13 @@ and a message's long-press menu can be put in your own order.
   the sender's name is inside. The header shows the room's picture and who
   is typing, or who is typing shows above the message field (Settings >
   App > Appearance > "Show who is typing above the message field");
-  "read by ..." shows read receipts, never naming the sender. Drafts are kept per room
+  "read by ..." shows read receipts, never naming the sender. A room
+  opens at the first unread message, or at its end with the message field
+  in view when nothing is unread or the unread ones lie far back; "Jump
+  to a date" on the room's page goes to a day's first message, also one
+  older than the loaded history (where the server can look it up), and
+  "↓ Newest" brings the live room back. Send and the emoji button stay at
+  the bottom of a long message, on the field's underline. Drafts are kept per room
   and per thread, and an unsaved edit comes back when the room is opened
   again.
   Pinned messages: a pill under the header steps through them; pinning and
@@ -198,8 +212,12 @@ and a message's long-press menu can be put in your own order.
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
   emoji" for one you see, and "Create emoji from image" from a picture in the
-  chat or from the gallery (Settings > Account): cropped square, named by
-  a shortcode, into your own pack; reactions with any text. ":" and a few letters
+  chat or from the gallery (Settings > Account > Custom emoji): cropped square, named by
+  a shortcode, into your own pack; "Emoji and sticker packs" next to it
+  edits your own pack and the room packs you may change (create, rename
+  and remove packs, add, rename and remove images, each as emoji, sticker
+  or both, and switch a room's pack on for every room); custom emoji in
+  an /me go out as pictures too; reactions with any text. ":" and a few letters
   in the message field offers matching emoji, your custom emoji first,
   also while word prediction is still composing the word; "#" offers
   your rooms to link.
@@ -237,7 +255,10 @@ and a message's long-press menu can be put in your own order.
   starts as soon as the recorder opens, which has Pause, Discard and Send,
   and a pause leaves no gap in the file. Pictures go out upright and scaled
   down, with the composer text as caption and a blurhash for the others'
-  preview, and show in the room at once with their upload progress. Videos can go smaller, as WebM (Settings >
+  preview, and show in the room at once with their upload progress. A
+  picture Rustrx cannot take the location and camera data out of (HEIC,
+  for example) is not sent while Settings > Privacy > "Leave out when
+  sending" asks for that, with a note. Videos can go smaller, as WebM (Settings >
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
   with pinch zoom, a swipe to the next picture, a swipe down to leave and
@@ -247,9 +268,11 @@ and a message's long-press menu can be put in your own order.
   Save, Do not save).
   Only what others send after it went on, up to 20 MB, into Pictures,
   Videos, Music, Documents or Downloads; where pictures wait for a tap, they
-  are saved once loaded.
+  are saved once loaded, messages decrypted later are saved too, and a
+  file that reaches several accounts is saved once.
 - The share sheet: "Send to a room" from the gallery, the browser and other
-  apps, with a look at where it goes and what is sent before it goes.
+  apps, with a look at where it goes and what is sent before it goes; the
+  file is copied in the background, so the screen does not freeze.
   `matrix:` and matrix.to links open in Rustrx; a room link from another
   app waits for "Look up" before the server is asked, and a room opened
   from another app's link sends no read receipt until you touch or scroll
@@ -257,7 +280,7 @@ and a message's long-press menu can be put in your own order.
 - A page for each room: its picture (moderators can change it, with a
   photo or from the gallery), name, topic, address, encryption, favourite,
   low priority, members, invite, its own notification level and "Ring me
-  in this room", "Search in this room", "Media and files" (the room's
+  in this room", "Search in this room", "Jump to a date", "Media and files" (the room's
   pictures and videos in a grid and its files in a list, to open and
   save), "Save received media" (Default, Save, Do not save), how many
   members have a device they did not verify, "Export chat" (the loaded chat as
@@ -296,10 +319,18 @@ and a message's long-press menu can be put in your own order.
   every five minutes while it sleeps, and starts with the phone. Rustrx
   starts it through systemd path units of its own, so the sandbox needs no
   permission to start services. A line in the events view shows it runs;
-  tap it to open Rustrx, or quit it there.
+  tap it to open Rustrx, or quit it there. A distributor installed after
+  "Keep running in the background" was chosen for lack of one takes over,
+  also while Rustrx runs. When the distributor drops Rustrx's
+  registration (Foghorn does when its provider is switched), Rustrx
+  registers again, and the stand-in covers meanwhile.
 - Device verification by emoji comparison, incoming or started from
   Settings (tested with nheko), or by a QR code one device shows and the
-  other scans; another person's request comes as a
+  other scans; every waiting step says what it waits for and from whom
+  (the other person, or your own device by name), and after a while a
+  hint says what to do and that starting again is safe; a scanned code
+  with the wrong keys says so; a verification you asked for goes on when
+  the other side starts the emoji comparison first; another person's request comes as a
   notification first and opens on a tap; restoring encrypted history with the
   recovery key; key backup; room key export and import.
 - Trust in others: when someone's identity is reset, an encrypted room
@@ -321,7 +352,8 @@ and a message's long-press menu can be put in your own order.
   store is encrypted, the device verified, a recovery key set and the
   other devices verified, with each gap named; Encryption and the
   logged-in Devices (renamed from a long press, this phone marked "This
-  phone" on a line under its name), Link a new device; Account
+  phone" on a line under its name; removing one on a server that confirms
+  through its sign-in page opens that page in the browser), Link a new device; Account
   management with Change password (or the account service's page) and
   Manage account; Left rooms; classic sync; Custom emoji (Create emoji
   from image, Emoji and sticker packs); the debug log, and Log out now and
@@ -337,8 +369,8 @@ and a message's long-press menu can be put in your own order.
   Reply and emoji in notifications, joins to your rooms, the account's
   rules on the server and Keywords), appearance
   (who is typing above the message field, avatar corners from square to
-  round, the Favs' glow, preview lines, the tabs, all accounts in one list
-  and their colours), behaviour (reopen the last chat, lock to portrait,
+  round, the Favs' glow, chat effects, preview lines, the tabs, all
+  accounts in one list and their colours), behaviour (reopen the last chat, lock to portrait,
   smaller pictures and videos, loading pictures and videos automatically,
   saving received media, GIFs, hide joins, leaves and changes, Force Call
   UI in front on incoming calls, pause music during calls, the hardware
@@ -362,6 +394,113 @@ and a message's long-press menu can be put in your own order.
   Call's own warnings, with query strings and long ids cut out.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.8.8 tackled
+
+Chat effects, an emoji and sticker pack editor, jump to a date, and the
+core on matrix-sdk 0.20.
+
+Chats:
+
+- Chat effects, as Element has them: confetti, fireworks, rainfall,
+  snowfall, space invaders and hearts over the chat when a new message
+  brings them, by its emoji or its Element effect type, never for older
+  messages. /confetti, /fireworks, /hearts, /rainfall, /snowfall and
+  /spaceinvaders send what Element sends. Off switch: Settings > App >
+  Appearance > "Chat effects".
+- A tap on a message shows its details in place of its time, as Jolla
+  Messages does: the full date and time, the sender's Matrix ID, sent or
+  read for your own, the encryption, "edited" (a tap opens the edit
+  history) and the names of those who read up to it. A second tap hides
+  them; a double tap still replies.
+- A tap on a sender's name mentions them in the text field.
+- The "More…" page shows the whole message as it looks in the chat, with
+  every action in view below it.
+- "Jump to a date" on a room's page: a loaded day at once, an older one
+  looked up on the server, its first message marked; "↓ Newest" brings
+  the live room back.
+- The picture viewer swipes between a room's pictures, in the chat and in
+  Media and files, and a swipe down leaves it, as in the Gallery. Save
+  moved into its push-up menu.
+- Send and the emoji button stay at the bottom of a long message, resting
+  on the text field's underline, also while editing.
+- A room whose newest message is longer than the screen opens at its end
+  with the message field in view.
+- Editing an /me keeps it an /me, and custom emoji in an /me go out as
+  pictures.
+
+Emoji:
+
+- "Emoji and sticker packs": your own pack and the room packs you may
+  change. Create, rename and remove packs; add, rename and remove images,
+  each as emoji, sticker or both; switch a room's pack on for every room.
+- Settings > Account has a "Custom emoji" section with "Create emoji from
+  image" (was "Make custom emoji") and "Emoji and sticker packs".
+
+Settings and rooms:
+
+- The settings search opens from a magnifying glass beside the tabs, in
+  place of the search line at the top of every page.
+- Settings > Account > "Left rooms": the rooms you left or were removed or
+  banned from, with when. A tap shows their history read only where the
+  server allows; Rejoin where the room's join rule allows it, and Forget.
+- With several accounts, starting a chat, creating a room and searching
+  say which account acts ("as …"), and the all-accounts list answers every
+  account's requests to join, each through its own account.
+
+Trust:
+
+- Verification says what it waits for and from whom (the other person,
+  or your own device by name), and after a while what to do if nothing
+  happens, and that going back and starting again is safe.
+- A verification you asked for no longer stalls when the other side
+  starts the emoji comparison first (thanks dodoradio for the log from
+  Beeper).
+- A scanned QR code with the wrong keys is named as such.
+- Removing a device on a server that confirms through its sign-in page
+  opens that page in the browser and finishes the removal on return.
+
+Push and background:
+
+- A distributor (Foghorn) installed after "Keep running in the
+  background" was chosen for lack of one now takes over, also while
+  Rustrx runs (thanks Cahoots).
+- A push registration that Foghorn drops, for example after switching
+  its provider, is handled: Rustrx registers again, and the background
+  stand-in covers meanwhile (thanks projectmoon).
+- An update installed while Rustrx runs no longer mixes old and new: the
+  background stand-in restarts, and an open Rustrx asks to be closed and
+  opened again (thanks Cahoots).
+
+Media:
+
+- "Save received media" also saves what is decrypted later, and a file
+  that reaches several accounts only once.
+- A picture Rustrx cannot take the location and camera data out of
+  (HEIC, for example) is not sent while Settings > Privacy > "Leave out
+  when sending" asks for that, with a note.
+- A file shared into Rustrx is copied in the background, so the screen no
+  longer freezes.
+
+Fixes:
+
+- With "Show who is typing above the message field" off, its line no
+  longer lies over the newest message (thanks dodoradio).
+- A direct chat's online dot in the room list now shows on accounts with
+  sliding sync too: the person's presence is fetched when the chat opens
+  and for the five most recent direct chats; a stale dot goes out.
+- Unread counts in busy rooms no longer grow with every visit, and a room
+  whose unread messages lie far back opens at its newest message.
+- A room no longer says "No messages yet" while it is still loading.
+- A room whose emoji packs cannot be fetched (very large rooms) is asked
+  again only after a growing pause, not on every open.
+
+Under the hood:
+
+- The core moved to matrix-sdk 0.20. The first start after the update
+  fetches each room's history again, so the first open of each room is
+  slower once.
+- Rustrx frees memory after you leave a room.
 
 ## What 0.8.7 tackled
 
@@ -816,11 +955,11 @@ when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.7. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.8.8. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
-Not yet there: video calls. Push through
+Push through
 UnifiedPush works with [Foghorn](https://openrepos.net/content/projectmoon/foghorn)
 as the distributor, calls included; the stand-in remains the fallback
 without one.
@@ -828,8 +967,9 @@ without one.
 The road from here: the 0.8.x releases carry the audits (the first UI
 audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
 after them the polish and fixes for what users report, as in 0.8.3, 0.8.5,
-0.8.6 and 0.8.7. 0.9 then fixes only what users report, and 1.0 comes after
-some quiet weeks of 0.9.
+0.8.6, 0.8.7 and 0.8.8. 0.8.9 brings Element Call to encrypted rooms. 0.9
+then fixes only what users report, and 1.0 comes after some quiet weeks of
+0.9.
 
 ## Install
 
@@ -849,7 +989,9 @@ UnifiedPush lets a distributor wake it, and the location is only for
 sending your location. Since 0.8.5 Rustrx no longer asks to start
 services: its background stand-in starts through systemd path units of its
 own. Updating from an earlier version asks once to confirm the changed
-permissions.
+permissions. An update installed while Rustrx runs restarts the
+background stand-in, and an open Rustrx asks to be closed and opened
+again.
 
 [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon) can install Rustrx
 from this repository and keep it updated.
