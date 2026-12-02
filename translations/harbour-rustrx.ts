@@ -908,6 +908,11 @@
         <source>Create</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-no-voice-discarded">
+        <source>Voice message discarded</source>
+        <extracomment>a notice after leaving the voice recorder with a recording in it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-saved">
         <source>Saved to %1</source>
         <extracomment>%1 the file path</extracomment>

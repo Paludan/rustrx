@@ -66,16 +66,31 @@ Page {
         onStateChanged: if (page.sending && voice.error.length) page.sending = false
     }
 
-    // a recording is sent or discarded by its buttons: a back swipe threw
-    // it away without a word (0.8 audit)
-    backNavigation: !voice.recording && !sending
+    // a back swipe leaves and throws the recording away, as on any page
+    // (the author, 12-02: it must be leavable; the 0.8 audit had locked
+    // it while recording), saying so once it held something; not while
+    // a send closes the file
+    backNavigation: !sending
 
-    Component.onDestruction: if (!sent) voice.discard()
+    Component.onDestruction: {
+        if (sent) return
+        //: a notice after leaving the voice recorder with a recording in it
+        //% "Voice message discarded"
+        if (voice.duration > 0) Notices.show(qsTrId("rustrx-no-voice-discarded"), Notice.Short)
+        voice.discard()
+    }
 
     // debug: pause after 1.5 s and resume a second later (unattended tests)
     DebugValue { id: debugRecord; name: "debugRecord"; defaultValue: false }
     Timer { running: debugRecord.value === true && page.started; interval: 1500; onTriggered: { voice.pause(); debugResume.start() } }
     Timer { id: debugResume; interval: 1000; onTriggered: voice.resume() }
+
+    // what this page is, as on every other page (the author, 12-02); the
+    // pulley entry's words
+    PageHeader {
+        id: header
+        title: qsTrId("rustrx-me-record-voice")
+    }
 
     Column {
         anchors.centerIn: parent
