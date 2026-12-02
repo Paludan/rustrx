@@ -21,7 +21,7 @@ X-Share-Methods=room;
 
 [X-Sailjail]
 # Internet for the homeserver; Pictures, Videos, Music, Documents and Downloads for sending
-# files from the pickers; MediaIndexing for the gallery picker (it reads the
+# files from the pickers and saving received ones (src/SaveFolder.h); MediaIndexing for the gallery picker (it reads the
 # Tracker index); Camera for the photos taken in the app (a sandboxed app
 # cannot start the stock camera); Audio to play voice messages and videos;
 # Microphone to record voice messages; RemovableMedia for files on a memory

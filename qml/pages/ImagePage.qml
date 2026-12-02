@@ -82,7 +82,7 @@ Page {
         onErrorOccurred: if (cmd === "get_media") {
             if (!page.exporting && !page.fullLoaded) page.failure = app.friendlyError(cmd, message)
             page.exporting = false
-        }
+        } else if (cmd === "place_saved") page.exporting = false
     }
 
     SilicaFlickable {
@@ -105,8 +105,9 @@ Page {
 
         PullDownMenu {
             MenuItem {
-                //% "Save to Downloads"
-                text: qsTrId("rustrx-me-save-downloads")
+                //: a picture's, video's or file's menu: a copy into Pictures, Videos, Music, Documents or Downloads
+                //% "Save"
+                text: qsTrId("rustrx-me-save")
                 enabled: !page.exporting
                 onClicked: { page.exporting = true; rustrx.exportMedia(page.roomId, page.eventId) }
             }

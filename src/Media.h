@@ -30,7 +30,8 @@ class QProcess;
 class QSettings;
 
 // Files in and out: pictures and recordings to send (prepared in the
-// outgoing cache folder), avatars, media to fetch or save to Downloads,
+// outgoing cache folder), avatars, media to fetch or save (into the
+// folder for its kind, SaveFolder.h),
 // and the custom emoji's cached pictures. Its commands go to the core
 // through Rustrx (the command signal), which shows its API as its own.
 class Media : public QObject
@@ -81,7 +82,16 @@ public:
     QString emojiCropPath() const;
     void dropEmojiCrop(const QString &path);
     void getMedia(const QString &roomId, const QString &eventId, bool thumb);
+    // a copy for other apps: staged by the core (a folder of its own under
+    // stagingRoot), then placed into the folder for its kind (placeSaved)
     void exportMedia(const QString &roomId, const QString &eventId);
+    // where saved files wait to be placed (the cache's kSaveStagingDir)
+    static QString stagingRoot();
+    // the core's `media` event of an export: the staged file placed
+    void exported(const QString &eventId, const QString &path, bool voice);
+    // the core's `auto_saved` (account's core): placed where OpenCheck
+    // allows it, else deleted
+    void autoSaved(int account, const QString &eventId, const QString &path, bool voice);
 
 signals:
     void command(const QVariantMap &cmd);
@@ -121,6 +131,10 @@ private:
     int m_lastVideo = 0;
     // copying a video takes seconds; its destructor waits for a running one
     QThreadPool m_strips;
+
+    // the staged file into the folder for its kind (the core's place_saved);
+    // account -1: the shown one's
+    void placeSaved(int account, const QString &eventId, const QString &path, bool voice, bool autoSaved);
 
     QSettings *m_settings;
     QHash<QString, QString> m_emotePaths;

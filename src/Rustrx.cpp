@@ -309,9 +309,17 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // "Link previews" changed: asked again under the new setting (a card
     // the new one does not allow is hidden by the chat at once)
     if (PrivateStore *store = PrivateStore::instance())
-        connect(store, &PrivateStore::changed, this, [this](const QString &key) {
+        connect(store, &PrivateStore::changed, this, [this, store](const QString &key) {
             if (key == QLatin1String("linkPreviews"))
                 forgetPreviews();
+            // "Save received media" counts from the moment it goes on
+            if (key == QLatin1String("autoSave") && store->value(key).toBool())
+                store->setValue(QStringLiteral("autoSaveSince"), QDateTime::currentMSecsSinceEpoch());
+            if (key == QLatin1String("autoSave") || key == QLatin1String("autoSaveSince")
+                    || key == QLatin1String("mediaAutoload"))
+                for (Account *a : m_accounts)
+                    if (a->loggedIn)
+                        pushAutoSave(a);
         });
     m_since.start();
     m_settle = new QTimer(this);
@@ -1357,6 +1365,19 @@ QVariantMap Rustrx::linkPreview(const QString &roomId, const QString &url)
     return QVariantMap();
 }
 
+void Rustrx::pushAutoSave(Account *a)
+{
+    PrivateStore *store = PrivateStore::instance();
+    auto value = [store](const char *key) {
+        const QString k = QLatin1String(key);
+        return store ? store->value(k) : PrivateStore::defaultValue(k);
+    };
+    commandTo(a->key, { { "cmd", "auto_save_config" }, { "on", value("autoSave").toBool() },
+                        { "since", value("autoSaveSince").toLongLong() },
+                        { "autoload", value("mediaAutoload").toString() },
+                        { "max_bytes", Keys::kAutoSaveMaxBytes }, { "staging_dir", Media::stagingRoot() } });
+}
+
 void Rustrx::forgetPreviews()
 {
     m_previews.clear();
@@ -1666,8 +1687,9 @@ void Rustrx::handleEvent(const QVariantMap &ev)
             }
         }
     } else if (type == QLatin1String("media")) {
+        // staged: into the folder for its kind first (media_placed)
         if (ev.value("exported").toBool())
-            emit mediaExported(ev.value("event_id").toString(), ev.value("path").toString());
+            m_media->exported(ev.value("event_id").toString(), ev.value("path").toString(), ev.value("voice").toBool());
         else {
             m_timeline->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
                                      ev.value("path").toString());
@@ -1820,6 +1842,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit roomRing(ev.value("room_id").toString(), ev.value("ring").toBool());
     } else if (type == QLatin1String("auto_delete")) {
         emit autoDelete(ev.value("room_id").toString(), ev.value("after").toString());
+    } else if (type == QLatin1String("auto_save")) {
+        emit autoSaveMode(ev.value("room_id").toString(), ev.value("mode").toString());
     } else if (type == QLatin1String("own_room_profile")) {
         emit ownRoomProfile(ev);
     } else if (type == QLatin1String("account_options")) {
@@ -1944,8 +1968,11 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         emit accountsChanged();
         a->push->loggedIn();
         // not for one push: the woken process is gone in seconds
-        if (!m_handover.pushWake())
+        if (!m_handover.pushWake()) {
             a->push->checkPusher();
+            // received media saved by itself, in the app and the stand-in
+            pushAutoSave(a);
+        }
         for (const QVariantMap &cmd : a->pendingPushes)
             commandTo(a->key, cmd);
         a->pendingPushes.clear();
@@ -1968,6 +1995,16 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             emit stateChanged();
             emit loginError(ev.value("message").toString(), ev);
         }
+    } else if (type == QLatin1String("auto_saved")) {
+        // any account's, as they come
+        m_media->autoSaved(a->key, ev.value("event_id").toString(), ev.value("path").toString(),
+                           ev.value("voice").toBool());
+    } else if (type == QLatin1String("media_placed")) {
+        // one saved by itself is only logged
+        if (ev.value("auto").toBool())
+            qInfo() << "auto save: placed";
+        else if (shown)
+            emit mediaExported(ev.value("event_id").toString(), ev.value("path").toString());
     } else if (type == QLatin1String("error")) {
         qWarning().noquote() << "core error: account" << a->key << ev.value("cmd").toString() << ev.value("message").toString();
         // a call event that did not leave: the call cannot be set up

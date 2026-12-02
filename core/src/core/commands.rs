@@ -197,6 +197,28 @@ impl Core {
             SetRoomRing { room_id, value } => self.set_room_ring(&room_id, value).await,
             GetAutoDelete { room_id } => self.auto_delete(&room_id).await,
             SetAutoDelete { room_id, after } => self.set_auto_delete(&room_id, &after).await,
+            AutoSaveConfig { on, since, autoload, max_bytes, staging_dir } => {
+                self.set_auto_save_config(on, since, &autoload, max_bytes, &staging_dir)
+            }
+            GetAutoSave { room_id } => self.auto_save(&room_id).await,
+            SetAutoSave { room_id, mode } => self.set_auto_save(&room_id, &mode).await,
+            AutoSaveLoaded { room_id, event_id } => {
+                // in the background: a failure is the log's, not the user's
+                if let Err(e) = self.auto_save_loaded(&room_id, &event_id).await {
+                    tracing::info!(room = %room_id, event = %event_id, "auto save: {e:#}");
+                }
+                Ok(())
+            }
+            PlaceSaved { path, dest_dir, event_id, auto } => {
+                let placed = self.place_saved(&path, &dest_dir, &event_id, auto == Some(true)).await;
+                match placed {
+                    Err(e) if auto == Some(true) => {
+                        tracing::info!(event = %event_id, "auto save: not placed: {e:#}");
+                        Ok(())
+                    }
+                    other => other,
+                }
+            }
             JoinRoom { room_id } => self.join_room(&room_id).await,
             LeaveRoom { room_id } => self.leave_room(&room_id).await,
             DeclineAndBlock { room_id } => self.decline_and_block(&room_id).await,

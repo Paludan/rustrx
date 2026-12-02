@@ -78,6 +78,7 @@ HEADERS += src/Rustrx.h \
     src/Blurhash.h \
     src/BlurProvider.h \
     src/ShareCopy.h \
+    src/SaveFolder.h \
     src/PrivateSettings.h \
     src/DconfOld.h \
     src/StoreKeyGuard.h \

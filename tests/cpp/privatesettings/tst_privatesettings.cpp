@@ -99,6 +99,10 @@ private slots:
         // Planted-bug: linkPreviews' default "everywhere"
         QCOMPARE(s.mediaAutoload(), QStringLiteral("always"));
         QCOMPARE(s.linkPreviews(), QStringLiteral("unencrypted"));
+        // 0.8.7: received media is saved only when asked for (opt in).
+        // Planted-bug: autoSave's default true
+        QCOMPARE(s.autoSave(), false);
+        QCOMPARE(s.autoSaveSince(), qlonglong(0));
     }
 
     // the user's choices in dconf are in the file afterwards, typed, also

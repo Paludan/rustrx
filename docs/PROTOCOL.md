@@ -77,7 +77,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `typing` | `room_id`, `typing?` | |
 | `set_presence` | `presence` (`online`, `unavailable`, `offline`; offline is set at every login, before the first sync), `status_msg?` (absent keeps the server's, `""` removes it; one line, at most 200 characters), `immediate?` (true; false changes only what later sync requests carry, the status message untouched) | `presence` (one's own, when immediate) |
 | `get_presence` | `user_id` | `presence` (sliding sync brings none; the classic sync sends changes by itself) |
-| `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps) | `media` |
+| `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps: the UI's staging folder, from where `place_saved` puts it into the folder for its kind) | `media` |
+| `place_saved` | `path` (a staged file: in a folder of its own under the staging folder `auto_save_config` named), `dest_dir`, `event_id`, `auto?` (a new file in `dest_dir` under the staged name or, taken, with the event id before it; the staged copy goes either way, auto_save.rs; `auto`: one saved by itself, whose failure is only logged) | `media_placed` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
 | `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
 | `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed |
@@ -112,6 +113,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
 | `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
+| `auto_save_config` | `on`, `since` (ms), `autoload` (`always`, `private`, `never`), `max_bytes`, `staging_dir` ("Save received media" and when it went on, the media autoload setting, the largest file saved, the UI's private staging folder; per login, nothing is saved before it came, auto_save.rs) | none |
+| `get_auto_save` / `set_auto_save` | `room_id` / `room_id`, `mode` (`default`, `save`, `never`: a room's own choice for saving received media, from now on; kept on this device) | `auto_save` |
+| `auto_save_loaded` | `room_id`, `event_id` (the user loaded a file the media autoload setting held back: saved now where the choice says so) | `auto_saved` or none |
 | `get_auto_delete` / `set_auto_delete` | `room_id` / `room_id`, `after` (`off`, `day`, `week`, `month`: one's own messages in the room deleted that long after they were sent, the earlier ones too; kept on this device and done only while the core runs, auto_delete.rs) | `auto_delete` |
 | `join_room` / `leave_room` | `room_id` | `rooms` |
 | `decline_and_block` | `room_id` (an invitation: declined, and its sender as the invitation names them ignored) | `ignored_users` |
@@ -242,7 +246,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `reply_sent` | `room_id` (a `notification_reply` the server took) |
 | `reply_failed` | `room_id`, `kept` (its text was added to the room's draft), `message` |
 | `typing` | `room_id`, `names` (others typing) |
-| `media` | `room_id`, `event_id`, `thumb`, `exported`, `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned) |
+| `media` | `room_id`, `event_id`, `thumb`, `exported`, `voice` (a voice message), `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned, and is staged for `place_saved`) |
 | `emote` | `mxc`, `path` |
 | `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
 | `room_media` | `room_id`, `pictures` (images and videos), `files` (files and audio files; voice messages are in neither), each oldest first as timeline items; `loading` (a page is on its way), `more` (older ones can be asked for) |
@@ -258,6 +262,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, `default`) |
 | `room_ring` | `room_id`, `ring` (the room's "Ring me in this room") |
 | `auto_delete` | `room_id`, `after` (`off`, `day`, `week`, `month`) |
+| `auto_save` | `room_id`, `mode` (`default`, `save`, `never`) |
+| `auto_saved` | `room_id`, `event_id`, `path` (in the staging folder), `voice` (a received file saved by itself, staged: the UI checks it and places it with `place_saved`, or deletes it) |
+| `media_placed` | `event_id`, `path` (where `place_saved` put the file), `auto` (as the command said) |
 | `own_room_profile` | `room_id`, `name` and `avatar_path` (a cached file) as the room shows them, `global_name` (the profile's), `own_name`, `own_avatar` (each differs from the profile's) |
 | `account_options` | `manage_url` (the account service's account page, or null without one), `deactivate_url` (its page for closing the account, where it has one), `change_password` (a server without an account service that takes a new password from Rustrx) |
 | `password_changed` | |

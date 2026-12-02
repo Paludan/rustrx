@@ -879,8 +879,9 @@
         <extracomment>%1 the file path</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-save-downloads">
-        <source>Save to Downloads</source>
+    <message id="rustrx-me-save">
+        <source>Save</source>
+        <extracomment>a picture&apos;s, video&apos;s or file&apos;s menu: a copy into Pictures, Videos, Music, Documents or Downloads</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-keys-exported">
@@ -4135,6 +4136,31 @@
         <extracomment>remorse timer before a Delete my messages choice takes effect</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-room-auto-save">
+        <source>Save received media</source>
+        <extracomment>room page: choice of whether what others send here is saved on the phone by itself</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-auto-save-hint">
+        <source>Pictures, videos, sounds and files from others here, from now on. Default does what Save received media in the app settings says.</source>
+        <extracomment>under the choice Save received media on a room&apos;s page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-save-default">
+        <source>Default</source>
+        <extracomment>choice of Save received media on a room&apos;s page: as the app settings say</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-save-save">
+        <source>Save</source>
+        <extracomment>choice of Save received media on a room&apos;s page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-auto-save-never">
+        <source>Do not save</source>
+        <extracomment>choice of Save received media on a room&apos;s page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-own-room-name">
         <source>My name in this room</source>
         <extracomment>room page: one's display name in this room only; empty means the usual name</extracomment>
@@ -4331,6 +4357,16 @@
     </message>
     <message id="rustrx-la-media-autoload-never-hint">
         <source>A tap loads a picture or video. Your own always show.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-auto-save">
+        <source>Save received media</source>
+        <extracomment>settings switch: what others send is saved on the phone by itself</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-auto-save-hint">
+        <source>Pictures, videos, sounds and files from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Files over 20 MB are not saved, and where pictures wait for a tap, they are saved once loaded. A room&apos;s page can say otherwise.</source>
+        <extracomment>under the switch Save received media</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-link-previews">

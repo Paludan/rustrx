@@ -92,6 +92,13 @@ QtObject {
     // "private" (direct chats and invite-only rooms), "never" (a tap
     // fetches one); App > Behaviour, app.mediaLoadsIn
     property alias mediaAutoload: own.mediaAutoload
+    // received pictures, videos, sounds and files saved into the phone's
+    // folders by themselves, from when it went on (App > Behaviour; a
+    // room's own choice on its page beats it; the core's auto_save.rs)
+    property alias autoSave: own.autoSave
+    // when it last went on (ms; src/Rustrx.cpp sets it): only what came
+    // after is saved
+    property alias autoSaveSince: own.autoSaveSince
     // a link's preview card, fetched by the server: "off", "unencrypted"
     // (rooms without encryption only), "everywhere"; Privacy,
     // app.linkPreviewsIn (the core checks it again)

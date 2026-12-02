@@ -53,7 +53,7 @@ QtObject {
         case "copy":
             //% "Copy text"
             return qsTrId("rustrx-me-copy")
-        case "save": return qsTrId("rustrx-me-save-downloads")
+        case "save": return qsTrId("rustrx-me-save")
         case "more": return qsTrId("rustrx-me-more")
         case "select":
             //% "Select text"

@@ -58,6 +58,9 @@ Page {
     // whether one's own messages here are deleted after a while ("off",
     // "day", "week", "month"; the core's auto_delete), "" until known
     property string autoDelete: ""
+    // this room's choice for saving received media ("default", "save",
+    // "never"; the core's auto_save), "" until known
+    property string autoSave: ""
     // one's own name and picture in this room (own_room_profile), until
     // known undefined
     property var ownRoom
@@ -80,6 +83,7 @@ Page {
         rustrx.command({ cmd: "get_notification_mode", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "get_room_ring", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "get_auto_delete", room_id: roomId })
+        if (!isSpace) rustrx.command({ cmd: "get_auto_save", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "own_room_profile", room_id: roomId })
         if (!isSpace) rustrx.command({ cmd: "room_trust", room_id: roomId })
         rustrx.command({ cmd: "room_settings", room_id: roomId })
@@ -114,6 +118,7 @@ Page {
             else if (cmd === "set_notification_mode") notifyBox.revert(app.friendlyError(cmd, message))
             else if (cmd === "set_room_ring") rustrx.command({ cmd: "get_room_ring", room_id: page.roomId })
             else if (cmd === "set_auto_delete") autoDeleteBox.revert("")
+            else if (cmd === "set_auto_save") autoSaveBox.revert("")
             else if (cmd === "set_own_room_name") rustrx.command({ cmd: "own_room_profile", room_id: page.roomId })
         }
         //% "Reported to your server's admins"
@@ -133,6 +138,7 @@ Page {
         onNotificationMode: if (roomId === page.roomId) page.notifyMode = mode
         onRoomRing: if (roomId === page.roomId) page.ring = ring
         onAutoDelete: if (roomId === page.roomId) page.autoDelete = after
+        onAutoSaveMode: if (roomId === page.roomId) page.autoSave = mode
         onOwnRoomProfile: if (profile.room_id === page.roomId) page.ownRoom = profile
     }
 
@@ -709,6 +715,33 @@ Page {
             RemorsePopup {
                 id: autoDeleteRemorse
                 onCanceled: autoDeleteBox.revert("")
+            }
+            // received media saved by itself here, over Settings > App's
+            // "Save received media" (doctorflynt's wish, 0.8.7); a direct
+            // chat's covers the person
+            ChoiceBox {
+                id: autoSaveBox
+                visible: !page.isSpace
+                enabled: page.autoSave.length > 0
+                //: room page: choice of whether what others send here is saved on the phone by itself
+                //% "Save received media"
+                label: qsTrId("rustrx-la-room-auto-save")
+                value: page.autoSave
+                //: under the choice Save received media on a room's page
+                //% "Pictures, videos, sounds and files from others here, from now on. Default does what Save received media in the app settings says."
+                readonly property string hint: qsTrId("rustrx-la-room-auto-save-hint")
+                choices: [
+                    //: choice of Save received media on a room's page: as the app settings say
+                    //% "Default"
+                    { value: "default", text: qsTrId("rustrx-me-auto-save-default"), hint: autoSaveBox.hint },
+                    //: choice of Save received media on a room's page
+                    //% "Save"
+                    { value: "save", text: qsTrId("rustrx-me-auto-save-save"), hint: autoSaveBox.hint },
+                    //: choice of Save received media on a room's page
+                    //% "Do not save"
+                    { value: "never", text: qsTrId("rustrx-me-auto-save-never"), hint: autoSaveBox.hint }
+                ]
+                onChosen: if (page.autoSave.length) rustrx.command({ cmd: "set_auto_save", room_id: roomId, mode: value })
             }
 
             // one's own name and picture in this room only (the member

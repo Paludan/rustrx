@@ -474,7 +474,7 @@ public:
     // whether a received file's bytes are a picture the chat draws (JPEG,
     // PNG, GIF, WebP; audit UC2): any other shows as a file
     Q_INVOKABLE bool isPicture(const QString &path) const;
-    // whether a received file saved to Downloads may be opened in the app
+    // whether a received file, saved, may be opened in the app
     // for its type (OpenCheck, audit UC5); else it is only saved
     Q_INVOKABLE bool mayOpen(const QString &path) const;
     // Service.qml's notifications as they are posted and closed: their
@@ -514,7 +514,9 @@ public:
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
-    // a copy in Downloads, where other apps may read it; answered by mediaExported
+    // a copy in the folder for its kind (Pictures, Videos, Music,
+    // Documents, else Downloads; SaveFolder.h), where other apps may read
+    // it; answered by mediaExported
     Q_INVOKABLE void exportMedia(const QString &roomId, const QString &eventId);
     Q_INVOKABLE QVariantMap roomInfo(const QString &roomId) const;
     // the most recent room with unread messages, for the cover: {room_id,
@@ -698,6 +700,9 @@ signals:
     // whether one's own messages in the room are deleted after a while:
     // "off", "day", "week", "month" (the core's auto_delete)
     void autoDelete(const QString &roomId, const QString &after);
+    // a room's choice for saving received media: "default", "save",
+    // "never" (the core's auto_save)
+    void autoSaveMode(const QString &roomId, const QString &mode);
     // one's own name and picture in one room (own_room_profile)
     void ownRoomProfile(const QVariantMap &profile);
     // what the server offers for the account itself (account_options)
@@ -899,6 +904,9 @@ private:
     QHash<QString, QVariantMap> m_previews;
     QSet<QString> m_previewsAsked;
     void forgetPreviews();
+    // the core's auto_save_config for a: "Save received media", when it
+    // went on, the media autoload setting, the size limit, the staging folder
+    void pushAutoSave(Account *a);
     // the account "clear_media" went to: the rows' picture paths go when
     // its answer comes; -1 for none
     int m_mediaClearAccount = -1;

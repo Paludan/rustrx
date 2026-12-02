@@ -56,6 +56,9 @@ static const QList<Entry> &entries()
         { "searchHistory", QStringLiteral("[]") },
         { "mediaAutoload", QStringLiteral("always") },
         { "linkPreviews", QStringLiteral("unencrypted") },
+        { "autoSave", false },
+        // when autoSave last went on (ms since 1970; Rustrx sets it)
+        { "autoSaveSince", qlonglong(0) },
     };
     return list;
 }

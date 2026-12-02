@@ -115,7 +115,8 @@ and a message's long-press menu can be put in your own order.
   video's, file's or audio's caption too, keeping the file), the edit
   history of an edited message (its versions, newest first), end your own
   poll, copy the text
-  (a caption too), save to Downloads, select text, copy a link, forward to
+  (a caption too), save a picture, video, sound or file (into Pictures,
+  Videos, Music, Documents or Downloads, by its kind), select text, copy a link, forward to
   another room, add a custom emoji, view the source, pin, report, and
   cancel a running upload. A message that did not go out says so in red; a
   tap sends it again, and one that could not be encrypted because the
@@ -201,7 +202,12 @@ and a message's long-press menu can be put in your own order.
   preview, and show in the room at once with their upload progress. Videos can go smaller, as WebM (Settings >
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
-  with pinch zoom and saving to Downloads.
+  with pinch zoom and saving.
+- Received media saved by itself, opt in: Settings > App > "Save received
+  media", or a room's own choice on its page (Default, Save, Do not save).
+  Only what others send after it went on, up to 20 MB, into Pictures,
+  Videos, Music, Documents or Downloads; where pictures wait for a tap, they
+  are saved once loaded.
 - The share sheet: "Send to a room" from the gallery, the browser and other
   apps, with a look at where it goes and what is sent before it goes.
   `matrix:` and matrix.to links open in Rustrx; a room link from another

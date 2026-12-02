@@ -326,7 +326,7 @@ Page {
             page.savingId = ""
             Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
-        onErrorOccurred: if (cmd === "get_media") page.savingId = ""
+        onErrorOccurred: if (cmd === "get_media" || cmd === "place_saved") page.savingId = ""
     }
 
     // Reply and Edit come from a message's menu: while it was open the list

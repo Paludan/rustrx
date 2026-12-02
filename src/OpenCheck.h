@@ -8,9 +8,11 @@
 #include <QString>
 #include <QStringList>
 
-// Whether a received file, saved to Downloads, may be handed to the
-// phone's app for its type (audit UC5). The name the sender chose and the
-// file's bytes must both say one of the kinds below: pictures, audio,
+// Whether a received file, saved, may be handed to the phone's app for
+// its type (audit UC5); also which saved files go to a folder of their
+// kind (SaveFolder.h) and which may be saved by themselves at all. The
+// name the sender chose and the file's bytes must both say one of the
+// kinds below: pictures, audio,
 // video, PDF, plain text, OpenDocument and MS Office documents. The bytes
 // may say less than the name (an .docx is a zip by its bytes, an old .doc
 // an OLE file), but never something else: an installer named .jpg is an

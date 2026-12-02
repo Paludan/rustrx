@@ -226,6 +226,9 @@ pub(crate) struct Core {
     /// deleting one's own messages after a while: the wake-up for a pass
     /// and one write of the rooms' choices at a time (auto_delete.rs)
     auto_delete: auto_delete::AutoDelete,
+    /// saving received media by itself: the UI's part of the choice, one
+    /// write at a time, the fetches at once (auto_save.rs)
+    auto_save: auto_save::AutoSave,
     /// bumped when a thread was read here: open timelines and the thread
     /// list check their threads' unread state again
     threads_read: tokio::sync::watch::Sender<u64>,
@@ -247,6 +250,7 @@ pub(crate) struct Core {
 
 mod account;
 mod auto_delete;
+mod auto_save;
 mod call;
 mod checks;
 mod commands;
@@ -284,7 +288,8 @@ impl Core {
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
-               ring_rooms: Mutex::new(call::RingRooms::default()), auto_delete: auto_delete::AutoDelete::default(), qr_check: Mutex::new(None),
+               ring_rooms: Mutex::new(call::RingRooms::default()), auto_delete: auto_delete::AutoDelete::default(),
+               auto_save: auto_save::AutoSave::default(), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),

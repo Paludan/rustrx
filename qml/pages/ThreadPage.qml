@@ -73,7 +73,7 @@ Page {
             page.savingId = ""
             Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
-        onErrorOccurred: if (cmd === "get_media") page.savingId = ""
+        onErrorOccurred: if (cmd === "get_media" || cmd === "place_saved") page.savingId = ""
     }
 
     // what is shown here is read: a threaded read receipt, which the thread

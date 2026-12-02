@@ -248,6 +248,10 @@ pub(crate) const AUTO_DELETE_FIRST_S: u64 = 120;
 pub(crate) const AUTO_DELETE_PACE_S: u64 = 2;
 pub(crate) const AUTO_DELETE_EVERY_S: u64 = 20 * 60;
 pub(crate) const AUTO_DELETE_PAGE: u32 = 100;
+/// Saving received media by itself (auto_save.rs): files fetched at once,
+/// and the event ids of saved ones remembered (none is saved twice).
+pub(crate) const AUTO_SAVE_FETCHES_AT_ONCE: usize = 2;
+pub(crate) const AUTO_SAVED_KEPT: usize = 500;
 /// A room setting this device sent is shown over the room's own state
 /// until the sync brings it, at most this long (moderation.rs, Sent).
 pub(crate) const SENT_OVERLAY_MAX: Duration = Duration::from_secs(120);

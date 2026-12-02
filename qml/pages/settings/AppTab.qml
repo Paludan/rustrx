@@ -505,6 +505,23 @@ SilicaFlickable {
             onChosen: app.settings.mediaAutoload = value
         }
 
+        // received media into Pictures, Videos, Music, Documents or
+        // Downloads by itself, opt in (doctorflynt's wish, 0.8.7); only
+        // what comes after it went on, never one's own (the core's
+        // auto_save.rs, src/SaveFolder.h)
+        TextSwitch {
+            objectName: "auto-save"
+            //: settings switch: what others send is saved on the phone by itself
+            //% "Save received media"
+            text: qsTrId("rustrx-la-auto-save")
+            //: under the switch Save received media
+            //% "Pictures, videos, sounds and files from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Files over 20 MB are not saved, and where pictures wait for a tap, they are saved once loaded. A room's page can say otherwise."
+            description: qsTrId("rustrx-la-auto-save-hint")
+            checked: app.settings.autoSave
+            automaticCheck: false
+            onClicked: app.settings.autoSave = !app.settings.autoSave
+        }
+
         // GIFs move while in view, once or on a loop (the author's ask,
         // 0.8); a tap and the full screen play them either way
         TextSwitch {

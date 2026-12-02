@@ -237,6 +237,32 @@ pub(crate) enum Command {
     /// `after`: "off", "day", "week" or "month" (30 days); a pass over the
     /// room starts at once, then every AUTO_DELETE_EVERY while Rustrx runs.
     SetAutoDelete { room_id: String, after: String },
+    /// Received media saved by itself (auto_save.rs): the UI's part of the
+    /// choice, per login: "Save received media" and when it went on (ms),
+    /// the media autoload setting ("always", "private", "never"), the
+    /// largest file saved, and the UI's private staging folder (absolute).
+    /// Nothing is saved before it came. No answer.
+    AutoSaveConfig {
+        on: bool,
+        #[serde(deserialize_with = "whole_number")]
+        since: u64,
+        autoload: String,
+        #[serde(deserialize_with = "whole_number")]
+        max_bytes: u64,
+        staging_dir: String,
+    },
+    /// A room's own choice (kept on this device): `mode` "default", "save"
+    /// or "never", from now on. Both answered by "auto_save".
+    GetAutoSave { room_id: String },
+    SetAutoSave { room_id: String, mode: String },
+    /// The user loaded a file the media autoload setting held back: saved
+    /// now where the choice says so ("auto_saved"), else no answer.
+    AutoSaveLoaded { room_id: String, event_id: String },
+    /// A file staged by get_media's dest_dir or by "auto_saved" (a file in
+    /// a folder of its own under the staging folder) into `dest_dir` as a
+    /// new file; the staged copy goes. Answered by "media_placed"; `auto`
+    /// (one saved by itself): a failure is logged, not answered.
+    PlaceSaved { path: String, dest_dir: String, event_id: String, auto: Option<bool> },
     JoinRoom { room_id: String },
     LeaveRoom { room_id: String },
     /// An invitation declined and its sender ignored, in one step (the
@@ -448,6 +474,20 @@ pub(crate) const VOIP_TYPES: [&str; 7] = [
     "m.call.negotiate",
 ];
 
+/// A whole number the UI may send as a JSON float (Qt's JSON goes through
+/// a double for a qint64, and may write 1.7e12): taken when it is whole,
+/// not negative and exact; anything else is refused.
+fn whole_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let n = serde_json::Number::deserialize(d)?;
+    if let Some(u) = n.as_u64() {
+        return Ok(u);
+    }
+    match n.as_f64() {
+        Some(f) if f >= 0.0 && f.fract() == 0.0 && f <= 9_007_199_254_740_992.0 => Ok(f as u64),
+        _ => Err(serde::de::Error::custom("not a whole number")),
+    }
+}
+
 pub(crate) fn voip_type_allowed(kind: &str) -> bool {
     VOIP_TYPES.contains(&kind)
 }
@@ -500,6 +540,7 @@ mod tests {
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
+        "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
         "join_room", "leave_room", "decline_and_block", "join_by_id_or_alias", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
@@ -521,7 +562,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 221;
+    const REQUIRED_FIELDS: usize = 234;
 
 
     /// The names serde knows, from its own error for an unknown tag
@@ -636,6 +677,22 @@ mod tests {
             }
         }
         assert_eq!(checked.len(), REQUIRED_FIELDS, "required fields now: {checked:?}");
+    }
+
+    /// auto_save_config's times and sizes come as Qt writes a qint64:
+    /// an integer, or a whole float (1.7e12); a fraction, a negative or a
+    /// string is refused. Planted-bug: `since: u64` without whole_number
+    /// (the float form refused, nothing ever saved).
+    #[test]
+    fn auto_save_config_takes_whole_floats() {
+        let cfg = |since: Value| parse(json!({"cmd": "auto_save_config", "on": true, "since": since,
+                                              "autoload": "always", "max_bytes": 20971520.0, "staging_dir": "/c/saving"}));
+        for ok in [json!(1764633600000u64), json!(1.7646336e12), json!(1764633600000.0)] {
+            assert!(cfg(ok.clone()).is_ok(), "{ok}");
+        }
+        for bad in [json!(1.5), json!(-1), json!(-1.0), json!("1764633600000"), Value::Null] {
+            assert!(cfg(bad.clone()).is_err(), "{bad}");
+        }
     }
 
     /// Input the UI should never send, but a bug or a hostile caller could:

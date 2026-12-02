@@ -21,6 +21,8 @@
 #include "Keys.h"
 #include "Mp4.h"
 #include "Png.h"
+#include "SaveFolder.h"
+#include "ShareCopy.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -99,6 +101,8 @@ Media::Media(QSettings *settings, QObject *parent)
     }
     // what an earlier run sent and left (nothing of this run waits yet)
     sweepOutgoing(QSet<QString>());
+    // and saved files it did not place
+    QDir(stagingRoot()).removeRecursively();
 }
 
 QString Media::localPath(const QString &path)
@@ -622,8 +626,48 @@ void Media::getMedia(const QString &roomId, const QString &eventId, bool thumb)
     emit command({{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", thumb}});
 }
 
+QString Media::stagingRoot()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QLatin1Char('/') + QLatin1String(Keys::kSaveStagingDir);
+}
+
 void Media::exportMedia(const QString &roomId, const QString &eventId)
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) + QLatin1Char('/') + QLatin1String(Keys::kDownloadDir);
+    // a folder of its own: two saves of one name never meet there
+    const QString dir = ShareCopy::freshDir(stagingRoot());
+    if (dir.isEmpty()) {
+        emit errorOccurred(QStringLiteral("get_media"), QStringLiteral("no staging folder"));
+        return;
+    }
     emit command({{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", false}, {"dest_dir", dir}});
 }
+
+void Media::exported(const QString &eventId, const QString &path, bool voice)
+{
+    placeSaved(-1, eventId, path, voice, false);
+}
+
+void Media::autoSaved(int account, const QString &eventId, const QString &path, bool voice)
+{
+    // the check a file to open passes (audit UC5): anything else is not
+    // saved by itself
+    if (!OpenCheck::mayOpen(path)) {
+        qInfo() << "auto save: refused by the opening check, not saved";
+        QFile::remove(path);
+        QDir().rmdir(QFileInfo(path).absolutePath());
+        return;
+    }
+    placeSaved(account, eventId, path, voice, true);
+}
+
+void Media::placeSaved(int account, const QString &eventId, const QString &path, bool voice, bool autoSaved)
+{
+    QVariantMap cmd{{"cmd", "place_saved"}, {"path", path},
+                    {"dest_dir", SaveFolder::folder(SaveFolder::kindOf(path, voice))}, {"event_id", eventId}};
+    if (autoSaved)
+        cmd.insert("auto", true);
+    if (account >= 0)
+        cmd.insert("account", account);
+    emit command(cmd);
+}
+

@@ -174,8 +174,15 @@ static const char kVoiceDir[] = "voice";
 static const char kNotifyIconDir[] = "notification-icons";
 static const int kNotifyIconKeep = 32;
 static const char kSharedDir[] = "shared";
-// in Downloads: saved media
+// saved media: this folder in Pictures, Videos, Music, Documents or
+// Downloads (SaveFolder.h)
 static const char kDownloadDir[] = "Rustrx";
+// in the cache: a saved file waits here, in a folder of its own, until it
+// is checked and placed (Media::placeSaved); emptied at every start
+static const char kSaveStagingDir[] = "saving";
+// received media saved by itself: at most this large, the chat's limit for
+// loading a file by itself (Tunables.mediaAutoLoadMaxBytes)
+static const qint64 kAutoSaveMaxBytes = 20 * 1024 * 1024;
 // the sailfish-secrets plugin, loaded only where it can be
 static const char kSecretsPlugin[] = "lib/librustrx-secrets.so";
 static const char kSecretsSymbol[] = "rustrx_secrets_store_key2";

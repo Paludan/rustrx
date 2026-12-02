@@ -1,0 +1,494 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Received pictures, videos, sounds and files saved by themselves into
+//! the phone's folders (doctorflynt's wish, 0.8.7): "Save received media"
+//! (Settings > App, off by default) and a room's own choice (Default,
+//! Save, Do not save), kept on this device. Only what arrives after the
+//! choice was made, never one's own, at most the UI's size limit, and not
+//! where the room's pictures wait for a tap ("Load pictures and videos
+//! automatically"): such a one is saved once the user loads it
+//! ("auto_save_loaded"). The UI sends its part of the choice
+//! ("auto_save_config"); without it nothing is saved. A file goes into the
+//! UI's private staging folder first ("auto_saved"): the UI checks it as
+//! it checks a file to open (OpenCheck) and places it ("place_saved"), or
+//! drops it. Messages decrypted only after the sync that brought them are
+//! not seen here.
+//! (part of `impl Core`)
+
+use super::*;
+use super::timeline::{export_extension, export_names, export_new_file, mime_of};
+use matrix_sdk::ruma::events::room::message::Relation;
+use matrix_sdk::ruma::serde::Raw;
+
+/// Where the rooms' choices are kept, in the state store (a logout takes
+/// them along with it), and the event ids saved already.
+const AUTO_SAVE_STORE_KEY: &[u8] = b"rustrx.auto_save";
+const AUTO_SAVED_STORE_KEY: &[u8] = b"rustrx.auto_saved";
+
+/// A room's choice.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Mode {
+    /// as "Save received media" says
+    #[default]
+    Default,
+    Save,
+    Never,
+}
+
+impl Mode {
+    fn from_name(name: &str) -> Option<Mode> {
+        match name {
+            "default" => Some(Mode::Default),
+            "save" => Some(Mode::Save),
+            "never" => Some(Mode::Never),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Mode::Default => "default",
+            Mode::Save => "save",
+            Mode::Never => "never",
+        }
+    }
+}
+
+/// A room's choice and when it was made (ms): only what was sent after it
+/// counts, so a room back to Default does not save what came while it was
+/// on Do not save.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Choice {
+    mode: Mode,
+    since: u64,
+}
+
+/// The UI's part ("auto_save_config"): the switch and when it went on, the
+/// media autoload setting, the size limit and the staging folder.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Config {
+    on: bool,
+    since: u64,
+    autoload: String,
+    max_bytes: u64,
+    staging_dir: PathBuf,
+}
+
+pub(crate) struct AutoSave {
+    config: std::sync::Mutex<Option<Config>>,
+    /// one write of the choices or the saved ids at a time
+    write: Mutex<()>,
+    slots: tokio::sync::Semaphore,
+}
+
+impl Default for AutoSave {
+    fn default() -> Self {
+        AutoSave { config: std::sync::Mutex::new(None), write: Mutex::new(()),
+                   slots: tokio::sync::Semaphore::new(AUTO_SAVE_FETCHES_AT_ONCE) }
+    }
+}
+
+/// Whether a room's pictures and videos wait for a tap, as the UI's
+/// app.mediaLoadsIn says (harbour-rustrx.qml): "never", or "private"
+/// outside direct chats and invite-only rooms; any other value loads.
+fn held(autoload: &str, is_dm: bool, join_rule: &str) -> bool {
+    match autoload {
+        "never" => true,
+        "private" => !(is_dm || join_rule == "invite"),
+        _ => false,
+    }
+}
+
+/// What the choice needs to know of a received file.
+#[derive(Clone, Copy, Debug)]
+struct Received {
+    ts: u64,
+    size: Option<u64>,
+    held: bool,
+}
+
+/// Whether a received file is saved: the room's choice, else the switch;
+/// sent after the one that applies was made (a switch without its time
+/// counts as off); not waiting for a tap; its size known and within the
+/// limit (the size is the sender's word: the fetched bytes are counted
+/// again).
+fn wanted(cfg: &Config, choice: Option<Choice>, r: Received) -> bool {
+    let since = match choice {
+        Some(Choice { mode: Mode::Never, .. }) => return false,
+        Some(Choice { mode: Mode::Save, since }) => since,
+        _ if !cfg.on => return false,
+        _ => cfg.since.max(choice.map_or(0, |c| c.since)),
+    };
+    since > 0 && r.ts >= since && !r.held && r.size.is_some_and(|s| s <= cfg.max_bytes)
+}
+
+/// A message's file: its size and whether it is a voice message; None for
+/// anything else (text, a location, a sticker) and for an edit.
+fn media_of(content: &RoomMessageEventContent) -> Option<(Option<u64>, bool)> {
+    if matches!(content.relates_to, Some(Relation::Replacement(_))) {
+        return None;
+    }
+    let size = |s: Option<UInt>| s.map(u64::from);
+    match &content.msgtype {
+        MessageType::Image(c) => Some((size(c.info.as_ref().and_then(|i| i.size)), false)),
+        MessageType::Video(c) => Some((size(c.info.as_ref().and_then(|i| i.size)), false)),
+        MessageType::Audio(c) => Some((size(c.info.as_ref().and_then(|i| i.size)), c.voice.is_some())),
+        MessageType::File(c) => Some((size(c.info.as_ref().and_then(|i| i.size)), false)),
+        _ => None,
+    }
+}
+
+/// A staged file: directly in a folder directly under `staging`, by plain
+/// names only (no "..", no other folder).
+fn staged_in(staging: &std::path::Path, path: &std::path::Path) -> bool {
+    use std::path::Component;
+    match path.strip_prefix(staging) {
+        Ok(rest) => {
+            let parts: Vec<Component> = rest.components().collect();
+            parts.len() == 2 && parts.iter().all(|c| matches!(c, Component::Normal(_)))
+        }
+        Err(_) => false,
+    }
+}
+
+impl Core {
+    fn auto_save_config(&self) -> Option<Config> {
+        self.auto_save.config.lock().ok().and_then(|c| c.clone())
+    }
+
+    /// "auto_save_config": the UI's part of the choice, for this login.
+    pub(crate) fn set_auto_save_config(&self, on: bool, since: u64, autoload: &str, max_bytes: u64, staging_dir: &str) -> Result<()> {
+        let staging_dir = PathBuf::from(staging_dir);
+        if !staging_dir.is_absolute() {
+            bail!("the staging folder is no absolute path");
+        }
+        let cfg = Config { on, since, autoload: autoload.to_owned(), max_bytes, staging_dir };
+        tracing::info!(on, since, autoload, max_bytes, "auto save: config");
+        if let Ok(mut c) = self.auto_save.config.lock() {
+            *c = Some(cfg);
+        }
+        Ok(())
+    }
+
+    /// Received messages of every room, as the sync brings them (decrypted
+    /// where the keys were there): a file to save is fetched beside the sync.
+    pub(crate) fn install_auto_save_handler(&'static self, client: &Client) {
+        #[derive(Deserialize)]
+        struct Content {
+            msgtype: Option<String>,
+        }
+        client.add_event_handler(move |raw: Raw<OriginalSyncRoomMessageEvent>, room: Room| async move {
+            // nothing chosen yet: not even deserialized
+            if self.auto_save_config().is_none() {
+                return;
+            }
+            let file = raw.get_field::<Content>("content").ok().flatten().and_then(|c| c.msgtype)
+                .is_some_and(|t| matches!(t.as_str(), "m.image" | "m.video" | "m.audio" | "m.file"));
+            if !file {
+                return;
+            }
+            let Ok(ev) = raw.deserialize() else { return };
+            self.rt.spawn(async move {
+                if let Err(e) = self.auto_save_received(&room, &ev, false).await {
+                    tracing::info!(room = %room.room_id(), event = %ev.event_id, "auto save: {e:#}");
+                }
+            });
+        });
+    }
+
+    /// "auto_save_loaded": the user loaded a file the room's setting held
+    /// back; it is saved now if the choice says so.
+    pub(crate) async fn auto_save_loaded(&self, room_id: &str, event_id: &str) -> Result<()> {
+        if self.auto_save_config().is_none() {
+            return Ok(());
+        }
+        let room = self.room(room_id).await?;
+        let event = room.load_or_fetch_event(&EventId::parse(event_id)?, None).await?;
+        let Ok(ev) = serde_json::from_str::<OriginalSyncRoomMessageEvent>(event.raw().json().get()) else { return Ok(()) };
+        self.auto_save_received(&room, &ev, true).await
+    }
+
+    /// One received message: fetched into the staging folder when the
+    /// choice says so ("auto_saved"). loaded: the user loaded it (no hold).
+    async fn auto_save_received(&self, room: &Room, ev: &OriginalSyncRoomMessageEvent, loaded: bool) -> Result<()> {
+        let Some(cfg) = self.auto_save_config() else { return Ok(()) };
+        let client = room.client();
+        if client.user_id() == Some(&*ev.sender) {
+            return Ok(());
+        }
+        let Some((size, voice)) = media_of(&ev.content) else { return Ok(()) };
+        let choice = Self::auto_save_read(&client).await?.get(room.room_id().as_str()).copied();
+        let held = !loaded && {
+            let is_dm = room.is_direct().await.unwrap_or(false);
+            held(&cfg.autoload, is_dm, join_rule_name(room.join_rule().as_ref()))
+        };
+        let received = Received { ts: u64::from(ev.origin_server_ts.0), size, held };
+        if !wanted(&cfg, choice, received) {
+            tracing::debug!(room = %room.room_id(), event = %ev.event_id, ?received, "auto save: not wanted");
+            return Ok(());
+        }
+        let event_id = ev.event_id.as_str();
+        if !self.auto_saved_mark(&client, event_id).await? {
+            return Ok(());
+        }
+        let staged = self.auto_save_fetch(room, ev, voice, &cfg).await;
+        // not saved after all (a weak network, a logout): a later tap may try again
+        if staged.is_err() {
+            self.auto_saved_unmark(&client, event_id).await;
+        }
+        staged
+    }
+
+    /// The file fetched and written into the staging folder ("auto_saved").
+    async fn auto_save_fetch(&self, room: &Room, ev: &OriginalSyncRoomMessageEvent, voice: bool, cfg: &Config) -> Result<()> {
+        let client = room.client();
+        let event_id = ev.event_id.as_str();
+        let generation = self.generation().await;
+        let _slot = self.auto_save.slots.acquire().await?;
+        let msgtype = &ev.content.msgtype;
+        let bytes = match msgtype {
+            MessageType::Image(c) => Self::fetch_media(&client, c, false).await?,
+            MessageType::Video(c) => Self::fetch_media(&client, c, false).await?,
+            MessageType::Audio(c) => Self::fetch_media(&client, c, false).await?,
+            MessageType::File(c) => Self::fetch_media(&client, c, false).await?,
+            _ => return Ok(()),
+        }
+        .context("media not available")?;
+        if bytes.len() as u64 > cfg.max_bytes {
+            // (stays marked: it would be just as large again)
+            tracing::info!(room = %room.room_id(), event = %event_id, bytes = bytes.len(), "auto save: larger than it said, not saved");
+            return Ok(());
+        }
+        self.same_login(generation).await?;
+        let (first, second) = export_names(Some(msgtype), event_id, export_extension(&bytes, mime_of(msgtype)));
+        let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let dir = cfg.staging_dir.join(format!("auto-{safe}"));
+        let path = tokio::task::spawn_blocking(move || export_new_file(&dir, &[&first, &second], &bytes))
+            .await
+            .map_err(|e| anyhow!("auto save: {e}"))??;
+        tracing::info!(room = %room.room_id(), event = %event_id, "auto save: staged");
+        self.emit(json!({"ev": "auto_saved", "room_id": room.room_id().as_str(), "event_id": event_id,
+                         "path": path.to_string_lossy(), "voice": voice}));
+        Ok(())
+    }
+
+    /// "place_saved": a staged file into the folder the UI picked for it, a
+    /// new file under its name or, taken, with the event id before it, as
+    /// an export is made (export_new_file); the staged copy goes either way.
+    /// Answered by "media_placed".
+    pub(crate) async fn place_saved(&self, path: &str, dest_dir: &str, event_id: &str, auto: bool) -> Result<()> {
+        let staging = self.auto_save_config().map(|c| c.staging_dir).context("no staging folder yet")?;
+        let path = PathBuf::from(path);
+        if !staged_in(&staging, &path) {
+            bail!("not a staged file");
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).context("no file name")?.to_owned();
+        let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let second = format!("{safe}-{name}");
+        let dest = PathBuf::from(dest_dir);
+        let staged = path.clone();
+        let placed = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
+            let bytes = std::fs::read(&staged)?;
+            export_new_file(&dest, &[&name, &second], &bytes)
+        })
+        .await
+        .map_err(|e| anyhow!("place: {e}"));
+        tokio::fs::remove_file(&path).await.ok();
+        if let Some(dir) = path.parent() {
+            tokio::fs::remove_dir(dir).await.ok();
+        }
+        let placed = placed??;
+        self.emit(json!({"ev": "media_placed", "event_id": event_id, "path": placed.to_string_lossy(), "auto": auto}));
+        Ok(())
+    }
+
+    /// A room's choice: "auto_save" (`mode`: default, save, never).
+    pub(crate) async fn auto_save(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let kept = Self::auto_save_read(&room.client()).await?;
+        let mode = kept.get(room.room_id().as_str()).map_or(Mode::Default, |c| c.mode);
+        self.emit(json!({"ev": "auto_save", "room_id": room.room_id().as_str(), "mode": mode.name()}));
+        Ok(())
+    }
+
+    /// A room's new choice, from now on.
+    pub(crate) async fn set_auto_save(&self, room_id: &str, mode: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let mode = Mode::from_name(mode).with_context(|| format!("not a choice: {mode}"))?;
+        let client = room.client();
+        {
+            let _one = self.auto_save.write.lock().await;
+            let mut kept = Self::auto_save_read(&client).await?;
+            kept.insert(room.room_id().to_string(), Choice { mode, since: now_ms() });
+            client.state_store().set_custom_value_no_read(AUTO_SAVE_STORE_KEY, serde_json::to_vec(&kept)?).await?;
+        }
+        tracing::info!(room = %room.room_id(), mode = mode.name(), "auto save: set");
+        self.auto_save(room_id).await
+    }
+
+    async fn auto_save_read(client: &Client) -> Result<HashMap<String, Choice>> {
+        match client.state_store().get_custom_value(AUTO_SAVE_STORE_KEY).await? {
+            Some(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                tracing::info!("auto save: kept choices unreadable, none kept: {e}");
+                HashMap::new()
+            })),
+            None => Ok(HashMap::new()),
+        }
+    }
+
+    /// The event noted as saved; false when it was already (the sync and a
+    /// tap, or the sync bringing it again, save it once).
+    async fn auto_saved_mark(&self, client: &Client, event_id: &str) -> Result<bool> {
+        let _one = self.auto_save.write.lock().await;
+        let mut saved: std::collections::VecDeque<String> = match client.state_store().get_custom_value(AUTO_SAVED_STORE_KEY).await? {
+            Some(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            None => Default::default(),
+        };
+        if !note_saved(&mut saved, event_id) {
+            return Ok(false);
+        }
+        client.state_store().set_custom_value_no_read(AUTO_SAVED_STORE_KEY, serde_json::to_vec(&saved)?).await?;
+        Ok(true)
+    }
+}
+
+impl Core {
+    /// The event taken out of the saved ones again.
+    async fn auto_saved_unmark(&self, client: &Client, event_id: &str) {
+        let _one = self.auto_save.write.lock().await;
+        let Ok(Some(bytes)) = client.state_store().get_custom_value(AUTO_SAVED_STORE_KEY).await else { return };
+        let mut saved: std::collections::VecDeque<String> = serde_json::from_slice(&bytes).unwrap_or_default();
+        saved.retain(|s| s != event_id);
+        if let Ok(v) = serde_json::to_vec(&saved) {
+            client.state_store().set_custom_value_no_read(AUTO_SAVED_STORE_KEY, v).await.ok();
+        }
+    }
+}
+
+/// The event id into the saved ones, the oldest dropped past
+/// AUTO_SAVED_KEPT; false when it was there.
+fn note_saved(saved: &mut std::collections::VecDeque<String>, event_id: &str) -> bool {
+    if saved.iter().any(|s| s == event_id) {
+        return false;
+    }
+    saved.push_back(event_id.to_owned());
+    while saved.len() > AUTO_SAVED_KEPT {
+        saved.pop_front();
+    }
+    true
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(on: bool, since: u64) -> Config {
+        Config { on, since, autoload: "always".into(), max_bytes: 100, staging_dir: PathBuf::from("/s") }
+    }
+    fn got(ts: u64, size: Option<u64>) -> Received {
+        Received { ts, size, held: false }
+    }
+
+    /// Off by default: the switch saves only what came after it went on, a
+    /// room's choice beats it either way, and a room back to Default does
+    /// not save what came while it was something else.
+    /// Planted-bug: `r.ts > since`, or the room's Save ignored while the
+    /// switch is off, or Default without the room's own time.
+    #[test]
+    fn the_choice_and_its_time_decide() {
+        assert!(!wanted(&cfg(false, 0), None, got(50, Some(1))));
+        assert!(!wanted(&cfg(false, 10), None, got(50, Some(1))));
+        assert!(wanted(&cfg(true, 10), None, got(10, Some(1))));
+        assert!(!wanted(&cfg(true, 10), None, got(9, Some(1))));
+        // on, but without the time it went on: nothing
+        assert!(!wanted(&cfg(true, 0), None, got(50, Some(1))));
+        let save = Choice { mode: Mode::Save, since: 20 };
+        assert!(wanted(&cfg(false, 0), Some(save), got(20, Some(1))));
+        assert!(!wanted(&cfg(false, 0), Some(save), got(19, Some(1))));
+        let never = Choice { mode: Mode::Never, since: 1 };
+        assert!(!wanted(&cfg(true, 1), Some(never), got(50, Some(1))));
+        let back = Choice { mode: Mode::Default, since: 40 };
+        assert!(!wanted(&cfg(true, 10), Some(back), got(30, Some(1))));
+        assert!(wanted(&cfg(true, 10), Some(back), got(40, Some(1))));
+    }
+
+    /// The size must be known and within the limit; a held one waits.
+    /// Planted-bug: `is_none_or` for the size, or `s < max_bytes`.
+    #[test]
+    fn unknown_large_and_held_files_are_not_saved() {
+        let c = cfg(true, 1);
+        assert!(wanted(&c, None, got(5, Some(100))));
+        assert!(!wanted(&c, None, got(5, Some(101))));
+        assert!(!wanted(&c, None, got(5, None)));
+        assert!(!wanted(&c, None, Received { ts: 5, size: Some(1), held: true }));
+    }
+
+    /// The same rule as the UI's app.mediaLoadsIn: never holds everything,
+    /// private holds all but direct chats and invite-only rooms, always and
+    /// an unknown value hold nothing.
+    /// Planted-bug: "private" holding invite-only rooms, or an unknown
+    /// value as "never".
+    #[test]
+    fn held_as_the_ui_loads() {
+        assert!(held("never", true, "invite"));
+        assert!(!held("private", true, "public"));
+        assert!(!held("private", false, "invite"));
+        assert!(held("private", false, "public"));
+        assert!(held("private", false, "knock"));
+        assert!(!held("always", false, "public"));
+        assert!(!held("", false, "public"));
+    }
+
+    /// Pictures, videos, sounds and files only; voice is told; an edit
+    /// never. Planted-bug: the Replacement check dropped (an edited
+    /// caption saved the file again), or voice always false.
+    #[test]
+    fn only_files_and_not_their_edits() {
+        let parse = |v: Value| serde_json::from_value::<RoomMessageEventContent>(v).unwrap();
+        let image = parse(json!({"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/b", "info": {"size": 7}}));
+        assert_eq!(media_of(&image), Some((Some(7), false)));
+        let voice = parse(json!({"msgtype": "m.audio", "body": "v.ogg", "url": "mxc://a/b",
+                                 "org.matrix.msc3245.voice": {}}));
+        assert_eq!(media_of(&voice), Some((None, true)));
+        assert_eq!(media_of(&parse(json!({"msgtype": "m.text", "body": "hi"}))), None);
+        let edit = parse(json!({"msgtype": "m.image", "body": "* a.jpg", "url": "mxc://a/b",
+                                "m.new_content": {"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/b"},
+                                "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}));
+        assert_eq!(media_of(&edit), None);
+    }
+
+    /// place_saved takes only a file in a folder of its own under the
+    /// staging folder. Planted-bug: `starts_with` alone (a ".." or a file
+    /// deeper down passes).
+    #[test]
+    fn only_staged_files_are_placed() {
+        let s = std::path::Path::new("/cache/saving");
+        assert!(staged_in(s, std::path::Path::new("/cache/saving/x1/a.jpg")));
+        assert!(!staged_in(s, std::path::Path::new("/cache/saving/a.jpg")));
+        assert!(!staged_in(s, std::path::Path::new("/cache/saving/x1/y/a.jpg")));
+        assert!(!staged_in(s, std::path::Path::new("/cache/saving/../x1/a.jpg")));
+        assert!(!staged_in(s, std::path::Path::new("/cache/saving/x1/../../etc")));
+        assert!(!staged_in(s, std::path::Path::new("/home/x1/a.jpg")));
+    }
+
+    /// Each event is saved once, and the list stays bounded. Planted-bug:
+    /// no check for one there, or `pop_back`.
+    #[test]
+    fn an_event_is_saved_once() {
+        let mut saved = std::collections::VecDeque::new();
+        assert!(note_saved(&mut saved, "$a"));
+        assert!(!note_saved(&mut saved, "$a"));
+        for i in 0..AUTO_SAVED_KEPT {
+            note_saved(&mut saved, &format!("$n{i}"));
+        }
+        assert_eq!(saved.len(), AUTO_SAVED_KEPT);
+        assert!(!saved.contains(&"$a".to_owned()));
+        assert_eq!(saved.back().map(String::as_str), Some(format!("$n{}", AUTO_SAVED_KEPT - 1).as_str()));
+    }
+}

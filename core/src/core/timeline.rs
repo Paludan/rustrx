@@ -1299,8 +1299,6 @@ impl Core {
             },
         };
         let mime_ext = mime.as_deref().and_then(|m| mime_guess::get_mime_extensions_str(m).and_then(|e| e.first().copied()));
-        // the export's fallback name keeps the event id's letters and digits
-        let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
         let media_dir = self.data_dir.join(MEDIA_DIR);
         // the cache's name by room and event, which no other pair shares
         // (files of 0.8.3 and before, by the event id's letters and digits,
@@ -1359,20 +1357,16 @@ impl Core {
         let ext = if drawn && !exported {
             picture_extension(&bytes).unwrap_or("bin")
         } else {
-            sniff_extension(&bytes).or(mime_ext).unwrap_or("bin")
+            export_extension(&bytes, mime.as_deref())
         };
-        // "dest_dir": a copy for other apps (the data dir is private to the sandbox),
+        // "dest_dir": a copy for other apps (the data dir is private to the
+        // sandbox; the UI's staging folder, from where it places the copy),
         // named after the file where the message has a name
         let export = dest_dir.map(|dir| {
-            let original = item
-                .content()
-                .as_message()
-                .and_then(|m| file_name_of(m.msgtype()))
-                .and_then(export_name)
-                .unwrap_or_else(|| format!("{safe}.{ext}"));
-            let second = format!("{safe}-{original}");
+            let (original, second) = export_names(msgtype, event_id, ext);
             (PathBuf::from(dir), original, second)
         });
+        let voice = matches!(msgtype, Some(MessageType::Audio(c)) if c.voice.is_some());
         let mut path = media_dir.join(format!("{stem}.{ext}"));
         self.same_login(generation).await?;
         let len = bytes.len();
@@ -1403,7 +1397,7 @@ impl Core {
         tracing::debug!(target: "rustrx::perf", cached = cached.is_some(), bytes = len,
                         ms = t.elapsed().as_millis() as u64, "get_media");
         self.emit(json!({"ev": "media", "room_id": room.room_id().as_str(), "event_id": event_id,
-                         "thumb": thumb, "exported": exported,
+                         "thumb": thumb, "exported": exported, "voice": voice,
                          "path": path.to_string_lossy()}));
         Ok(())
     }
@@ -1674,6 +1668,37 @@ fn file_name_of(msgtype: &MessageType) -> Option<&str> {
         MessageType::Video(c) => Some(c.filename()),
         _ => None,
     }
+}
+
+/// A message's file type as the sender gave it.
+pub(crate) fn mime_of(msgtype: &MessageType) -> Option<&str> {
+    match msgtype {
+        MessageType::Image(c) => c.info.as_ref().and_then(|i| i.mimetype.as_deref()),
+        MessageType::Video(c) => c.info.as_ref().and_then(|i| i.mimetype.as_deref()),
+        MessageType::File(c) => c.info.as_ref().and_then(|i| i.mimetype.as_deref()),
+        MessageType::Audio(c) => c.info.as_ref().and_then(|i| i.mimetype.as_deref()),
+        _ => None,
+    }
+}
+
+/// An exported file's extension: what its bytes are where they say it,
+/// else the type the sender gave, else "bin".
+pub(crate) fn export_extension(bytes: &[u8], mime: Option<&str>) -> &'static str {
+    let by_type = mime.and_then(|m| mime_guess::get_mime_extensions_str(m).and_then(|e| e.first().copied()));
+    sniff_extension(bytes).or(by_type).unwrap_or("bin")
+}
+
+/// An exported file's two names, the second for when the first is taken:
+/// the message's file name, cleaned (export_name), else the event id's
+/// letters and digits with `ext`; the second with the event id before it.
+pub(crate) fn export_names(msgtype: Option<&MessageType>, event_id: &str, ext: &str) -> (String, String) {
+    let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let original = msgtype
+        .and_then(file_name_of)
+        .and_then(export_name)
+        .unwrap_or_else(|| format!("{safe}.{ext}"));
+    let second = format!("{safe}-{original}");
+    (original, second)
 }
 
 /// A sender's file name as a name in Downloads (audit UC5): no folder

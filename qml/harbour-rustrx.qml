@@ -710,7 +710,7 @@ ApplicationWindow {
                  // who reacted: the ids stand in for the names
                  "member_names",
                  // what the pages ask for themselves: without it a row stays away
-                 "own_room_profile", "get_auto_delete", "account_options",
+                 "own_room_profile", "get_auto_delete", "get_auto_save", "account_options",
                  // a presence a server does not give: the page shows none
                  "get_presence",
                  // choice boxes that go back and say why (ChoiceBox.revert)
@@ -800,7 +800,7 @@ ApplicationWindow {
         //% "Loading older messages"
         case "paginate_back": return qsTrId("rustrx-la-act-older")
         //% "Loading the picture"
-        case "get_media": case "export_media": return qsTrId("rustrx-la-act-media")
+        case "get_media": case "export_media": case "place_saved": return qsTrId("rustrx-la-act-media")
         // the pages that show their errors in place, through friendlyError
         //% "Loading the message source"
         case "event_source": return qsTrId("rustrx-la-act-source")
@@ -845,7 +845,7 @@ ApplicationWindow {
         //% "Lifting the ban"
         case "unban": return qsTrId("rustrx-la-act-unban")
         //% "Changing the room's settings"
-        case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption": case "set_auto_delete":
+        case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption": case "set_auto_delete": case "set_auto_save":
         case "set_directory_visibility": case "set_user_level": case "set_level": case "set_server_acl":
         case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": return qsTrId("rustrx-la-act-settings")
         default: return ""
@@ -1067,11 +1067,12 @@ ApplicationWindow {
     // come from other people's messages and servers: only web, mail and map
     // links are handed on, never file:, data: or anything a handler might
     // act on without asking.
-    // A received file saved to Downloads (the chat's rows, Media and
-    // files) opens in the app its type belongs to; its name came from the
-    // sender, so the path is encoded piece by piece (a "#" or "?" in it
-    // opened another file). Only the kinds whose name and bytes agree are
-    // opened (rustrx.mayOpen, audit UC5); any other stays in Downloads
+    // A received file, saved (the chat's rows, Media and files; into the
+    // folder for its kind, src/SaveFolder.h) opens in the app its type
+    // belongs to; its name came from the sender, so the path is encoded
+    // piece by piece (a "#" or "?" in it opened another file). Only the
+    // kinds whose name and bytes agree are opened (rustrx.mayOpen, audit
+    // UC5); any other stays in Downloads
     function openSavedFile(path) {
         if (!rustrx.mayOpen(path)) {
             //: %1 where the file was saved

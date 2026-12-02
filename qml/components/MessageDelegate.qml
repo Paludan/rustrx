@@ -274,7 +274,7 @@ ListItem {
     // the reactions offered in the menu; the first stays where it always was
 
     property bool exporting
-    // a tap opens the copy in another app; "Save to Downloads" only saves it
+    // a tap opens the copy in another app; "Save" only saves it
     property bool exportOpens
     // a file opening or saving, a sound being fetched: a spinner in the
     // time line, and taps wait for it (0.8 audit, item 7)
@@ -319,7 +319,8 @@ ListItem {
         rustrx.getMedia(roomId, eventId, false)
     }
 
-    // other apps cannot read this app's data folder: a copy goes to Downloads
+    // other apps cannot read this app's data folder: a copy goes to the
+    // folder for its kind (Pictures, Videos, Music, Documents, Downloads)
     function openMedia() {
         exporting = true
         exportOpens = true
@@ -399,6 +400,8 @@ ListItem {
             if (player.source.toString().length) { player.play(); return }
             wantPlay = true
             rustrx.getMedia(roomId, eventId, false)
+            // a sound waits for a tap where pictures do: saved now
+            if (!mediaAutoload) autoSaveLoaded()
         } else if (msgType === "location" && model.geo_uri) {
             if (/^geo:/i.test(model.geo_uri)) app.openExternal(model.geo_uri)   // a maps app (Pure Maps) takes geo:
         } else if (held) {
@@ -426,7 +429,7 @@ ListItem {
         }
     }
 
-    // a received file, saved to Downloads: opened there (app.openSavedFile)
+    // a received file, saved: opened there (app.openSavedFile)
     function openFile(path) { app.openSavedFile(path) }
 
     // only while this row waits for something (audit T5)
@@ -439,7 +442,10 @@ ListItem {
             else Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
         // the error names no event: whatever waited for a file stops waiting
-        onErrorOccurred: if (cmd === "get_media") { exporting = false; wantPlay = false; gifAsked = false }
+        onErrorOccurred: {
+            if (cmd === "get_media") { exporting = false; wantPlay = false; gifAsked = false }
+            else if (cmd === "place_saved") exporting = false
+        }
     }
 
     // a media row asks for its picture once it is on screen: the thumbnail
@@ -473,6 +479,13 @@ ListItem {
     function loadHeld() {
         heldAsked = true
         fetchGif()
+        autoSaveLoaded()
+    }
+    // "Save received media" (Settings > App, or the room's own choice)
+    // saves a file held back by the autoload setting once it is loaded;
+    // the core decides whether it is one to save (auto_save.rs)
+    function autoSaveLoaded() {
+        if (!own && eventId.length) rustrx.command({ cmd: "auto_save_loaded", room_id: roomId, event_id: eventId })
     }
     // a tap, or the setting or the room now allowing it: fetched as any row
     onHeldChanged: if (!held) requestPicture()
@@ -782,7 +795,14 @@ ListItem {
                             color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : (mention ? Theme.highlightColor : mainColor)
                             font.italic: msgType === "emote" || msgType === "utd" || msgType === "redacted" || tooLongToShow
                             linkColor: Theme.secondaryHighlightColor
-                            onLinkActivated: linkTapped(link)
+                            // its links' taps (no onLinkActivated: with one the
+                            // text took every press on a link, and a long press
+                            // there opened the link instead of the menu)
+                            LinkTaps {
+                                row: msg
+                                enabled: !msg.selecting
+                                onTapped: linkTapped(link)
+                            }
                             text: {
                                 //% "Waiting for the key to decrypt this message"
                                 if (msgType === "utd") return qsTrId("rustrx-la-utd")
@@ -858,6 +878,8 @@ ListItem {
                                 MouseArea {
                                     anchors.fill: parent
                                     onClicked: msg.linkTapped(msg.previewUrl)
+                                    // the message's menu, as a long press on its link
+                                    onPressAndHold: if (msg.menu) msg.openMenu()
                                 }
                                 Rectangle {
                                     anchors.fill: parent
@@ -1128,7 +1150,11 @@ ListItem {
                                 text: model.caption_html
                                 color: mainColor
                                 linkColor: Theme.secondaryHighlightColor
-                                onLinkActivated: app.openLink(link)
+                                LinkTaps {
+                                    row: msg
+                                    enabled: !msg.selecting
+                                    onTapped: app.openLink(link)
+                                }
                             }
                         }
                     }

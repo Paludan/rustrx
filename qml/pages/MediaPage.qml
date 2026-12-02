@@ -24,8 +24,8 @@ import Sailfish.Silica.private 1.0
 // videos in a grid, its files in a list, newest first (rustrx.openMedia,
 // the core's media-only timeline, gallery.rs). Older ones come a page at a
 // time when a list is scrolled to its end, each page bounded by the core.
-// A tap opens a picture or video as in the chat; a file goes to Downloads
-// and opens there, as in the chat.
+// A tap opens a picture or video as in the chat; a file is saved (into
+// the folder for its kind) and opens there, as in the chat.
 Page {
     id: page
 
@@ -73,7 +73,7 @@ Page {
                        source: full || row.thumb_path || "", fullLoaded: !!(row.media_path && row.media_path.length) })
     }
 
-    // a file: a copy into Downloads, opened from there where its name and
+    // a file: a copy into its folder, opened from there where its name and
     // bytes agree (rustrx.mayOpen, as MessageDelegate.openFile)
     property string exportingId
     function openFile(eventId) {
@@ -87,7 +87,7 @@ Page {
             page.exportingId = ""
             app.openSavedFile(path)
         }
-        onErrorOccurred: if (cmd === "get_media") page.exportingId = ""
+        onErrorOccurred: if (cmd === "get_media" || cmd === "place_saved") page.exportingId = ""
     }
 
     TabView {
