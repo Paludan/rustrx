@@ -197,7 +197,7 @@ and a message's long-press menu can be put in your own order.
 - Emoji as Twemoji pictures; an emoji picker in the keyboard's place
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
-  emoji" for one you see, and "Make custom emoji" from a picture in the
+  emoji" for one you see, and "Create emoji from image" from a picture in the
   chat or from the gallery (Settings > Account): cropped square, named by
   a shortcode, into your own pack; reactions with any text. ":" and a few letters
   in the message field offers matching emoji, your custom emoji first,
@@ -315,14 +315,15 @@ and a message's long-press menu can be put in your own order.
   finds all of Privacy), and a tap takes you to the setting and lights it
   for a second; nothing is changed from the search. Account (Accounts
   with more than one): one's own
-  picture and display name, Make custom emoji, Status and a status
+  picture and display name, Status and a status
   message, a security ring that turns green once the
   store is encrypted, the device verified, a recovery key set and the
   other devices verified, with each gap named; Encryption and the
   logged-in Devices (renamed from a long press, this phone marked "This
   phone" on a line under its name), Link a new device; Account
   management with Change password (or the account service's page) and
-  Manage account; classic sync, the debug log, and Log out now and
+  Manage account; Left rooms; classic sync; Custom emoji (Create emoji
+  from image, Emoji and sticker packs); the debug log, and Log out now and
   Deactivate account (with the password, after which the phone forgets
   the account, or on the account service's page) under Danger Zone. Privacy: read receipts,
   typing, showing as online (off by default), link previews (unencrypted
@@ -398,7 +399,7 @@ Media:
   Only what others send after it went on, up to 20 MB each; where
   pictures wait for a tap, they are saved once loaded (thanks
   doctorflynt).
-- "Make custom emoji" from a picture: from a picture's menu in the chat,
+- "Create emoji from image": a picture from a picture's menu in the chat,
   or from the gallery on Settings > Account. A square crop, a shortcode,
   at most 256 px, into your own pack (thanks dodoradio).
 - The camera records videos too: "Take a photo or video" in the push-up

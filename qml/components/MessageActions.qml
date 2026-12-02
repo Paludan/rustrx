@@ -79,7 +79,7 @@ QtObject {
             return qsTrId("rustrx-la-order-emoji")
         case "makeemoji":
             //: a picture's menu: makes a custom emoji of it (cropped square, named)
-            //% "Make custom emoji"
+            //% "Create emoji from image"
             return qsTrId("rustrx-me-make-emoji")
         case "source":
             //% "View source"

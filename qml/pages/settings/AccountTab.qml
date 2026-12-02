@@ -285,25 +285,6 @@ SilicaFlickable {
             }
         }
 
-        // a picture from the gallery as a custom emoji of one's own
-        // (promised to dodoradio; from a chat's picture: its menu): the
-        // picker, then the crop and the name (app.makeEmoji)
-        LinkRow {
-            objectName: "make-emoji"
-            //: opens the gallery to make a custom emoji from a picture
-            //% "Make custom emoji"
-            text: qsTrId("rustrx-me-make-emoji")
-            onClicked: pageStack.push(emojiPicker)
-        }
-        // the pack editor: one's own pack, room packs, which are on in
-        // every room (the author's spec, 12-02)
-        LinkRow {
-            objectName: "emoji-packs"
-            //: opens the editor of one's emoji and sticker packs
-            //% "Emoji and stickers"
-            text: qsTrId("rustrx-he-packs")
-            onClicked: pageStack.push(Qt.resolvedUrl("../PacksPage.qml"))
-        }
         Component {
             id: emojiPicker
             ImagePickerPage {
@@ -579,6 +560,30 @@ SilicaFlickable {
             onClicked: rustrx.setClassicSync(!rustrx.classicSync)
         }
 
+        // one's own emoji: making one from a picture, and the packs (the
+        // author, 12-02: a section of their own, below Connection)
+        //% "Custom emoji"
+        SectionHeader { text: qsTrId("rustrx-se-custom-emoji") }
+
+        // a picture from the gallery as a custom emoji of one's own
+        // (promised to dodoradio; from a chat's picture: its menu): the
+        // picker, then the crop and the name (app.makeEmoji)
+        LinkRow {
+            objectName: "make-emoji"
+            //: opens the gallery to make a custom emoji from a picture
+            //% "Create emoji from image"
+            text: qsTrId("rustrx-me-make-emoji")
+            onClicked: pageStack.push(emojiPicker)
+        }
+        // the pack editor: one's own pack, room packs, which are on in
+        // every room (the author's spec, 12-02)
+        LinkRow {
+            objectName: "emoji-packs"
+            //: opens the editor of one's emoji and sticker packs
+            //% "Emoji and sticker packs"
+            text: qsTrId("rustrx-he-packs")
+            onClicked: pageStack.push(Qt.resolvedUrl("../PacksPage.qml"))
+        }
         // the id on a line of its own: after `id: ...;` on the same line
         // lupdate dropped the //% text, and the raw id showed (0.8 audit)
         SectionHeader {

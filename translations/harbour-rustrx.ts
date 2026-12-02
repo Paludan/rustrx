@@ -3312,6 +3312,10 @@
         <source>Behaviour</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-se-custom-emoji">
+        <source>Custom emoji</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-se-connection">
         <source>Connection</source>
         <translation type="unfinished"></translation>
@@ -4418,7 +4422,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-make-emoji">
-        <source>Make custom emoji</source>
+        <source>Create emoji from image</source>
         <extracomment>a picture&apos;s menu: makes a custom emoji of it (cropped square, named)</extracomment>
         <translation type="unfinished"></translation>
     </message>
@@ -4962,7 +4966,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-packs">
-        <source>Emoji and stickers</source>
+        <source>Emoji and sticker packs</source>
         <extracomment>opens the editor of one&apos;s emoji and sticker packs</extracomment>
         <translation type="unfinished"></translation>
     </message>

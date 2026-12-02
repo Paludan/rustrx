@@ -211,15 +211,17 @@ Page {
                 width: Theme.itemSizeSmall
                 height: Theme.itemSizeSmall
                 onClicked: pageStack.push(Qt.resolvedUrl("settings/SettingsSearchPage.qml"))
-                // as wide as the filter icon's top bar, in its colours
+                // a fifth larger than the filter icon's top bar and in full
+                // colour, not dimmed (the author, 12-02: easier to find); the
+                // centre stays where it was, so it takes the margin it grew by
                 readonly property real scale_: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) / Theme.fontSizeLarge : 1
                 Icon {
                     anchors.centerIn: parent
-                    width: Math.round(Theme.iconSizeExtraSmall * 1.5 * searchButton.scale_)
+                    width: Math.round(Theme.iconSizeExtraSmall * 1.5 * 1.2 * searchButton.scale_)
                     height: width
                     sourceSize { width: width; height: height }
                     source: "image://theme/icon-m-search"
-                    color: searchButton.pressed ? Theme.highlightColor : Theme.secondaryColor
+                    color: searchButton.pressed ? Theme.highlightColor : Theme.primaryColor
                 }
             }
         }

@@ -9,8 +9,6 @@
 var entries = [
     { key: "own-picture", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-he-own-picture", texts: [], when: "" },
     { key: "display-name", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-display-name", texts: [], when: "" },
-    { key: "make-emoji", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-me-make-emoji", texts: [], when: "" },
-    { key: "emoji-packs", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-he-packs", texts: [], when: "" },
     { key: "presence", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-presence", texts: ["rustrx-me-presence-auto", "rustrx-la-presence-online-off", "rustrx-la-presence-auto-hint", "rustrx-me-presence-online", "rustrx-la-presence-online-hint", "rustrx-me-presence-away", "rustrx-me-presence-offline"], when: "" },
     { key: "status-message", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-la-status-message", texts: [], when: "" },
     { key: "account-notifications-on", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account"], label: "rustrx-bt-account-notifications-on", texts: [], when: "rustrx.notificationsOff" },
@@ -21,6 +19,8 @@ var entries = [
     { key: "manage-account", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-account-management"], label: "rustrx-bt-manage-account", texts: [], when: "tab.manageUrl.length > 0" },
     { key: "left-rooms", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-rooms"], label: "rustrx-he-left-rooms", texts: [], when: "" },
     { key: "classic-sync", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-connection"], label: "rustrx-la-classic-sync", texts: ["rustrx-la-classic-sync-hint"], when: "" },
+    { key: "make-emoji", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-custom-emoji"], label: "rustrx-me-make-emoji", texts: [], when: "" },
+    { key: "emoji-packs", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-custom-emoji"], label: "rustrx-he-packs", texts: [], when: "" },
     { key: "debug-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-la-debug-log", texts: ["rustrx-la-debug-log-hint"], when: "" },
     { key: "share-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-bt-share-log", texts: ["rustrx-la-share-log-hint"], when: "" },
     { key: "clear-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-bt-clear-log", texts: [], when: "" },

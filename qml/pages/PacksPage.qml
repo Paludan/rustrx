@@ -178,7 +178,7 @@ Page {
             width: parent.width
 
             PageHeader {
-                //% "Emoji and stickers"
+                //% "Emoji and sticker packs"
                 title: qsTrId("rustrx-he-packs")
                 description: rustrx.userId
             }
