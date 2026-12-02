@@ -89,12 +89,16 @@ impl Core {
             Logout => self.logout().await,
 
             // --- the open room (timeline.rs, threads.rs, push.rs, packs.rs) ---
-            OpenRoom { room_id, hide_changes } => self.open_room(&room_id, hide_changes.unwrap_or(false)).await,
+            OpenRoom { room_id, hide_changes, at_event } => {
+                self.open_room(&room_id, hide_changes.unwrap_or(false), given(&at_event)).await
+            }
             CloseRoom => {
                 self.close_room().await;
                 Ok(())
             }
             PaginateBack { room_id, count } => self.paginate_back(&room_id, count).await,
+            PaginateForward { room_id, count } => self.paginate_forward(&room_id, count).await,
+            EventAtTime { room_id, ts } => self.event_at_time(&room_id, ts).await,
             TimelineResync { room_id, thread_root } => self.timeline_resync(&room_id, given(&thread_root)).await,
             SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms } => {
                 self.send_text(&room_id, &body, given(&reply_to), markdown.unwrap_or(true), emotes.as_ref(),
@@ -221,6 +225,8 @@ impl Core {
             }
             JoinRoom { room_id } => self.join_room(&room_id).await,
             LeaveRoom { room_id } => self.leave_room(&room_id).await,
+            LeftRooms => self.left_rooms().await,
+            ForgetRoom { room_id } => self.forget_room(&room_id).await,
             DeclineAndBlock { room_id } => self.decline_and_block(&room_id).await,
             JoinByIdOrAlias { room_or_alias, via } => self.join_by_id_or_alias(&room_or_alias, &via).await,
             RoomPreview { room_or_alias, via } => self.room_preview(&room_or_alias, &via).await,

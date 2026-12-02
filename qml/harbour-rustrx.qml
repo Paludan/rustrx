@@ -810,6 +810,18 @@ ApplicationWindow {
         case "search": return qsTrId("rustrx-la-act-search")
         //% "Loading older messages"
         case "paginate_back": return qsTrId("rustrx-la-act-older")
+        //: what was tried, in an error's lead-in (a chat shown at a date)
+        //% "Loading newer messages"
+        case "paginate_forward": return qsTrId("rustrx-la-act-newer")
+        //: what was tried, in an error's lead-in (Jump to a date)
+        //% "Looking up the date"
+        case "event_at_time": return qsTrId("rustrx-la-act-date")
+        //: what was tried, in an error's lead-in (Settings, Left rooms)
+        //% "Loading the left rooms"
+        case "left_rooms": return qsTrId("rustrx-la-act-left-rooms")
+        //: what was tried, in an error's lead-in (a left room's Forget)
+        //% "Forgetting the room"
+        case "forget_room": return qsTrId("rustrx-la-act-forget")
         //% "Loading the picture"
         case "get_media": case "export_media": case "place_saved": return qsTrId("rustrx-la-act-media")
         // the pages that show their errors in place, through friendlyError

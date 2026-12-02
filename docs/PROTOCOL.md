@@ -51,10 +51,12 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### The open room
 | cmd | fields | answered by |
 |---|---|---|
-| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay) | `draft`, then `timeline` (repeatedly), `typing`; `room_settings` again whenever a power levels event of the room comes in |
+| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay), `at_event?` (the history around that event instead of the newest messages, a jump to a date: no receipts tracked, newer messages by `paginate_forward`; a new `open_room` without it is the live room again) | `draft`, then `timeline` (repeatedly), `typing`; `room_settings` again whenever a power levels event of the room comes in |
 | `save_draft` | `room_id`, `text` ("" removes it; kept in the encrypted store), `thread_root?` (a thread's draft) | |
 | `close_room` | | |
 | `paginate_back` | `room_id`, `count?` (30) | `paginated` |
+| `paginate_forward` | `room_id`, `count?` (30; newer history of a room opened `at_event`) | `paginated_forward` |
+| `event_at_time` | `room_id`, `ts` (ms; the start of a day) | `event_at_time` (the server's /timestamp_to_event, MSC3030: the first event at or after `ts`; one in a thread is passed over for the last event before `ts`, so the room's own timeline opens around it) |
 | `timeline_resync` | `room_id`, `thread_root?` (the open thread's) | the next `timeline` (`thread_timeline`) is `full`; the UI asks when an event skips one of its stream or names an id it does not have |
 | `send_text` | `room_id`, `body`, `reply_to?`, `markdown?` (true), `emotes?` (shortcode → mxc: custom emoji in the HTML), `thread_root?`, `emote?` (an m.emote, as /me sends), `mentions?` (`{user_id, name}`: the names become pills, m.mentions; "@room" in the body mentions the room), `rooms?` (`{room_id, name}`, rooms of this account picked with #: the first place each name is written outside a link becomes a link to the room's matrix.to permalink, its alias else its id with via; no m.mentions; a room not found stays text) | `timeline` |
 | `notification_reply` | `room_id`, `body` (typed into a notification) | `reply_sent` once the server took it; `reply_failed` when it refused it, gave no answer within 20 seconds or anything failed before (never `error`): the message is taken back out of the queue and its text added to the room's draft (`draft`) |
@@ -118,6 +120,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `auto_save_loaded` | `room_id`, `event_id` (the user loaded a file the media autoload setting held back: saved now where the choice says so) | `auto_saved` or none |
 | `get_auto_delete` / `set_auto_delete` | `room_id` / `room_id`, `after` (`off`, `day`, `week`, `month`: one's own messages in the room deleted that long after they were sent, the earlier ones too; kept on this device and done only while the core runs, auto_delete.rs) | `auto_delete` |
 | `join_room` / `leave_room` | `room_id` | `rooms` |
+| `left_rooms` | | `left_rooms` |
+| `forget_room` | `room_id` (a left room: the Matrix forget, it goes from the store too) | `forgotten`, then `left_rooms` |
 | `decline_and_block` | `room_id` (an invitation: declined, and its sender as the invitation names them ignored) | `ignored_users` |
 | `join_by_id_or_alias` | `room_or_alias`, `via?` | `joined` |
 | `create_dm` | `user_id` | `dm_ready` |
@@ -241,6 +245,10 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `rooms` | `stream`, `seq`, `full`, `order`, `items`: see "Room list events" below |
 | `timeline` | `room_id`, `stream`, `seq`, `full`, `order`, `items`: see "Timeline events" below |
 | `paginated` | `room_id`, `at_start` |
+| `paginated_forward` | `room_id`, `at_end` (the newest message is in) |
+| `event_at_time` | `room_id`, `asked` (the `ts` asked for), `found`; found: `event_id`, `ts` (its time); not found: `reason` (`none`: nothing at or after that time, `unsupported`: the server has no /timestamp_to_event) |
+| `left_rooms` | `rooms`: `{room_id, name, avatar_path?, alias?, is_dm, join_rule, via, left_ts?, removed, banned}` (the store's left and banned rooms, no spaces, the latest left first; `left_ts` from the own member event when stored, `removed`: someone else made us leave) |
+| `forgotten` | `room_id` |
 | `draft` | `room_id`, `thread_root?` (a thread's), `text` (what was being written there; "" for none) |
 | `forwarded` | `room_id`, `event_id` (the message forwarded), `to_room` (where it went: in its send queue) |
 | `reply_sent` | `room_id` (a `notification_reply` the server took) |

@@ -924,6 +924,33 @@ QVariantList TimelineModel::search(const QString &text, int limit) const
     return out;
 }
 
+int TimelineModel::rowAtTimeIn(const QVariantList &items, qint64 ms, bool *covered)
+{
+    *covered = false;
+    int found = -1;
+    // newest first: older rows have higher indexes
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap m = items.at(i).toMap();
+        if (m.value(QStringLiteral("kind")).toString() != QLatin1String("event")
+                || m.value(QStringLiteral("event_id")).toString().isEmpty())
+            continue;
+        if (m.value(QStringLiteral("ts")).toLongLong() >= ms) {
+            found = i;
+        } else {
+            *covered = true;
+            break;
+        }
+    }
+    return found;
+}
+
+QVariantMap TimelineModel::rowAtTime(double ms) const
+{
+    bool covered = false;
+    const int row = rowAtTimeIn(m_items, qint64(ms), &covered);
+    return { { QStringLiteral("row"), row }, { QStringLiteral("covered"), covered } };
+}
+
 int TimelineModel::rowOwnRead() const
 {
     indexRows();

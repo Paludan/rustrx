@@ -49,10 +49,25 @@ pub(crate) enum Command {
     /// `hide_changes`: joins, leaves, invitations, profile changes and the
     /// room's name, picture and topic stay out of the timeline (kicks and
     /// bans stay in; `hidden_change` in timeline.rs). Absent: all shown.
-    OpenRoom { room_id: String, hide_changes: Option<bool> },
+    /// `at_event`: the room's history around that event instead of its
+    /// newest messages (a jump to a date): no receipts are tracked, newer
+    /// messages come by paginate_forward, and a send or a new open_room
+    /// without it is the live room again.
+    OpenRoom { room_id: String, hide_changes: Option<bool>, at_event: Option<String> },
     CloseRoom,
     /// Older history; answered by "paginated".
     PaginateBack { room_id: String, count: Option<u16> },
+    /// Newer history of a room opened `at_event`; answered by
+    /// "paginated_forward" (`at_end`: the newest message is in).
+    PaginateForward { room_id: String, count: Option<u16> },
+    /// The first event at or after `ts` (ms since the epoch) in the room,
+    /// as the server finds it (/timestamp_to_event, MSC3030); answered by
+    /// "event_at_time".
+    EventAtTime {
+        room_id: String,
+        #[serde(deserialize_with = "whole_number")]
+        ts: u64,
+    },
     /// The UI lost track of the open room's timeline (or of the open
     /// thread's, with `thread_root`): the next `timeline` (`thread_timeline`)
     /// carries every item, `full`.
@@ -265,6 +280,12 @@ pub(crate) enum Command {
     PlaceSaved { path: String, dest_dir: String, event_id: String, auto: Option<bool> },
     JoinRoom { room_id: String },
     LeaveRoom { room_id: String },
+    /// The rooms this account has left, as the store knows them; answered
+    /// by "left_rooms".
+    LeftRooms,
+    /// A left room forgotten on the server (the Matrix forget): it goes
+    /// from the store too; answered by "forgotten", then "left_rooms".
+    ForgetRoom { room_id: String },
     /// An invitation declined and its sender ignored, in one step (the
     /// sender as the invitation names it, not as the UI says).
     DeclineAndBlock { room_id: String },
@@ -534,7 +555,7 @@ mod tests {
     /// is a reviewed act: update this list and docs/PROTOCOL.md.
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel", "restore", "set_classic_sync", "logout",
-        "open_room", "close_room", "paginate_back", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
+        "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "open_media", "media_more", "close_media",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
@@ -544,7 +565,7 @@ mod tests {
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
         "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
-        "join_room", "leave_room", "decline_and_block", "join_by_id_or_alias", "room_preview", "knock", "room_link",
+        "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
         "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
@@ -565,7 +586,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 234;
+    const REQUIRED_FIELDS: usize = 238;
 
 
     /// The names serde knows, from its own error for an unknown tag

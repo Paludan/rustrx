@@ -8,7 +8,7 @@ use matrix_sdk::send_queue::LocalEchoContent;
 use crate::serialize::{has_other_readers, item_json, thread_latest, Extras, TimelineDiff};
 use matrix_sdk::attachment::BaseFileInfo;
 use matrix_sdk::ruma::events::sticker::{StickerEventContent, StickerMediaSource};
-use matrix_sdk_ui::timeline::AttachmentSource;
+use matrix_sdk_ui::timeline::{AttachmentSource, TimelineEventFocusThreadMode};
 
 impl Core {
     /// A send the server refuses for good stays in its room's send queue, and
@@ -506,7 +506,10 @@ impl Core {
         Ok(Arc::new(builder.build().await?))
     }
 
-    pub(crate) async fn open_room(&'static self, room_id: &str, hide_changes: bool) -> Result<()> {
+    /// `at_event`: the history around it instead of the newest messages
+    /// (a jump to a date): no receipts tracked, newer messages by
+    /// paginate_forward.
+    pub(crate) async fn open_room(&'static self, room_id: &str, hide_changes: bool, at_event: Option<&str>) -> Result<()> {
         let t = std::time::Instant::now();
         let seq = {
             let mut st = self.state.lock().await;
@@ -527,6 +530,7 @@ impl Core {
         };
         let own = client.user_id().context("no user id")?.to_owned();
         let room_id = room.room_id().to_owned();
+        let at_event = at_event.map(EventId::parse).transpose()?;
         let built = async {
             // bound first: the lock is not held across the subscription
             let service = self.state.lock().await.sync_service.clone();
@@ -535,7 +539,17 @@ impl Core {
             }
             // every message, thread replies too (marked by their thread_root);
             // the thread's page shows a thread alone, its root a summary
-            self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true, hide_changes).await
+            match &at_event {
+                Some(target) => {
+                    let focus = TimelineFocus::Event {
+                        target: target.clone(),
+                        num_context_events: FOCUS_CONTEXT,
+                        thread_mode: TimelineEventFocusThreadMode::Automatic { hide_threaded_events: false },
+                    };
+                    self.build_timeline(&room, focus, false, hide_changes).await
+                }
+                None => self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true, hide_changes).await,
+            }
         };
         let (draft, timeline) = tokio::join!(draft, built);
         let timeline = timeline?;
@@ -554,6 +568,10 @@ impl Core {
         }
         st.open = Some(OpenRoom { room_id, timeline: timeline.clone(), task, state_reactions });
         drop(st);
+        // a focused timeline comes with the event's surroundings
+        if at_event.is_some() {
+            return Ok(());
+        }
         // Sliding sync brings a short window; fill the first screen, and
         // reach the unread line in the same page where the count says it
         // is further back (the room page's seek went 30 at a time)
@@ -642,6 +660,78 @@ impl Core {
         let tl = self.timeline_for(&room).await?;
         let more = tl.paginate_backwards(count.unwrap_or(PAGINATE_DEFAULT)).await?;
         self.emit(json!({"ev": "paginated", "room_id": room.room_id().as_str(), "at_start": more}));
+        Ok(())
+    }
+
+    /// Newer history of a room opened at an event; answered by
+    /// "paginated_forward". A live timeline is at its end already.
+    pub(crate) async fn paginate_forward(&self, room_id: &str, count: Option<u16>) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let tl = self.timeline_for(&room).await?;
+        let at_end = tl.paginate_forwards(count.unwrap_or(PAGINATE_DEFAULT)).await?;
+        self.emit(json!({"ev": "paginated_forward", "room_id": room.room_id().as_str(), "at_end": at_end}));
+        Ok(())
+    }
+
+    /// The first event at or after `ts` in the room, from the server
+    /// (/timestamp_to_event): "event_at_time" with `event_id` and its `ts`,
+    /// or with `found` false and why (`reason`: "none", "unsupported").
+    /// A thread's reply would open the thread alone in a focused timeline:
+    /// then the last event before `ts`, the room's own timeline around it.
+    pub(crate) async fn event_at_time(&self, room_id: &str, ts: u64) -> Result<()> {
+        use matrix_sdk::ruma::api::client::room::get_event_by_timestamp::v1::Request;
+        use matrix_sdk::ruma::api::Direction;
+        let room = self.room(room_id).await?;
+        let client = room.client();
+        let at = matrix_sdk::ruma::MilliSecondsSinceUnixEpoch(UInt::try_from(ts).context("time out of range")?);
+        let answer = |event: Option<(String, u64)>, reason: &str| {
+            let mut v = json!({"ev": "event_at_time", "room_id": room.room_id().as_str(), "asked": ts,
+                               "found": event.is_some()});
+            match event {
+                Some((id, when)) => {
+                    v["event_id"] = json!(id);
+                    v["ts"] = json!(when);
+                }
+                None => v["reason"] = json!(reason),
+            }
+            self.emit(v);
+        };
+        let mut found = None;
+        for dir in [Direction::Forward, Direction::Backward] {
+            let request = Request::new(room.room_id().to_owned(), at, dir);
+            match client.send(request).await {
+                Ok(r) => {
+                    let in_thread = match room.load_or_fetch_event(&r.event_id, None).await {
+                        Ok(ev) => in_thread(&raw_value(ev.raw())),
+                        Err(_) => false,
+                    };
+                    let hit = (r.event_id.to_string(), u64::from(r.origin_server_ts.0));
+                    if !in_thread {
+                        found = Some(hit);
+                        break;
+                    }
+                    found.get_or_insert(hit);
+                }
+                Err(e) => {
+                    let api = e.as_client_api_error();
+                    let errcode = api.and_then(|a| a.error_kind()).map(|k| k.errcode().to_string());
+                    let status = api.map(|a| a.status_code.as_u16());
+                    // the request could not be made for this server (no
+                    // version of it that knows the endpoint)
+                    let unbuildable = matches!(e, matrix_sdk::HttpError::IntoHttp(_));
+                    match time_lookup_failure(status, errcode.as_deref(), unbuildable) {
+                        // nothing after: the one before is no help either
+                        Some("none") if dir == Direction::Forward && found.is_none() => {
+                            return Ok(answer(None, "none"));
+                        }
+                        Some("none") => break,
+                        Some(reason) => return Ok(answer(None, reason)),
+                        None => return Err(e.into()),
+                    }
+                }
+            }
+        }
+        answer(found, "none");
         Ok(())
     }
 
@@ -2201,10 +2291,60 @@ fn read_receipts(event_id: OwnedEventId, private: bool, marker: bool) -> Receipt
     receipts.fully_read_marker(marker.then_some(event_id))
 }
 
+/// Why the server found no event for a time, from its answer: "none"
+/// (nothing there, M_NOT_FOUND), "unsupported" (a server without
+/// /timestamp_to_event: M_UNRECOGNIZED, a bare 404 or 405, or no version
+/// of the request it knows); None: another failure, an error as any.
+pub(crate) fn time_lookup_failure(status: Option<u16>, errcode: Option<&str>, unbuildable: bool) -> Option<&'static str> {
+    if unbuildable {
+        return Some("unsupported");
+    }
+    match (status, errcode) {
+        (_, Some("M_NOT_FOUND")) => Some("none"),
+        (_, Some("M_UNRECOGNIZED")) => Some("unsupported"),
+        (Some(404 | 405), None) => Some("unsupported"),
+        _ => None,
+    }
+}
+
+/// The event is a reply in a thread (its relation says so; an encrypted
+/// event carries it outside the ciphertext).
+pub(crate) fn in_thread(event: &Value) -> bool {
+    event.pointer("/content/m.relates_to/rel_type").and_then(Value::as_str) == Some("m.thread")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::MentionArg;
+
+    /// What the date jump tells the user when the server finds nothing.
+    /// Planted-bug: call M_NOT_FOUND "unsupported" (a room with no
+    /// messages after the date would blame the server), or take every 404
+    /// for a missing endpoint (a 404 with M_NOT_FOUND is "none").
+    #[test]
+    fn a_time_lookup_failure_is_named() {
+        assert_eq!(time_lookup_failure(Some(404), Some("M_NOT_FOUND"), false), Some("none"));
+        assert_eq!(time_lookup_failure(Some(404), Some("M_UNRECOGNIZED"), false), Some("unsupported"));
+        assert_eq!(time_lookup_failure(Some(400), Some("M_UNRECOGNIZED"), false), Some("unsupported"));
+        assert_eq!(time_lookup_failure(Some(404), None, false), Some("unsupported"));
+        assert_eq!(time_lookup_failure(Some(405), None, false), Some("unsupported"));
+        assert_eq!(time_lookup_failure(None, None, true), Some("unsupported"));
+        assert_eq!(time_lookup_failure(Some(403), Some("M_FORBIDDEN"), false), None);
+        assert_eq!(time_lookup_failure(Some(500), None, false), None);
+        assert_eq!(time_lookup_failure(None, None, false), None);
+    }
+
+    /// Planted-bug: look for the relation at the top level, or take any
+    /// relation (a reply, an edit) for a thread.
+    #[test]
+    fn a_thread_reply_is_known_by_its_relation() {
+        assert!(in_thread(&json!({"content": {"m.relates_to": {"rel_type": "m.thread", "event_id": "$r"}}})));
+        assert!(!in_thread(&json!({"content": {"m.relates_to": {"m.in_reply_to": {"event_id": "$r"}}}})));
+        assert!(!in_thread(&json!({"content": {"m.relates_to": {"rel_type": "m.replace", "event_id": "$r"}}})));
+        assert!(!in_thread(&json!({"m.relates_to": {"rel_type": "m.thread"}})));
+        assert!(!in_thread(&Value::Null));
+    }
 
     fn state_event(kind: &str, sender: &str, state_key: &str, content: serde_json::Value,
                    prev: Option<serde_json::Value>) -> matrix_sdk::ruma::events::AnySyncTimelineEvent {

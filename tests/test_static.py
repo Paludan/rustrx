@@ -1174,10 +1174,16 @@ def test_notification_rules_and_hidden_changes_are_wired():
     (0.8.6): the room page opens with the setting, the default is set for
     encrypted and unencrypted rooms (the SDK keeps a rule for each), and
     the Invitations switch keeps Rustrx's own invitation notification away.
-    Planted-bug: a bare rustrx.openRoom(roomId) in RoomPage; only
-    IsEncrypted::Yes set; the invited signal emitted without the gate."""
+    Every open of the room's timeline takes it: the first, the reopen
+    after a room above, a left room's history, back from a date, and the
+    open at a date (openRoomAt).
+    Planted-bug: a bare rustrx.openRoom(roomId) in RoomPage; openRoomAt
+    without the setting; only IsEncrypted::Yes set; the invited signal
+    emitted without the gate."""
     page = code(ROOT / "qml/pages/RoomPage.qml")
-    assert page.count("rustrx.openRoom(roomId, app.settings.hideChanges)") == 2
+    opens = re.findall(r"rustrx\.openRoom(At)?\(([^)]*)\)", page)
+    assert len(opens) >= 5 and any(at for at, _ in opens), opens
+    assert all(args.endswith("app.settings.hideChanges") for _, args in opens), opens
     assert "rustrx.openRoom(roomId)" not in page
     assert '{"hide_changes", hideChanges}' in read("src/Rustrx.cpp")
     rooms = read("core/src/core/rooms.rs")

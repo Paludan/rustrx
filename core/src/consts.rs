@@ -102,6 +102,8 @@ pub(crate) const RING_LIFETIME_MAX_MS: u64 = 120_000;
 /// Older events fetched per back-pagination, when the UI names no count,
 /// and to fill the first screen of a room.
 pub(crate) const PAGINATE_DEFAULT: u16 = 30;
+/// Events around the target when a room opens at one (a jump to a date).
+pub(crate) const FOCUS_CONTEXT: u16 = 40;
 /// Older replies fetched when a thread opens.
 pub(crate) const THREAD_FILL: u16 = 50;
 /// Events per room kept by the room list (for unread counting).

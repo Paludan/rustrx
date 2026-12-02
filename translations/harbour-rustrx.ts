@@ -4752,5 +4752,104 @@
         <extracomment>a message&apos;s details: it was sent without encryption</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-left-room-read-only">
+        <source>Left room, read only</source>
+        <extracomment>under a left room&apos;s name, its history opened from Left rooms</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-back-to-newest">
+        <source>↓ Newest</source>
+        <extracomment>the pill that leaves a date&apos;s messages for the newest ones</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-history-refused">
+        <source>The server does not show you this room&apos;s history</source>
+        <extracomment>a left room&apos;s history, opened from Left rooms, that the server does not give</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-date-nothing-after">
+        <source>No messages on or after that date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-date-next-message">
+        <source>Nothing was written that day. This is the next message.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-date-unsupported">
+        <source>Your server cannot look up dates in a chat</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-jump-to-date">
+        <source>Jump to a date</source>
+        <extracomment>room page line: asks for a date, then the chat shows that day&apos;s first message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rooms">
+        <source>Rooms</source>
+        <extracomment>Settings, Account: section with Left rooms</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-left-rooms">
+        <source>Left rooms</source>
+        <extracomment>Settings, Account: opens the list of rooms this account left</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-banned">
+        <source>Banned on %1</source>
+        <extracomment>a left room&apos;s line, %1 the date</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-removed">
+        <source>Removed on %1</source>
+        <extracomment>a left room&apos;s line, %1 the date (someone else made us leave)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-on">
+        <source>Left on %1</source>
+        <extracomment>a left room&apos;s line, %1 the date</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rejoin">
+        <source>Rejoin</source>
+        <extracomment>a left room&apos;s menu: join it again (through the join page)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-forget">
+        <source>Forget</source>
+        <extracomment>a left room&apos;s menu: the server forgets it, and it goes from this list</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-forgetting">
+        <source>Forgetting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-rooms-none">
+        <source>No left rooms</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-left-rooms-hint">
+        <source>Rooms you leave on this phone show up here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-newer">
+        <source>Loading newer messages</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (a chat shown at a date)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-date">
+        <source>Looking up the date</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (Jump to a date)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-left-rooms">
+        <source>Loading the left rooms</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (Settings, Left rooms)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-forget">
+        <source>Forgetting the room</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (a left room&apos;s Forget)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

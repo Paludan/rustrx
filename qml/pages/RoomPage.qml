@@ -25,7 +25,8 @@ import "../components"
 // appears when the newest message is in view.
 Page {
     id: page
-    objectName: "room"
+    // a left room's history is no room to send into (pages look for "room")
+    objectName: readOnly ? "left-room" : "room"
 
     property string roomId
     property string roomName
@@ -54,9 +55,17 @@ Page {
     // above it), which neither pages back nor sends receipts until it is
     // in front again and has opened its room anew
     readonly property bool inTimeline: rustrx.openRoomId === roomId
+    // a left room's history, opened from Left rooms (LeftRoomsPage): no
+    // composer, no message menus, no receipts, no room details
+    property bool readOnly
+    // the chat shows the history around a date (jumpToDate), not the newest
+    // messages: nothing is marked read; newer messages page in at the
+    // bottom, and the newest end, a send or the pill bring the live room back
+    property bool focused
 
     Component.onCompleted: {
         rustrx.openRoom(roomId, app.settings.hideChanges)
+        if (readOnly) return
         rustrx.command({ cmd: "image_packs", room_id: roomId })
         // what one may do here (a moderator's Remove, Pin) and the pins
         rustrx.command({ cmd: "room_settings", room_id: roomId })
@@ -72,9 +81,9 @@ Page {
         return false
     }
     Component.onDestruction: {
-        if (composer) composer.saveDraft()
+        if (composer && !readOnly) composer.saveDraft()
         // the room is left: the unread line goes to where reading stopped
-        moveLine()
+        if (!readOnly) moveLine()
         if (rustrx.openRoomId === roomId) rustrx.closeRoom()
     }
 
@@ -101,6 +110,10 @@ Page {
         // a page comes over the chat: the receipt still waiting goes out
         // (the unread line stays until the room is left)
         if (status === PageStatus.Deactivating) sendReceipt()
+        if (status === PageStatus.Active && readOnly) {
+            if (!inTimeline) rustrx.openRoom(roomId, app.settings.hideChanges)
+            return
+        }
         if (status === PageStatus.Active) {
             app.lastRoom = roomId
             app.lastRoomAccount = rustrx.accountKey
@@ -110,6 +123,8 @@ Page {
                 atStart = false
                 paginating = false
                 autoPages = 0
+                focused = false
+                forwarding = false
                 rustrx.openRoom(roomId, app.settings.hideChanges)
             }
             // opened by Answer on an incoming call: join it
@@ -123,6 +138,8 @@ Page {
                 anchor.release()
                 jumpTo(target)
             }
+            // back from Jump to a date (the room's page): to that day
+            takeDateJump()
             // the room's page, one swipe to the right; attached once the
             // transition is over (inside it the stack reports a binding loop)
             if (!infoAttached) attachInfo.start()
@@ -172,7 +189,7 @@ Page {
     }
 
     function readingNow() {
-        return positioned && !readHeld && status === PageStatus.Active && inTimeline
+        return positioned && !readHeld && !focused && !readOnly && status === PageStatus.Active && inTimeline
                 && app.mainActive && rustrx.timeline.count > 0
     }
     // the last read message's row: this visit's receipt, else the unread
@@ -202,7 +219,7 @@ Page {
 
     // the room opened, its messages changed, back from the cover
     function readOnArrival() {
-        if (!positioned) return
+        if (!positioned || focused || readOnly) return
         if (!app.readWhenShown && !receiptHeld && inTimeline && status === PageStatus.Active)
             queueReceipt("", false)
         readSoon()
@@ -412,6 +429,8 @@ Page {
         // a failed page (no network while scrolling up): the next scroll tries again
         onErrorOccurred: if (cmd === "paginate_back") {
             paginating = false
+            // a left room whose history the server keeps from us
+            if (page.readOnly && /403|M_FORBIDDEN/.test(message)) page.historyRefused = true
             // no network while looking for the unread line: open where it is
             if (!page.positioned) { page.seekPages = Tunables.readSeekPages; page.position() }
         }
@@ -463,7 +482,11 @@ Page {
             layer.enabled: app.avatarRadius > 0
             layer.effect: RoundMask { radius: app.avatarRadius }
         }
-        description: rustrx.syncState === "idle"
+        description: page.readOnly
+                     //: under a left room's name, its history opened from Left rooms
+                     //% "Left room, read only"
+                     ? qsTrId("rustrx-la-left-room-read-only")
+                     : rustrx.syncState === "idle"
                      ? qsTrId("rustrx-la-cover-connecting")
                      // one word with the cover's for the same state (0.8 audit, T5)
                      : rustrx.syncState !== "running"
@@ -535,7 +558,7 @@ Page {
         // read as shown: what comes after the last read message; read on
         // opening: the line
         var f = app.readWhenShown ? frontierRow() : markerRow
-        if (f <= 0) { unreadAbove = -1; return }
+        if (f <= 0 || focused || readOnly) { unreadAbove = -1; return }
         // newest first, laid out bottom to top: the row at the view's top
         // edge is the oldest in view
         var top = list.indexAt(list.width / 2, list.contentY + Theme.paddingSmall)
@@ -575,6 +598,32 @@ Page {
             //: the pill that goes back to the first unread message
             //% "↑ Unread"
             text: qsTrId("rustrx-bt-first-unread")
+        }
+    }
+
+    // the chat shows a date's messages (jumpToDate): a pill in the unread
+    // pill's place goes back to the newest ones
+    BackgroundItem {
+        id: newestPill
+        z: 2
+        visible: page.focused
+        anchors { top: header.bottom; horizontalCenter: parent.horizontalCenter }
+        width: newestLabel.implicitWidth + 2 * Theme.paddingLarge
+        height: newestLabel.implicitHeight + Theme.paddingMedium
+        onClicked: page.backToLive()
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Theme.rgba(Theme.highlightBackgroundColor, Theme.opacityHigh)
+        }
+        Label {
+            id: newestLabel
+            anchors.centerIn: parent
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.primaryColor
+            //: the pill that leaves a date's messages for the newest ones
+            //% "↓ Newest"
+            text: qsTrId("rustrx-bt-back-to-newest")
         }
     }
 
@@ -633,15 +682,16 @@ Page {
         spacing: Theme.paddingSmall
         clip: true
 
-        onContentYChanged: { trace.logY(); page.checkMarker(); page.readSoon(); page.maybePaginate(false) }
+        onContentYChanged: { trace.logY(); page.checkMarker(); page.readSoon(); page.maybePaginate(false); page.maybeForward() }
         onOriginYChanged: trace.log("oy")
         onContentHeightChanged: { trace.logContentHeight(); page.feedDeficit() }
         onHeightChanged: { trace.log("h"); page.feedDeficit() }
         Component.onCompleted: page.feedDeficit()
-        onMovementStarted: { page.autoPages = 0; page.touched() }
+        onMovementStarted: { page.autoPages = 0; page.touched(); page.forwardTouched = true }
         onMovementEnded: {
             trace.log("moved")
             page.readSoon()
+            page.maybeForward()
         }
 
         // the oldest end is at the top in this layout: atYBeginning (the
@@ -655,6 +705,7 @@ Page {
         // drafted it attaches: the text goes along as the caption
         PushUpMenu {
             id: pushUp
+            visible: !page.readOnly
             // pictures, videos, files and the location on one page, one step
             // to choose which: videos took the file picker and its folders
             // before (the author's find); three entries keep the thumb's
@@ -807,6 +858,7 @@ Page {
 
             Composer {
                 id: composer
+                visible: !page.readOnly
                 roomId: page.roomId
                 drafts: true
                 typing: true
@@ -824,7 +876,9 @@ Page {
                 // back (every return from a page above, and with every step
                 // of the keyboard's animation): the chat keeps its place
                 autoScroll: false
-                Component.onCompleted: page.composer = composer
+                Component.onCompleted: if (!page.readOnly) page.composer = composer
+                // what was sent is at the newest end
+                onMessageSent: page.backToLive()
                 // the emoji picker (and the stickers with an empty message);
                 // a second tap brings the keyboard back
                 onEmojiClicked: {
@@ -868,6 +922,7 @@ Page {
             onResend: rustrx.command({ cmd: "retry_send", room_id: page.roomId, txn_id: txnId })
             onReactMore: { page.reactMoreText = text; emojiDock.show("react", eventId) }
             onJumpTo: page.jumpTo(eventId)
+            readOnly: page.readOnly
             flash: model.event_id !== undefined && model.event_id === page.flashEventId
             onOpenThread: pageStack.push(Qt.resolvedUrl("ThreadPage.qml"),
                                          { roomId: page.roomId, roomName: page.roomName, rootId: eventId, compose: compose })
@@ -877,7 +932,11 @@ Page {
             enabled: list.count === 0 && !openGrace.running
             // offline the list may be empty for want of a connection, not
             // of messages
-            text: rustrx.syncState === "running" || rustrx.syncState === "idle"
+            text: page.historyRefused
+                  //: a left room's history, opened from Left rooms, that the server does not give
+                  //% "The server does not show you this room's history"
+                  ? qsTrId("rustrx-la-left-history-refused")
+                  : rustrx.syncState === "running" || rustrx.syncState === "idle"
                   //% "No messages yet"
                   ? qsTrId("rustrx-la-no-messages")
                   : qsTrId("rustrx-la-cover-offline")
@@ -1066,6 +1125,152 @@ Page {
         return true
     }
     Timer { id: seekRetry; interval: Tunables.menuCloseMs; onTriggered: page.position() }
+
+    // A left room's history the server does not give (LeftRoomsPage)
+    property bool historyRefused
+
+    // Jump to a date (the room's page, DatePickerDialog): the day's first
+    // message, shown in the middle with the jump's highlight. Where the
+    // loaded messages reach back past that day it is among them; else the
+    // server names the day's first event (event_at_time) and the chat
+    // shows the history around it (focused) until the newest end, a send
+    // or the pill brings the live room back.
+    property real dateJump
+    // the picker's answer may come before or after this page is in front
+    onDateJumpChanged: if (status === PageStatus.Active) takeDateJump()
+    function takeDateJump() {
+        if (dateJump <= 0) return
+        var day = dateJump
+        dateJump = 0
+        anchor.release()
+        jumpToDate(day)
+    }
+    // the day being looked for: its start and the next day's (local ms)
+    property real dateAsked
+    property real dateEnd
+    // the focused rows are on their way (openRoomAt)
+    property bool focusWaiting
+    function jumpToDate(dayStart) {
+        var d = new Date(dayStart)
+        dateAsked = dayStart
+        dateEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+        var at = rustrx.timeline.rowAtTime(dayStart)
+        // a date's history ends before the newest messages: none after the
+        // day in it says nothing
+        if ((at.covered || atStart) && (at.row >= 0 || !focused)) {
+            landOnDate(at.row)
+            return
+        }
+        rustrx.command({ cmd: "event_at_time", room_id: roomId, ts: dayStart })
+    }
+    function landOnDate(row) {
+        var end = dateEnd
+        dateAsked = 0
+        if (row < 0) {
+            //% "No messages on or after that date"
+            Notices.show(qsTrId("rustrx-no-date-nothing-after"), Notice.Short)
+            return
+        }
+        var item = rustrx.timeline.get(row)
+        if (item.ts >= end)
+            //% "Nothing was written that day. This is the next message."
+            Notices.show(qsTrId("rustrx-no-date-next-message"), Notice.Short)
+        jumpTo(item.event_id)
+    }
+    Connections {
+        target: rustrx
+        onEventAtTime: {
+            if (answer.room_id !== page.roomId || answer.asked !== page.dateAsked) return
+            if (!answer.found) {
+                page.dateAsked = 0
+                if (answer.reason === "unsupported")
+                    //% "Your server cannot look up dates in a chat"
+                    Notices.show(qsTrId("rustrx-no-date-unsupported"), Notice.Long)
+                else
+                    Notices.show(qsTrId("rustrx-no-date-nothing-after"), Notice.Short)
+                return
+            }
+            // loaded after all (a page came meanwhile)
+            if (rustrx.timeline.rowOfEvent(answer.event_id) >= 0) {
+                page.landOnDate(rustrx.timeline.rowAtTime(page.dateAsked).row)
+                return
+            }
+            // nothing is read in the old messages, what was waiting goes now
+            page.sendReceipt()
+            page.focused = true
+            page.focusWaiting = true
+            page.focusTarget = answer.event_id
+            page.forwardTouched = false
+            focusGiveUp.restart()
+            page.atStart = false
+            page.paginating = false
+            page.forwarding = false
+            openGrace.restart()
+            rustrx.openRoomAt(page.roomId, answer.event_id, app.settings.hideChanges)
+        }
+        onErrorOccurred: {
+            if (cmd === "event_at_time") page.dateAsked = 0
+            // the history there could not be had: the newest messages again
+            if (cmd === "open_room" && page.focusWaiting) {
+                page.focusWaiting = false
+                page.dateAsked = 0
+                page.backToLive()
+            }
+            if (cmd === "paginate_forward") page.forwarding = false
+        }
+        onPaginatedForward: if (roomId === page.roomId) {
+            page.forwarding = false
+            if (atEnd) page.backToLive(true)
+            else if (list.atYEnd) forwardLater.restart()
+        }
+    }
+    // the focused rows came: to the day's first message. Known by the
+    // event asked for, or by rows reaching back past the day (the event
+    // itself may be one the chat hides); a late full list of the live
+    // timeline is neither
+    property string focusTarget
+    function landFocused() {
+        page.focusWaiting = false
+        focusGiveUp.stop()
+        page.landOnDate(rustrx.timeline.rowAtTime(page.dateAsked).row)
+    }
+    Connections {
+        target: rustrx.timeline
+        onCountChanged: if (page.focusWaiting && rustrx.timeline.count > 0
+                            && (rustrx.timeline.rowOfEvent(page.focusTarget) >= 0
+                                || rustrx.timeline.rowAtTime(page.dateAsked).covered))
+            page.landFocused()
+    }
+    // neither ever came (the room's start, the event hidden): what is there
+    Timer {
+        id: focusGiveUp
+        interval: Tunables.roomOpenGraceMs
+        onTriggered: if (page.focusWaiting && rustrx.timeline.count > 0) page.landFocused()
+    }
+
+    // newer messages of a date's history, at the newest end
+    property bool forwarding
+    // only after the reader moved the chat: the landing itself may lie at
+    // the newest end of what came, and the live room would take its place
+    property bool forwardTouched
+    function maybeForward() {
+        if (!focused || focusWaiting || forwarding || !forwardTouched || !inTimeline || list.count === 0 || !list.atYEnd) return
+        forwarding = true
+        rustrx.command({ cmd: "paginate_forward", room_id: roomId, count: scrollPage })
+    }
+    Timer { id: forwardLater; interval: 0; onTriggered: page.maybeForward() }
+    // the live room again: the newest messages, in view (not when the
+    // newest end was reached by scrolling: the view is there already)
+    function backToLive(atEnd) {
+        if (!focused) return
+        focused = false
+        focusWaiting = false
+        forwarding = false
+        atStart = false
+        paginating = false
+        rustrx.openRoom(roomId, app.settings.hideChanges)
+        if (atEnd !== true) viewAtBeginning("live")
+    }
     Timer { id: flashOff; interval: Tunables.jumpFlashMs * 3; onTriggered: page.flashEventId = "" }
 
     // Silica's PushUpMenu binds _contentDeficit to the list's content height

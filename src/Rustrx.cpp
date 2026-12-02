@@ -1353,6 +1353,15 @@ void Rustrx::askRecentDmPresence(Account *a)
             commandTo(a->key, { { "cmd", "get_presence" }, { "user_id", user } });
 }
 
+void Rustrx::openRoomAt(const QString &roomId, const QString &eventId, bool hideChanges)
+{
+    if (m_openRoomId != roomId || eventId.isEmpty())
+        return;
+    // the live rows go: what comes next is the focused timeline's
+    m_timeline->clear();
+    command({ { "cmd", "open_room" }, { "room_id", roomId }, { "hide_changes", hideChanges }, { "at_event", eventId } });
+}
+
 void Rustrx::closeRoom()
 {
     if (m_openRoomId.isEmpty())
@@ -1896,6 +1905,14 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit draftLoaded(ev.value("room_id").toString(), ev.value("text").toString(), ev.value("thread_root").toString());
     } else if (type == QLatin1String("paginated")) {
         emit paginated(ev.value("room_id").toString(), ev.value("at_start").toBool());
+    } else if (type == QLatin1String("paginated_forward")) {
+        emit paginatedForward(ev.value("room_id").toString(), ev.value("at_end").toBool());
+    } else if (type == QLatin1String("event_at_time")) {
+        emit eventAtTime(ev);
+    } else if (type == QLatin1String("left_rooms")) {
+        emit leftRooms(ev.value("rooms").toList());
+    } else if (type == QLatin1String("forgotten")) {
+        emit roomForgotten(ev.value("room_id").toString());
     } else if (type == QLatin1String("search_results")) {
         emit searchResults(ev);
     } else if (type == QLatin1String("room_search_results")) {

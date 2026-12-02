@@ -94,6 +94,12 @@ public:
     // (a jump needs the event id); no dates, join or state lines, removed
     // or unreadable ones.
     Q_INVOKABLE QVariantList search(const QString &text, int limit) const;
+    // A jump to a date: { row, covered }. row: the oldest message sent at
+    // or after ms (an event with its id; date and unread lines, local
+    // echoes left out), -1 when none is loaded; covered: an older one is
+    // loaded too, so nothing of that time is missing before row.
+    Q_INVOKABLE QVariantMap rowAtTime(double ms) const;
+    static int rowAtTimeIn(const QVariantList &items, qint64 ms, bool *covered);
     static bool searchMatches(const QVariantMap &item, const QString &text);
     // the message a reader has read up to when the row was on screen: the
     // row's own, or the next older one (past dates, the unread line and

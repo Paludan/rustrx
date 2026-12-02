@@ -180,6 +180,52 @@ impl Core {
         Ok(())
     }
 
+    /// The rooms this account left or was removed from, as the store
+    /// knows them (rooms left on this login, or reported left by the
+    /// server since): "left_rooms", the latest left first. Spaces are not
+    /// listed.
+    pub(crate) async fn left_rooms(&self) -> Result<()> {
+        use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
+        use matrix_sdk::ruma::events::StateEventType;
+        let client = self.client().await?;
+        let own = client.user_id().context("no user id")?.to_owned();
+        let dir = self.data_dir.join(AVATAR_DIR);
+        let mut rows = Vec::new();
+        for room in client.rooms() {
+            if !matches!(room.state(), RoomState::Left | RoomState::Banned) || room.is_space() {
+                continue;
+            }
+            let member = match room.get_state_event(StateEventType::RoomMember, own.as_str()).await {
+                Ok(Some(RawAnySyncOrStrippedState::Sync(raw))) => raw_value(&raw),
+                _ => Value::Null,
+            };
+            let avatar = avatar_file(&dir, &room);
+            let avatar = avatar.exists().then(|| avatar.to_string_lossy().into_owned());
+            let mut row = left_room_json(&member, own.as_str());
+            row["room_id"] = json!(room.room_id().as_str());
+            row["name"] = json!(room_name(&room));
+            row["avatar_path"] = json!(avatar);
+            row["alias"] = json!(room.canonical_alias().map(|a| a.to_string()));
+            row["is_dm"] = json!(room.is_direct().await.unwrap_or(false));
+            row["join_rule"] = json!(join_rule_name(room.join_rule().as_ref()));
+            row["via"] = json!(room.room_id().server_name().map(|s| vec![s.to_string()]).unwrap_or_default());
+            rows.push(row);
+        }
+        rows.sort_by_key(|r| std::cmp::Reverse(r["left_ts"].as_u64().unwrap_or(0)));
+        self.emit(json!({"ev": "left_rooms", "rooms": rows}));
+        Ok(())
+    }
+
+    /// A left room forgotten on the server, and so in the store: "forgotten",
+    /// then "left_rooms" again.
+    pub(crate) async fn forget_room(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        room.forget().await?;
+        tracing::info!(room = %room.room_id(), "left room forgotten");
+        self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
+        self.left_rooms().await
+    }
+
     /// An invitation declined and its sender ignored. The sender is the
     /// invitation's own (invite_details), never a name the UI has; one's
     /// own invitation to oneself is only declined. "ignored_users" after.
@@ -726,6 +772,22 @@ pub(crate) fn keyword_of(typed: &str) -> Option<String> {
     (!k.is_empty()).then(|| k.to_owned())
 }
 
+/// A left room's row from the own member event (Null: none stored):
+/// when it was left (`left_ts`, ms; absent when unknown), and whether
+/// someone else removed us (`removed`) or banned us (`banned`).
+pub(crate) fn left_room_json(member: &Value, own: &str) -> Value {
+    let membership = member.pointer("/content/membership").and_then(Value::as_str).unwrap_or("");
+    let gone = membership == "leave" || membership == "ban";
+    let mut row = json!({
+        "banned": membership == "ban",
+        "removed": gone && member.get("sender").and_then(Value::as_str).is_some_and(|s| s != own),
+    });
+    if let Some(ts) = member.get("origin_server_ts").and_then(Value::as_u64).filter(|_| gone) {
+        row["left_ts"] = json!(ts);
+    }
+    row
+}
+
 /// The own member event's content in a room, as the store has it.
 async fn own_member_content(room: &Room) -> Result<Value> {
     use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
@@ -761,6 +823,24 @@ fn member_content_with(current: &Value, field: &str, value: Option<&str>) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A leave's own time and who did it; a join (a store not caught up)
+    /// gives no time.
+    /// Planted-bug: take `origin_server_ts` whatever the membership, or
+    /// call our own leave a removal.
+    #[test]
+    fn a_left_room_says_when_and_how() {
+        let own = "@me:x";
+        let leave = json!({"sender": own, "origin_server_ts": 1700, "content": {"membership": "leave"}});
+        assert_eq!(left_room_json(&leave, own), json!({"banned": false, "removed": false, "left_ts": 1700}));
+        let kick = json!({"sender": "@mod:x", "origin_server_ts": 1800, "content": {"membership": "leave"}});
+        assert_eq!(left_room_json(&kick, own), json!({"banned": false, "removed": true, "left_ts": 1800}));
+        let ban = json!({"sender": "@mod:x", "origin_server_ts": 1900, "content": {"membership": "ban"}});
+        assert_eq!(left_room_json(&ban, own), json!({"banned": true, "removed": true, "left_ts": 1900}));
+        let join = json!({"sender": own, "origin_server_ts": 1600, "content": {"membership": "join"}});
+        assert_eq!(left_room_json(&join, own), json!({"banned": false, "removed": false}));
+        assert_eq!(left_room_json(&Value::Null, own), json!({"banned": false, "removed": false}));
+    }
 
     /// A name for one room changes that field only, and stays a join.
     /// Planted-bug: keep `join_authorised_via_users_server` (a restricted

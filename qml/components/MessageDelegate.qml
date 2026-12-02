@@ -32,9 +32,11 @@ ListItem {
     id: msg
     width: ListView.view.width
     contentHeight: loader.height + Theme.paddingSmall
-    menu: isEvent && !selecting ? contextMenu : null
+    menu: isEvent && !selecting && !readOnly ? contextMenu : null
     enabled: isEvent
 
+    // a left room's history (RoomPage.readOnly): no menu, no reacting or voting
+    property bool readOnly
     // several messages being chosen (SelectPage): a tap anywhere on the
     // row chooses it or lets it go, nothing in it opens
     property bool selecting
@@ -259,6 +261,7 @@ ListItem {
     property var pollSent: null
     onPollAnswersChanged: pollSent = null
     function pollVote(id) {
+        if (readOnly) return
         var max = model.max_selections > 1 ? model.max_selections : 1
         var picked = [id]
         if (max > 1) {
@@ -1643,7 +1646,7 @@ ListItem {
                     }
                     MouseArea {
                         anchors { fill: parent; margins: -Theme.paddingSmall }
-                        onClicked: rustrx.command({ cmd: "react", room_id: roomId, event_id: msg.eventId, key: modelData.key })
+                        onClicked: if (!msg.readOnly) rustrx.command({ cmd: "react", room_id: roomId, event_id: msg.eventId, key: modelData.key })
                         onPressAndHold: pageStack.push(Qt.resolvedUrl("../pages/ReactionsPage.qml"),
                                                        { roomId: roomId, reactions: reactionList, startKey: modelData.key })
                     }

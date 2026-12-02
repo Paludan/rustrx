@@ -327,6 +327,47 @@ private slots:
         QCOMPARE(m.search("noon", 10).at(0).toMap().value("sender_name").toString(), QString("Ann"));
     }
 
+    // A jump to a date lands on the day's oldest sent message: not a date
+    // line, not a local echo; covered only when an older message is in.
+    // Planted-bugs: stop at the first row at or after the time (the
+    // newest of the day, d, is taken), count the date line as a message
+    // (covered without an older message), compare with > (a message at
+    // the very start of the day is passed over).
+    void dateJumpFindsTheDaysFirstMessage()
+    {
+        auto at = [](const QString &id, qint64 ts) {
+            QVariantMap v = msg(id);
+            v.insert("ts", ts);
+            return v;
+        };
+        QVariantMap echo = at("e", 3000);
+        echo.remove("event_id");
+        QVariantMap date { { "id", "dl" }, { "kind", "date" }, { "ts", 500 } };
+        // newest first: e (echo), d, c, b at the day's start, a the day before
+        QVariantList items { echo, at("d", 2500), at("c", 2100), at("b", 2000), date, at("a", 1000) };
+        bool covered = false;
+        QCOMPARE(TimelineModel::rowAtTimeIn(items, 2000, &covered), 3);
+        QVERIFY(covered);
+        QCOMPARE(TimelineModel::rowAtTimeIn(items, 2001, &covered), 2);
+        QVERIFY(covered);
+        // nothing that day or later: none, but the time is covered
+        QCOMPARE(TimelineModel::rowAtTimeIn(items, 2600, &covered), -1);
+        QVERIFY(covered);
+        // before everything loaded: the oldest row, not covered
+        QCOMPARE(TimelineModel::rowAtTimeIn(items, 900, &covered), 5);
+        QVERIFY(!covered);
+        QCOMPARE(TimelineModel::rowAtTimeIn({ date, echo }, 100, &covered), -1);
+        QVERIFY(!covered);
+        // setItems takes them oldest first
+        QVariantList oldestFirst;
+        for (int i = items.size() - 1; i >= 0; --i)
+            oldestFirst << items.at(i);
+        TimelineModel m;
+        m.setItems(oldestFirst);
+        QCOMPARE(m.rowAtTime(2000).value("row").toInt(), 3);
+        QCOMPARE(m.rowAtTime(2000).value("covered").toBool(), true);
+    }
+
     // the deltas end where the whole list would have
     void sameAsWholeList()
     {

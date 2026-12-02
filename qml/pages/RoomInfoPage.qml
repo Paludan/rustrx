@@ -283,6 +283,30 @@ Page {
                     text: qsTrId("rustrx-bt-room-search")
                     onClicked: pageStack.push(Qt.resolvedUrl("RoomSearchPage.qml"), { roomId: roomId, roomName: info.name || "" })
                 }
+                // the chat at a day: Silica's date picker, as the calendar
+                // asks for one; the room's page jumps there (RoomPage.jumpToDate)
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-date"
+                    iconSize: Theme.iconSizeMedium
+                    enabled: rustrx.openRoomId === roomId
+                    //: room page line: asks for a date, then the chat shows that day's first message
+                    //% "Jump to a date"
+                    text: qsTrId("rustrx-bt-jump-to-date")
+                    onClicked: {
+                        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+                        if (!r) return
+                        var obj = pageStack.animatorPush("Sailfish.Silica.DatePickerDialog",
+                                                         { date: new Date(), acceptDestination: r,
+                                                           acceptDestinationAction: PageStackAction.Pop })
+                        obj.pageCompleted.connect(function (dialog) {
+                            dialog.accepted.connect(function () {
+                                r.dateJump = new Date(dialog.year, dialog.month - 1, dialog.day).getTime()
+                            })
+                        })
+                    }
+                }
                 // the room's pictures and videos in a grid, its files in a
                 // list (MediaPage; the author's ask, 0.8.7)
                 LinkRow {

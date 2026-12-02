@@ -540,6 +540,18 @@ SilicaFlickable {
             }
         }
 
+        // the rooms this account left: to read, rejoin or forget (LeftRoomsPage)
+        //: Settings, Account: section with Left rooms
+        //% "Rooms"
+        SectionHeader { text: qsTrId("rustrx-se-rooms") }
+        LinkRow {
+            objectName: "left-rooms"
+            //: Settings, Account: opens the list of rooms this account left
+            //% "Left rooms"
+            text: qsTrId("rustrx-he-left-rooms")
+            onClicked: pageStack.push(Qt.resolvedUrl("../LeftRoomsPage.qml"))
+        }
+
         // how the account talks to its server
         //% "Connection"
         SectionHeader { text: qsTrId("rustrx-se-connection") }

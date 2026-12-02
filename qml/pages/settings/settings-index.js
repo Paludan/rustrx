@@ -18,6 +18,7 @@ var entries = [
     { key: "link-device", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-keys-devices"], label: "rustrx-he-link-device", texts: [], when: "rustrx.deviceLogin" },
     { key: "change-password", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-account-management"], label: "rustrx-bt-change-password", texts: [], when: "tab.manageUrl.length > 0 || tab.accountOptions.change_password === true" },
     { key: "manage-account", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-account-management"], label: "rustrx-bt-manage-account", texts: [], when: "tab.manageUrl.length > 0" },
+    { key: "left-rooms", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-rooms"], label: "rustrx-he-left-rooms", texts: [], when: "" },
     { key: "classic-sync", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-connection"], label: "rustrx-la-classic-sync", texts: ["rustrx-la-classic-sync-hint"], when: "" },
     { key: "debug-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-la-debug-log", texts: ["rustrx-la-debug-log-hint"], when: "" },
     { key: "share-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-bt-share-log", texts: ["rustrx-la-share-log-hint"], when: "" },

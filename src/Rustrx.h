@@ -458,6 +458,10 @@ public:
     // hideChanges: joins, leaves and room changes stay out of its timeline
     // (Settings > App > Behaviour; the core's hidden_change)
     Q_INVOKABLE void openRoom(const QString &roomId, bool hideChanges = false);
+    // the open room's history around an event instead of its newest
+    // messages (a jump to a date): the rows go at once, the next ones are
+    // the history there; openRoom brings the newest messages back
+    Q_INVOKABLE void openRoomAt(const QString &roomId, const QString &eventId, bool hideChanges = false);
     Q_INVOKABLE void closeRoom();
     // emotes: the custom emoji the text uses, shortcode to mxc address
     // threadRoot: into that thread
@@ -663,6 +667,13 @@ signals:
     void dmReady(const QString &roomId, const QString &userId);
     void joined(const QString &roomId);
     void paginated(const QString &roomId, bool atStart);
+    // newer history of a room opened at an event (paginate_forward)
+    void paginatedForward(const QString &roomId, bool atEnd);
+    // the server's event for a time, or why there is none (event_at_time)
+    void eventAtTime(const QVariantMap &answer);
+    // the rooms this account left (left_rooms), and one forgotten
+    void leftRooms(const QVariantList &rooms);
+    void roomForgotten(const QString &roomId);
     // a room's draft from the store, as the room opens
     void draftLoaded(const QString &roomId, const QString &text, const QString &threadRoot);
     void mediaExported(const QString &eventId, const QString &path);

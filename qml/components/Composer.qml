@@ -60,6 +60,9 @@ Column {
     property bool restoring
 
     signal emojiClicked()
+    // a message or command went out (the room page then shows the newest
+    // messages again, where it showed a date's)
+    signal messageSent()
 
     // the custom emoji a text uses, shortcode to address, for its HTML
     function emotesIn(text) {
@@ -250,6 +253,7 @@ Column {
             if (app.sendTyping) rustrx.command({ cmd: "typing", room_id: roomId, typing: false })
         }
         input.forceActiveFocus()
+        messageSent()
     }
 
     // the room's settings (room_settings), {} until they are there
