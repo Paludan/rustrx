@@ -96,6 +96,15 @@ QtObject {
     // image viewer: largest pinch zoom, double tap zoom
     readonly property real imageMaxZoom: 6
     readonly property real imageTapZoom: 2.5
+    // a swipe down on the whole picture leaves it (the author's spec, as
+    // Jolla Gallery): past this share of the page's height, or let go
+    // faster than imageLeaveFlick (pixels a second, times Theme.pixelRatio);
+    // the picture fades as it goes down, to imageLeaveFade at that share;
+    // short of both it goes back up in imageSpringBackMs
+    readonly property real imageLeaveShare: 0.25
+    readonly property real imageLeaveFlick: 1000
+    readonly property real imageLeaveFade: 0.3
+    readonly property int imageSpringBackMs: 200
 
     // favourite glow (Settings: highlight favourites)
     // row band opacity at rest, plus this much at the top of a breath

@@ -1526,3 +1526,54 @@ def test_sender_name_tap_mentions_at_the_cursor():
     assert "addPicked(s.user_id, name)" in pick[:pick.index("\n    }\n")]
     for page in ("RoomPage.qml", "ThreadPage.qml"):
         assert "page.composer.mention(userId, name)" in code(ROOT / "qml/pages" / page), page
+
+
+def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
+    """The picture viewer (the author, 12-02): a swipe down on a whole
+    picture leaves, as Jolla Gallery; Save is in a push-up menu; a zoomed
+    picture pans. Planted-bug: put the Translate on the flickable (the
+    picture went at half the finger's speed on the C2), arm a zoomed
+    picture or one with the menu open, take Silica's verticalVelocity for
+    the flick (meaningless with every step set back) or the fastest
+    window instead of the newest, pop without the
+    once-only guard, leave contentY below the top after a zoom out, or
+    bring back the pull-down menu."""
+    s = code(ROOT / "qml/pages/ImagePage.qml")
+    assert "PullDownMenu" not in s and "FullscreenContentPage" not in s
+    menu = s[s.index("PushUpMenu {"):]
+    menu = menu[:menu.index("\n                }\n")]
+    assert 'qsTrId("rustrx-me-save")' in menu and "rustrx.exportMedia(page.roomId, slide.eventId)" in menu
+    flick = s[s.index("SilicaFlickable {"):s.index("PushUpMenu {")]
+    assert "topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0" in flick
+    assert "transform" not in flick
+    assert "onContentYChanged: if (dragging && slide.leaveArmed) slide.follow(-contentY)" in flick
+    drag = flick[flick.index("onDraggingChanged:"):flick.index("onFlickStarted:")]
+    assert "slide.leaveArmed = topMargin > 0" in drag
+    assert "if (!slide.endDrop() || !page.leave()) springBack.start()" in drag
+    assert "onFlickStarted: if (slide.drop > 0) cancelFlick()" in flick
+    spring = flick[flick.index("id: springBack"):]
+    spring = spring[:spring.index("}")]
+    assert "target: slide" in spring and 'property: "drop"' in spring and "to: 0" in spring
+    assert "duration: Tunables.imageSpringBackMs" in spring
+    assert re.search(r"opacity: slide\.leaveArmed \? 1 - \(1 - Tunables\.imageLeaveFade\) \* Math\.min\(1, slide\.drop / slide\.leaveLine\) : 1", flick)
+    # the pictures move, all three, by the one Translate
+    assert re.search(r"Translate \{\s*id: shift\s*y: slide\.leaveArmed \? slide\.drop \+ Math\.min\(0, flick\.contentY\) : 0\s*\}", s)
+    for ident in ("image", "deep", "gif"):
+        assert re.search(r"id: %s\s*transform: shift" % ident, s), ident
+    end = s[s.index("function endDrop()"):]
+    end = end[:end.index("\n            }\n")]
+    assert "verticalVelocity" not in end and "now - movedTime > 100 ? 0" in end
+    # the newest window, not the fastest: a turn back up at the end stays
+    assert "window >= 20 ? (drop - sampleDrop) * 1000 / window : dropSpeed" in end and "Math.max(dropSpeed" not in end
+    assert "!pinching && (drop > leaveLine || speed > Tunables.imageLeaveFlick * Theme.pixelRatio)" in end
+    assert "leaveLine: flick.height * Tunables.imageLeaveShare" in s
+    leave = s[s.index("function leave()"):]
+    leave = leave[:leave.index("\n    }\n")]
+    assert "if (leaving || status !== PageStatus.Active) return false" in leave and "pageStack.pop()" in leave
+    assert "if (!slide.zoomed && contentY < 0) contentY = 0" in s and "onPinchFinished: flick.settle()" in s
+    pinch = s[s.index("onPinchStarted:"):s.index("onPinchUpdated:")]
+    assert "slide.leaveArmed = false" in pinch and "slide.drop = 0" in pinch
+    t = read("qml/singletons/Tunables.qml")
+    for name, value in (("imageLeaveShare", "0.25"), ("imageLeaveFlick", "1000"),
+                        ("imageLeaveFade", "0.3"), ("imageSpringBackMs", "200")):
+        assert re.search(r"property (real|int) %s: %s\n" % (name, re.escape(value)), t), name

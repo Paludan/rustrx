@@ -23,8 +23,10 @@ import "../components"
 // right goes to the next older or newer picture of the list it was opened
 // from (the chat, a thread, Media and files), as Jolla Gallery's full
 // screen view goes through its grid. A zoomed picture pans; it zooms out
-// before a swipe moves on. Only the picture shown fetches its full file;
-// the one coming in during a swipe shows what is already there.
+// before a swipe moves on. A swipe down on the whole picture leaves, as in
+// Jolla Gallery; a swipe up opens the menu (Save). Only the picture shown
+// fetches its full file; the one coming in during a swipe shows what is
+// already there.
 Page {
     id: page
 
@@ -45,6 +47,15 @@ Page {
     property string exportingId
     // on the picture opened (no fetch for the one shown before that)
     property bool opened
+    // the swipe down took it: once
+    property bool leaving
+
+    function leave() {
+        if (leaving || status !== PageStatus.Active) return false
+        leaving = true
+        pageStack.pop()
+        return true
+    }
 
     // A photo is decoded at most this large, not whole: a 12 MP one took
     // 48 MB and its texture as much again, a 50 MP one was past many GPUs'
@@ -188,6 +199,56 @@ Page {
             readonly property bool zoomed: flick.contentWidth > flick.width + 1
             readonly property bool pinching: pinchArea.pinch.active
 
+            // The swipe down that leaves. The picture has room above it
+            // (topMargin), where a drag moves it one to one; with a push-up
+            // menu Silica sets contentY back to the top after every step (C2:
+            // without the menu it stayed), so the finger's way down is taken
+            // from the step (follow) and the picture is moved by that itself
+            // (drop, the Translate `shift` on the pictures; on the flickable
+            // it moved the finger's own coordinates and the picture went at
+            // half the finger's speed). Taken at the drag's start: whole, no
+            // pinch, the menu shut.
+            property bool leaveArmed
+            property real drop
+            readonly property real leaveLine: flick.height * Tunables.imageLeaveShare
+            // its speed down (pixels a second) over the last 50 ms or more
+            property real dropSpeed
+            property real sampleDrop
+            property double sampleTime
+            property double movedTime
+            Translate {
+                id: shift
+                y: slide.leaveArmed ? slide.drop + Math.min(0, flick.contentY) : 0
+            }
+            function follow(down) {
+                // 0: Silica setting it back, the finger is where it was
+                if (down === 0) return
+                var now = Date.now()
+                drop = Math.max(0, down)
+                movedTime = now
+                if (now - sampleTime >= 50) {
+                    dropSpeed = (drop - sampleDrop) * 1000 / (now - sampleTime)
+                    sampleDrop = drop
+                    sampleTime = now
+                }
+            }
+            function startDrop() {
+                drop = 0
+                dropSpeed = 0
+                sampleDrop = 0
+                sampleTime = Date.now()
+                movedTime = sampleTime
+            }
+            // let go: far enough, or still moving fast down at the end, it leaves
+            function endDrop() {
+                var now = Date.now()
+                var window = now - sampleTime
+                // the newest steps, so a turn back up at the end does not leave
+                var speed = now - movedTime > 100 ? 0
+                          : window >= 20 ? (drop - sampleDrop) * 1000 / window : dropSpeed
+                return drop > 0 && !pinching && (drop > leaveLine || speed > Tunables.imageLeaveFlick * Theme.pixelRatio)
+            }
+
             // zoomed past what fitSize holds, once: the larger decode stays
             // while the picture is shown
             property bool deepWanted
@@ -233,14 +294,49 @@ Page {
                 // a turn of the phone starts over at the whole picture
                 onWidthChanged: zoomTo(1, Qt.point(0, 0))
                 onHeightChanged: zoomTo(1, Qt.point(0, 0))
+                topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0
+                opacity: slide.leaveArmed ? 1 - (1 - Tunables.imageLeaveFade) * Math.min(1, slide.drop / slide.leaveLine) : 1
+
+                onContentYChanged: if (dragging && slide.leaveArmed) slide.follow(-contentY)
+                onDraggingChanged: {
+                    if (dragging) {
+                        springBack.stop()
+                        slide.leaveArmed = topMargin > 0
+                        slide.startDrop()
+                    } else if (slide.drop > 0) {
+                        if (contentY < 0) contentY = 0
+                        if (!slide.endDrop() || !page.leave()) springBack.start()
+                    } else {
+                        // up, into the menu
+                        slide.leaveArmed = false
+                    }
+                }
+                // the let-go's own flick would carry it on: the spring or the leave has it
+                onFlickStarted: if (slide.drop > 0) cancelFlick()
+                NumberAnimation {
+                    id: springBack
+                    target: slide
+                    property: "drop"
+                    to: 0
+                    duration: Tunables.imageSpringBackMs
+                    easing.type: Easing.OutQuad
+                    onStopped: if (!flick.dragging && !page.leaving) slide.leaveArmed = false
+                }
 
                 function zoomTo(factor, at) {
                     var f = Math.max(1, Math.min(Tunables.imageMaxZoom, factor))
                     resizeContent(width * f, height * f, at)
+                    settle()
+                }
+                // within bounds; a whole picture right at the top, not lower
+                // in the room the swipe down has above it
+                function settle() {
                     returnToBounds()
+                    if (!slide.zoomed && contentY < 0) contentY = 0
                 }
 
-                PullDownMenu {
+                PushUpMenu {
+                    id: pushUp
                     MenuItem {
                         //: a picture's, video's or file's menu: a copy into Pictures, Videos, Music, Documents or Downloads
                         //% "Save"
@@ -252,6 +348,7 @@ Page {
 
                 Image {
                     id: image
+                    transform: shift
                     width: flick.contentWidth
                     height: flick.contentHeight
                     fillMode: Image.PreserveAspectFit
@@ -268,7 +365,13 @@ Page {
                         id: pinchArea
                         anchors.fill: parent
                         property real startZoom: 1
-                        onPinchStarted: startZoom = flick.contentWidth / flick.width
+                        onPinchStarted: {
+                            startZoom = flick.contentWidth / flick.width
+                            // a pinch is no swipe down
+                            springBack.stop()
+                            slide.drop = 0
+                            slide.leaveArmed = false
+                        }
                         onPinchUpdated: {
                             // follow the fingers as they move, zoom around their centre
                             flick.contentX += pinch.previousCenter.x - pinch.center.x
@@ -276,7 +379,7 @@ Page {
                             var f = Math.max(1, Math.min(Tunables.imageMaxZoom, startZoom * pinch.scale))
                             flick.resizeContent(flick.width * f, flick.height * f, pinch.center)
                         }
-                        onPinchFinished: flick.returnToBounds()
+                        onPinchFinished: flick.settle()
                         MouseArea {
                             anchors.fill: parent
                             onDoubleClicked: flick.zoomTo(flick.contentWidth > flick.width ? 1 : Tunables.imageTapZoom,
@@ -288,6 +391,7 @@ Page {
                 // the same picture decoded larger, for a deep zoom
                 Image {
                     id: deep
+                    transform: shift
                     width: flick.contentWidth
                     height: flick.contentHeight
                     visible: status === Image.Ready
@@ -304,6 +408,7 @@ Page {
                 // size; only the one shown
                 AnimatedImage {
                     id: gif
+                    transform: shift
                     width: flick.contentWidth
                     height: flick.contentHeight
                     visible: status === Image.Ready
