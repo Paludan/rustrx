@@ -48,6 +48,7 @@ ListItem {
     menu: Component {
         ContextMenu {
             MenuItem {
+                //% "Take a photo"
                 text: qsTrId("rustrx-me-take-photo")
                 onClicked: item.takePhoto()
             }

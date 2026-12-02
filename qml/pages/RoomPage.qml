@@ -648,35 +648,22 @@ Page {
         // drafted it attaches: the text goes along as the caption
         PushUpMenu {
             id: pushUp
-            // pictures and videos through Sailfish's gallery pickers, one
-            // step to choose which: videos took the file picker and its
-            // folders before (the author's find; four entries are what one
-            // thumb's swipe reaches, so not a fifth)
+            // pictures, videos, files and the location on one page, one step
+            // to choose which: videos took the file picker and its folders
+            // before (the author's find); three entries keep the thumb's
+            // reach short (the author: four is already a long way)
             MenuItem {
-                //% "Attach a picture or video"
-                text: page.hasDraft ? qsTrId("rustrx-me-attach-media")
-                                    //% "Send a picture or video"
-                                    : qsTrId("rustrx-me-send-media")
+                //% "Attach media or a file"
+                text: page.hasDraft ? qsTrId("rustrx-me-attach-media-or-file")
+                //% "Send media or file"
+                                    : qsTrId("rustrx-me-send-media-or-file")
                 onClicked: pageStack.push(mediaChoice)
             }
             MenuItem {
-                //% "Attach a file"
-                text: page.hasDraft ? qsTrId("rustrx-me-attach-file")
-                //% "Send a file"
-                                    : qsTrId("rustrx-me-send-file")
-                onClicked: {
-                    var picker = pageStack.push(filePicker)
-                    picker.selectedContentPropertiesChanged.connect(function () {
-                        if (picker.selectedContentProperties.filePath)
-                            rustrx.sendFile(roomId, picker.selectedContentProperties.filePath, page.takeCaption())
-                    })
-                }
-            }
-            MenuItem {
-                //% "Attach a photo"
-                text: page.hasDraft ? qsTrId("rustrx-me-attach-photo")
-                //% "Take a photo"
-                                    : qsTrId("rustrx-me-take-photo")
+                //% "Attach a photo or video"
+                text: page.hasDraft ? qsTrId("rustrx-me-attach-photo-or-video")
+                //% "Take a photo or video"
+                                    : qsTrId("rustrx-me-take-photo-or-video")
                 onClicked: {
                     var cam = pageStack.push(Qt.resolvedUrl("CameraPage.qml"))
                     cam.captured.connect(function (path) { rustrx.sendFile(roomId, path, page.takeCaption()) })
@@ -915,21 +902,32 @@ Page {
                 rustrx.sendFile(roomId, picker.selectedContent.get(i).filePath, caption)
         })
     }
+    // the file picker in this page's place; the file chosen is sent, the
+    // composer's text its caption
+    function pickFile() {
+        var picker = pageStack.replace(filePicker)
+        picker.selectedContentPropertiesChanged.connect(function () {
+            if (picker.selectedContentProperties.filePath)
+                rustrx.sendFile(roomId, picker.selectedContentProperties.filePath, page.takeCaption())
+        })
+    }
     Component {
         id: mediaChoice
         Page {
             Column {
                 width: parent.width
                 PageHeader {
-                    title: page.hasDraft ? qsTrId("rustrx-me-attach-media") : qsTrId("rustrx-me-send-media")
+                    title: page.hasDraft ? qsTrId("rustrx-me-attach-media-or-file") : qsTrId("rustrx-me-send-media-or-file")
                 }
-                // and one's place: the push-up menu has its four entries
                 Repeater {
                     model: [
                         //% "Pictures"
                         { videos: false, text: qsTrId("rustrx-la-media-pictures"), icon: "image://theme/icon-m-image" },
                         //% "Videos"
                         { videos: true, text: qsTrId("rustrx-la-media-videos"), icon: "image://theme/icon-m-video" },
+                        //: the attachment choice: any file, through the file picker
+                        //% "Files"
+                        { file: true, text: qsTrId("rustrx-la-media-files"), icon: "image://theme/icon-m-document" },
                         //: the attachment choice: send where you are now
                         //% "Location"
                         { location: true, text: qsTrId("rustrx-la-media-location"), icon: "image://theme/icon-m-location" }
@@ -939,7 +937,8 @@ Page {
                         width: parent.width
                         height: Theme.itemSizeMedium
                         onClicked: modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
-                                                      : page.pickMedia(modelData.videos)
+                                   : modelData.file ? page.pickFile()
+                                   : page.pickMedia(modelData.videos)
                         Icon {
                             id: choiceIcon
                             x: Theme.horizontalPageMargin

@@ -214,9 +214,11 @@ and a message's long-press menu can be put in your own order.
   keyboard" makes Enter send while the slide-out keyboard is open
   (Shift+Enter is then a new line), or Ctrl+Enter send; Off by default.
   Up in an empty message field edits your last message.
-- A push-up menu to take a photo (autofocus, a preview before sending), send
-  a picture, video or file, send your location (with its accuracy, no
-  map), or record a voice message (Ogg/Opus): recording
+- A push-up menu with three entries: "Send media or file" (pictures,
+  videos, a file or your location, with its accuracy, no map, on one
+  page), "Take a photo or video" (autofocus, a photo/video switch beside
+  the shutter, a preview before sending), and "Record a voice message"
+  (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,
   and a pause leaves no gap in the file. Pictures go out upright and scaled
   down, with the composer text as caption and a blurhash for the others'
@@ -384,6 +386,13 @@ Media:
 - "Make custom emoji" from a picture: from a picture's menu in the chat,
   or from the gallery on Settings > Account. A square crop, a shortcode,
   at most 256 px, into your own pack (thanks dodoradio).
+- The camera records videos too: "Take a photo or video" in the push-up
+  menu, a photo/video switch beside the shutter as in Jolla's camera, the
+  time at the top while recording. A recorded video goes out as one from
+  the gallery: metadata stripped, smaller when the setting asks for it.
+- The push-up menu has three entries instead of four: "Send a file" is a
+  row on the "Send media or file" page, beside Pictures, Videos and
+  Location.
 
 Chats:
 
@@ -391,8 +400,8 @@ Chats:
   tap still opens it (thanks doctorflynt).
 - "Select" in a message's menu: select several messages to forward,
   delete or copy together.
-- "Location" in the push-up menu sends where you are, with its accuracy,
-  no map. A location in the chat shows its coordinates, and a tap opens
+- "Location" on the push-up menu's media page sends where you are, with
+  its accuracy, no map. A location in the chat shows its coordinates, and a tap opens
   it.
 - Status: Settings > Account > Status (Automatic, Online, Away, Offline)
   and a status message. A person's page shows their status, and a direct

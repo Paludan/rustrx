@@ -19,6 +19,7 @@ Requires:   qt5-qtdeclarative-import-multimedia
 Requires:   qt5-qtdeclarative-import-sensors
 # QtPositioning: sending where one is (LocationPage)
 Requires:   qt5-qtdeclarative-import-positioning
+Requires:   gstreamer1.0-tools
 Requires:   nemo-qml-plugin-configuration-qt5
 Requires:   sailfish-components-webview-qt5
 Requires:   sailfishshare-components

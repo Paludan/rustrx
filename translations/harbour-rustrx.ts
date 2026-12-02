@@ -151,6 +151,10 @@
         <source>Could not take the photo</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-no-record-failed">
+        <source>Could not record the video</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-log-cleared">
         <source>Debug log deleted, with its copies in Downloads</source>
         <translation type="unfinished"></translation>
@@ -300,8 +304,8 @@
         <source>Take a photo</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-send-file">
-        <source>Send a file</source>
+    <message id="rustrx-me-take-photo-or-video">
+        <source>Take a photo or video</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-replying-to">
@@ -1692,12 +1696,8 @@
         <extracomment>%1 the shortcode a custom emoji got in the user&apos;s own pack</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-attach-file">
-        <source>Attach a file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-me-attach-photo">
-        <source>Attach a photo</source>
+    <message id="rustrx-me-attach-photo-or-video">
+        <source>Attach a photo or video</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-attach-voice">
@@ -3676,12 +3676,12 @@
         <source>Videos</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-attach-media">
-        <source>Attach a picture or video</source>
+    <message id="rustrx-me-attach-media-or-file">
+        <source>Attach media or a file</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-send-media">
-        <source>Send a picture or video</source>
+    <message id="rustrx-me-send-media-or-file">
+        <source>Send media or file</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-send-picture">
@@ -4596,6 +4596,11 @@
     <message id="rustrx-la-media-location">
         <source>Location</source>
         <extracomment>the attachment choice: send where you are now</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-files">
+        <source>Files</source>
+        <extracomment>the attachment choice: any file, through the file picker</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-send-location">

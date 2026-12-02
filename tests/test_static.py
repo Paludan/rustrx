@@ -1316,3 +1316,28 @@ def test_location_row_shows_the_place_not_the_body():
     Planted-bug: model.body first again."""
     s = code(ROOT / "qml/components/MessageDelegate.qml")
     assert re.search(r'if \(msgType === "location"\) return \(Markup\.placeText\(model\.geo_uri\) \|\| model\.body \|\| ""\)', s)
+
+
+def test_room_pulley_has_three_entries_and_files_in_the_picker():
+    """The author's 0.8.7 spec: three push-up entries (media or file,
+    photo or video, voice; four is already a long thumb's way), the file
+    picker a row on the media page, and the camera's video mode only for
+    a room, its recording sent as the photo is. Planted-bug: put "Send a
+    file" back in the pulley, drop the Files row, or offer the video mode
+    when taking a profile picture."""
+    s = code(ROOT / "qml/pages/RoomPage.qml")
+    menu = s[s.index("PushUpMenu {"):s.index("footer: Item {")]
+    assert menu.count("MenuItem {") == 3
+    ids = re.findall(r'qsTrId\("([^"]+)"\)', menu)
+    assert ids == ["rustrx-me-attach-media-or-file", "rustrx-me-send-media-or-file",
+                   "rustrx-me-attach-photo-or-video", "rustrx-me-take-photo-or-video",
+                   "rustrx-me-attach-voice", "rustrx-me-record-voice"], ids
+    choice = s[s.index("id: mediaChoice"):s.index("id: filePicker")]
+    assert 'qsTrId("rustrx-la-media-files")' in choice and "page.pickFile()" in choice
+    pick = s[s.index("function pickFile()"):]
+    pick = pick[:pick.index("\n    }\n")]
+    assert "pageStack.replace(filePicker)" in pick and "rustrx.sendFile(" in pick
+    cam = code(ROOT / "qml/pages/CameraPage.qml")
+    assert 'page.mode === "send"' in cam
+    assert "page.shotIsVideo = true" in cam and "page.shotPath = path" in cam
+    assert "page.captured(shotPath)" in cam

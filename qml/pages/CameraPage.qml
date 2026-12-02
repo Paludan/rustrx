@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import QtMultimedia 5.6
 import QtSensors 5.2
+import Nemo.KeepAlive 1.2
 import "../components"
 
 // Take one photo: continuous autofocus in the viewfinder, a tap focuses on
@@ -26,6 +27,8 @@ import "../components"
 // Send (Use, for a picture). The page closes after Send; `captured` has the
 // file. A room's photo by default; one's own picture opens on the front
 // camera (the author's wish, 0.8), with a switch to the other side.
+// For a room it records a video too (0.8.7): a mode switch left of the
+// shutter, as in Jolla's camera; the shutter starts and stops the recording.
 Page {
     id: page
     // the viewfinder is laid out for portrait
@@ -40,6 +43,17 @@ Page {
 
     property string shotPath
     property bool shotPending
+    // video instead of a photo; only for a room (a picture is a photo)
+    property bool recordVideo
+    readonly property bool recording: camera.videoRecorder.recorderState === CameraRecorder.RecordingState
+    // a recording started and its file not yet closed
+    property bool recordPending
+    property bool shotIsVideo
+    property double recordStart
+    property int recordSecs
+    readonly property bool cameraReady: recordVideo
+                                        ? camera.videoRecorder.recorderStatus >= CameraRecorder.LoadedStatus
+                                        : camera.imageCapture.ready
     // how the phone is held, as stock's CaptureOverlay counts it
     property int heldTurn: 0
 
@@ -58,7 +72,8 @@ Page {
 
     OrientationSensor {
         id: orientationSensor
-        active: shotPath.length === 0
+        // the video's turn is the one at its start
+        active: shotPath.length === 0 && !recording
         onReadingChanged: {
             switch (reading.orientation) {
             case OrientationReading.TopUp: heldTurn = 0; break
@@ -74,6 +89,11 @@ Page {
     // that cannot (fixed-focus front cameras) or never answers is not waited
     // for longer than Tunables.focusLockMs, so "Focusing…" always ends
     function trigger() {
+        if (recordVideo) {
+            if (recording) camera.videoRecorder.stop()
+            else startRecording()
+            return
+        }
         if (shotPending || !camera.imageCapture.ready) return
         shotPending = true
         var fixed = camera.focus.focusMode === Camera.FocusInfinity || camera.focus.focusMode === Camera.FocusHyperfocal
@@ -92,6 +112,40 @@ Page {
         camera.imageCapture.captureToLocation(StandardPaths.pictures)
     }
 
+    // into Videos, named as Jolla's camera names its videos
+    function startRecording() {
+        if (recordPending || !cameraReady) return
+        camera.videoRecorder.outputLocation = StandardPaths.videos + "/"
+                + Qt.formatDateTime(new Date(), "yyyyMMdd_hhmmss") + ".mp4"
+        recordPending = true
+        camera.videoRecorder.record()
+    }
+
+    function switchMode() {
+        if (recordPending) return
+        lockWait.stop()
+        shotPending = false
+        viewfinderFocus.reset()
+        recordVideo = !recordVideo
+    }
+
+    // a recording stops when the page or the app is left (stock does too);
+    // the file stays in Videos
+    onStatusChanged: if (status === PageStatus.Deactivating && recording) camera.videoRecorder.stop()
+    Connections {
+        target: Qt.application
+        onStateChanged: if (Qt.application.state !== Qt.ApplicationActive && page.recording) camera.videoRecorder.stop()
+    }
+    // the screen stays on while recording, as in Jolla's camera
+    DisplayBlanking { preventBlanking: page.recording }
+    onRecordingChanged: if (recording) { recordStart = Date.now(); recordSecs = 0 }
+    Timer {
+        running: page.recording
+        interval: 1000
+        repeat: true
+        onTriggered: page.recordSecs = Math.floor((Date.now() - page.recordStart) / 1000)
+    }
+
     function switchCamera() {
         lockWait.stop()
         shotPending = false
@@ -107,7 +161,9 @@ Page {
 
     Camera {
         id: camera
-        captureMode: Camera.CaptureStillImage
+        captureMode: page.recordVideo ? Camera.CaptureVideo : Camera.CaptureStillImage
+        // off while a recorded video plays in the preview
+        cameraState: page.shotIsVideo && page.shotPath.length ? Camera.UnloadedState : Camera.ActiveState
         deviceId: page.front && page.frontId.length ? page.frontId : page.backId
 
         focus {
@@ -139,6 +195,33 @@ Page {
                 Notices.show(qsTrId("rustrx-no-capture-failed"))
             }
         }
+
+        // stock's encoding: H.264 and AAC in MP4. A gallery video's path
+        // follows (Media.cpp): metadata stripped, made smaller when the
+        // setting asks for it
+        videoRecorder {
+            videoCodec: "video/x-h264"
+            mediaContainer: "video/quicktime, variant=(string)iso"
+            audioCodec: "audio/mpeg, mpegversion=(int)4"
+            audioSampleRate: 48000
+            audioChannels: 2
+            onRecorderStateChanged: {
+                if (camera.videoRecorder.recorderState !== CameraRecorder.StoppedState || !page.recordPending) return
+                page.recordPending = false
+                var path = camera.videoRecorder.actualLocation.toString().replace(/^file:\/\//, "")
+                if (!path.length) path = camera.videoRecorder.outputLocation.toString().replace(/^file:\/\//, "")
+                page.shotIsVideo = true
+                page.shotPath = path
+            }
+            onErrorCodeChanged: {
+                if (camera.videoRecorder.errorCode === CameraRecorder.NoError) return
+                page.recordPending = false
+                //% "Could not record the video"
+                Notices.show(qsTrId("rustrx-no-record-failed"))
+            }
+        }
+
+        onCameraStatusChanged: if (cameraStatus === Camera.UnloadedStatus && page.shotIsVideo && page.shotPath.length) recordedClip.play()
 
         // the shutter asked for a focus lock; the shot follows once it settled
         onLockStatusChanged: {
@@ -183,11 +266,11 @@ Page {
             bottom: shutter.top
             bottomMargin: Theme.paddingLarge
         }
-        visible: shotPath.length === 0
+        visible: shotPath.length === 0 && !recording
         color: Theme.highlightColor
         //% "Focusing…"
         text: shotPending ? qsTrId("rustrx-la-focusing")
-              : camera.imageCapture.ready
+              : page.cameraReady
                 ? (viewfinderFocus.canFocus
                    //% "Tap the picture to focus"
                    ? qsTrId("rustrx-la-tap-to-focus") : "")
@@ -203,9 +286,38 @@ Page {
             bottomMargin: Theme.paddingLarge * 2
         }
         visible: shotPath.length === 0
-        enabled: camera.imageCapture.ready && !shotPending
-        icon.source: "image://theme/icon-camera-shutter"
+        enabled: page.recordVideo ? page.cameraReady : camera.imageCapture.ready && !shotPending
+        // stock's three shutters: photo, record, stop
+        icon.source: page.recordPending ? "image://theme/icon-camera-video-shutter-off"
+                     : page.recordVideo ? "image://theme/icon-camera-video-shutter-on"
+                     : "image://theme/icon-camera-shutter"
         onClicked: page.trigger()
+    }
+
+    // photo or video, left of the shutter where Jolla's camera has its
+    // mode switch; it shows the mode one is in, as stock's does
+    IconButton {
+        anchors {
+            verticalCenter: shutter.verticalCenter
+            right: shutter.left
+            rightMargin: Theme.paddingLarge * 2
+        }
+        visible: shotPath.length === 0 && page.mode === "send" && !page.recordPending
+        enabled: !shotPending
+        icon.source: page.recordVideo ? "image://theme/icon-camera-video" : "image://theme/icon-camera-camera-mode"
+        onClicked: page.switchMode()
+    }
+
+    // the recording's time, at the top as in Jolla's camera
+    Label {
+        y: Theme.paddingMedium + (Screen.topCutout ? Screen.topCutout.height : 0)
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: page.recording
+        text: Format.formatDuration(page.recordSecs, page.recordSecs >= 3600 ? Formatter.DurationLong : Formatter.DurationShort)
+        font.pixelSize: Theme.fontSizeLarge
+        color: Theme.lightPrimaryColor
+        style: Text.Outline
+        styleColor: "#20000000"
     }
 
     // the other side's camera, where the phone has both
@@ -215,7 +327,7 @@ Page {
             left: shutter.right
             leftMargin: Theme.paddingLarge * 2
         }
-        visible: shotPath.length === 0 && page.frontId.length > 0 && page.backId.length > 0
+        visible: shotPath.length === 0 && page.frontId.length > 0 && page.backId.length > 0 && !page.recordPending
         enabled: !shotPending
         icon.source: "image://theme/icon-camera-switch"
         onClicked: page.switchCamera()
@@ -229,12 +341,32 @@ Page {
             right: parent.right
             bottom: decision.top
         }
-        visible: shotPath.length > 0
-        source: shotPath.length ? "file://" + shotPath : ""
+        visible: shotPath.length > 0 && !shotIsVideo
+        source: shotPath.length && !shotIsVideo ? "file://" + shotPath : ""
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         autoTransform: true
         sourceSize.width: Screen.width
+    }
+
+    // the recorded video, played once; a tap pauses and plays (VideoPage).
+    // It starts once the camera has let go: started at once it stayed
+    // empty on the C2
+    Video {
+        id: recordedClip
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+            bottom: decision.top
+        }
+        visible: shotIsVideo && shotPath.length > 0
+        source: visible ? "file://" + shotPath : ""
+        fillMode: VideoOutput.PreserveAspectFit
+        MouseArea {
+            anchors.fill: parent
+            onClicked: recordedClip.playbackState === MediaPlayer.PlayingState ? recordedClip.pause() : recordedClip.play()
+        }
     }
 
     // the voice page's decision in its words: Discard lets you take
@@ -253,7 +385,7 @@ Page {
         Button {
             //% "Discard"
             text: qsTrId("rustrx-bt-discard")
-            onClicked: shotPath = ""
+            onClicked: { recordedClip.stop(); shotPath = ""; shotIsVideo = false }
         }
         Button {
             text: page.mode === "picture"
@@ -262,6 +394,7 @@ Page {
                   ? qsTrId("rustrx-bt-use")
                   : qsTrId("rustrx-bt-send")
             onClicked: {
+                recordedClip.stop()
                 page.captured(shotPath)
                 pageStack.pop()
             }
