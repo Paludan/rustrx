@@ -79,13 +79,17 @@ and a message's long-press menu can be put in your own order.
   mention is unread, one to three lines of the last
   message, its age, a star for favourites, and in front of the message a
   stop sign for muted rooms, a lock for encrypted ones and a check when
-  your own last message was read. Long press to favourite, mark read or
+  your own last message was read. A direct chat's picture has a dot while
+  the person is online or away, where the server tells. Long press to favourite, mark read or
   unread (a badge without a number until you read it) or leave; "Mark all
   as read" in the pulley menu.
 - A filter icon at the tabs: order by activity, unread first (most on top)
-  or alphabetically; favourites on top and low priority at the bottom as
-  switches; and a search that narrows the lists while you type, kept with
-  a check mark if you want it to stay.
+  or alphabetically; favourites on top, low priority at the bottom, hide
+  muted, and only Unread or only Mentions as switches; "Filter by space",
+  which shows only one space's rooms and those of its subspaces, in every
+  tab but Spaces; and a search that narrows the lists while you type, kept
+  with a check mark if you want it to stay. The filter icon pulses while
+  its menu is open.
 - "Add room or contact" in the pulley menu searches users and public rooms,
   takes a #alias or @user directly, keeps the ones you opened as Recent, and
   creates rooms and direct chats. A room opens on its join page first (what
@@ -99,7 +103,12 @@ and a message's long-press menu can be put in your own order.
   polls (made on the room's page with "Create a poll": a question, two to
   twenty answers, one or several choices, votes shown while open or only
   at the end; a tap votes, and on a multiple-choice poll adds or takes
-  away an answer), locations and state events. "Search in this room" on
+  away an answer), locations (as their coordinates, a tap opens them) and
+  state events. A link previews as a card with the page's title and
+  picture (Settings > Privacy > "Link previews": Off, Unencrypted rooms
+  only, the default, or Everywhere; your server fetches the page, so it
+  learns the link). A tap on a link opens it, a long press opens the
+  message's menu. "Search in this room" on
   the room's page filters the loaded messages by text, sender name or user
   ID, encrypted rooms too, and loads older ones on request; a tap goes to
   the message in the chat. A poll whose votes show only at the end hides
@@ -116,14 +125,17 @@ and a message's long-press menu can be put in your own order.
   history of an edited message (its versions, newest first), end your own
   poll, copy the text
   (a caption too), save a picture, video, sound or file (into Pictures,
-  Videos, Music, Documents or Downloads, by its kind), select text, copy a link, forward to
-  another room, add a custom emoji, view the source, pin, report, and
-  cancel a running upload. A message that did not go out says so in red; a
+  Videos, Music, Documents or Downloads, by its kind), select text, select
+  several messages to forward, delete or copy together, copy a link,
+  forward to another room, add a custom emoji, make a custom emoji of a
+  picture, view the source, pin, report, and cancel a running upload. A message that did not go out says so in red; a
   tap sends it again, and one that could not be encrypted because the
   server did not answer says that. A double tap on a message replies. GIFs
   move while on screen (Settings > App > Behaviour: play, loop). Pictures
   and videos show a blurred preview (blurhash) while they load, where the
-  message carries one. Voice messages play at 1x, 1.5x or 2x, a toggle
+  message carries one. Settings > App > Behaviour > "Load pictures and
+  videos automatically" is Always, In private rooms only, or Never; held
+  ones load on a tap, and your own always show. Voice messages play at 1x, 1.5x or 2x, a toggle
   on the player after the first tap. Room changes read as words ("Roles
   and permissions changed", "Who can join changed") and profile changes
   name the person ("Anna changed their picture"); Settings > App >
@@ -132,7 +144,9 @@ and a message's long-press menu can be put in your own order.
   name, picture and topic out of the chat, while removals and bans still
   show. Messages sit in bubbles, without avatars:
   the sender's name is inside. The header shows the room's picture and who
-  is typing, "read by ..." shows read receipts. Drafts are kept per room
+  is typing, or who is typing shows above the message field (Settings >
+  App > Appearance > "Show who is typing above the message field");
+  "read by ..." shows read receipts, never naming the sender. Drafts are kept per room
   and per thread, and an unsaved edit comes back when the room is opened
   again.
   Pinned messages: a pill under the header steps through them; pinning and
@@ -165,7 +179,9 @@ and a message's long-press menu can be put in your own order.
   off in groups, and stays as it is when more people join. A call nobody answered leaves one "Missed call" notification. A
   second call is told you are busy. By default only through the server's
   relay (Settings > Privacy > Calls), so the other side never sees the
-  phone's address. How the
+  phone's address. Music and other players pause while a call rings or
+  runs and play again after it (Settings > App > Behaviour > "Pause music
+  during calls", on by default; Element Call too). How the
   earpiece works on Sailfish OS: docs/CALLS.md.
 - Calls through Element Call in a WebView, with the SDK's widget driver
   behind it: incoming calls ring (VoIP ringtone, Answer, Decline), a
@@ -175,7 +191,9 @@ and a message's long-press menu can be put in your own order.
 - Emoji as Twemoji pictures; an emoji picker in the keyboard's place
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
-  emoji" for one you see; reactions with any text. ":" and a few letters
+  emoji" for one you see, and "Make custom emoji" from a picture in the
+  chat or from the gallery (Settings > Account): cropped square, named by
+  a shortcode, into your own pack; reactions with any text. ":" and a few letters
   in the message field offers matching emoji, your custom emoji first,
   also while word prediction is still composing the word; "#" offers
   your rooms to link.
@@ -183,10 +201,12 @@ and a message's long-press menu can be put in your own order.
   matches, each with a line on what it does, in a suggestion list up to
   seven rows high that scrolls beyond; only those your power level in the
   room allows show, and the list follows a changed role at once:
-  /ban, /deop, /ignore, /invite, /join, /kick, /leave,
-  /lenny, /me, /msg, /nick, /op, /plain, /react (while replying),
-  /roomname, /shrug, /spoiler, /tableflip, /topic, /unban, /unignore;
-  /leave and /ignore run after a countdown. A person is a Matrix ID or a
+  /ban, /deop, /ignore, /invite, /join (or /j, /goto), /kick (or
+  /remove), /leave (or /part), /lenny, /me, /msg, /myroomnick (or
+  /roomnick), /nick, /op, /plain, /react (while replying), /roomname,
+  /shrug, /spoiler, /tableflip, /topic, /unban, /unflip, /unignore,
+  /whois (opens the person's page); in a thread, the ones that act on
+  the whole room are left out. /leave and /ignore run after a countdown. A person is a Matrix ID or a
   name picked with "@"; "//" sends a "/". A message with @room in a
   group, where you may notify the whole room, goes after a countdown
   ("Notifying everyone in the room"), so you can still stop it.
@@ -195,7 +215,8 @@ and a message's long-press menu can be put in your own order.
   (Shift+Enter is then a new line), or Ctrl+Enter send; Off by default.
   Up in an empty message field edits your last message.
 - A push-up menu to take a photo (autofocus, a preview before sending), send
-  a picture, video or file, or record a voice message (Ogg/Opus): recording
+  a picture, video or file, send your location (with its accuracy, no
+  map), or record a voice message (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,
   and a pause leaves no gap in the file. Pictures go out upright and scaled
   down, with the composer text as caption and a blurhash for the others'
@@ -203,8 +224,9 @@ and a message's long-press menu can be put in your own order.
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
   with pinch zoom and saving.
-- Received media saved by itself, opt in: Settings > App > "Save received
-  media", or a room's own choice on its page (Default, Save, Do not save).
+- Received media saved by itself, opt in: Settings > App > Behaviour >
+  "Save received media", or a room's own choice on its page (Default,
+  Save, Do not save).
   Only what others send after it went on, up to 20 MB, into Pictures,
   Videos, Music, Documents or Downloads; where pictures wait for a tap, they
   are saved once loaded.
@@ -217,7 +239,10 @@ and a message's long-press menu can be put in your own order.
 - A page for each room: its picture (moderators can change it, with a
   photo or from the gallery), name, topic, address, encryption, favourite,
   low priority, members, invite, its own notification level and "Ring me
-  in this room", "Search in this room", "Export chat" (the loaded chat as
+  in this room", "Search in this room", "Media and files" (the room's
+  pictures and videos in a grid and its files in a list, to open and
+  save), "Save received media" (Default, Save, Do not save), how many
+  members have a device they did not verify, "Export chat" (the loaded chat as
   plain text into Documents), "Create a poll", "My name in this room" and
   "My picture in this room" (for that room only), and "Delete my
   messages" (off, or after 1 day, 1 week or 1 month: your own messages
@@ -259,8 +284,22 @@ and a message's long-press menu can be put in your own order.
   other scans; another person's request comes as a
   notification first and opens on a tap; restoring encrypted history with the
   recovery key; key backup; room key export and import.
-- Settings in four tabs. Account (Accounts with more than one): one's own
-  picture and display name, a security ring that turns green once the
+- Trust in others: when someone's identity is reset, an encrypted room
+  shows a banner, and their page offers Verify, Withdraw verification (if
+  you had verified them) or Dismiss the warning. A person's page lists
+  their devices, each marked when its owner did not verify it, and a
+  room's page says how many members have a device they did not verify.
+- Status: Settings > Account > Status (Automatic, Online, Away, Offline)
+  and a status message; a person's page shows theirs. Privacy's "Show me
+  as online" still decides whether others see it.
+- Settings in four tabs, each tab and page (but Link a new device)
+  starting with "Search settings": it lists every setting, narrowed as you type (by name,
+  description, choices and the tab, section and page names, so "Priv"
+  finds all of Privacy), and a tap takes you to the setting and lights it
+  for a second; nothing is changed from the search. Account (Accounts
+  with more than one): one's own
+  picture and display name, Make custom emoji, Status and a status
+  message, a security ring that turns green once the
   store is encrypted, the device verified, a recovery key set and the
   other devices verified, with each gap named; Encryption and the
   logged-in Devices (renamed from a long press, this phone marked "This
@@ -269,7 +308,8 @@ and a message's long-press menu can be put in your own order.
   Manage account; classic sync, the debug log, and Log out now and
   Deactivate account (with the password, after which the phone forgets
   the account, or on the account service's page) under Danger Zone. Privacy: read receipts,
-  typing, showing as online (off by default), what pictures and videos
+  typing, showing as online (off by default), link previews (unencrypted
+  rooms only by default), what pictures and videos
   leave without (nothing, the location, or all metadata but which way up
   they are, the default; JPEG, PNG and MP4), calls only through a relay
   (on by default), message text and chat names (and who calls) outside
@@ -277,11 +317,13 @@ and a message's long-press menu can be put in your own order.
   Rustrx's own settings file. App: notifications (with Rustrx closed,
   Reply and emoji in notifications, joins to your rooms, the account's
   rules on the server and Keywords), appearance
-  (avatar corners from square to round, the Favs' glow, preview lines, the
-  tabs, all accounts in one list and their colours), behaviour (reopen the
-  last chat, lock to portrait, smaller pictures and videos, GIFs, hide
-  joins, leaves and changes, Force Call UI in front on incoming calls,
-  the hardware keyboard's send key, Longpress option order), storage.
+  (who is typing above the message field, avatar corners from square to
+  round, the Favs' glow, preview lines, the tabs, all accounts in one list
+  and their colours), behaviour (reopen the last chat, lock to portrait,
+  smaller pictures and videos, loading pictures and videos automatically,
+  saving received media, GIFs, hide joins, leaves and changes, Force Call
+  UI in front on incoming calls, pause music during calls, the hardware
+  keyboard's send key, Longpress option order), storage.
   About, with the credits. Portrait and landscape, or locked to portrait.
 - The local store (messages and keys) is encrypted with a key kept in
   sailfish-secrets where that works. On community ports without it Rustrx
@@ -301,6 +343,112 @@ and a message's long-press menu can be put in your own order.
   Call's own warnings, with query strings and long ids cut out.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.8.7 tackled
+
+Trust, media, the settings search, and the first outside code
+contribution.
+
+Trust:
+
+- When someone's identity is reset, an encrypted room they are in shows a
+  banner. Their page offers Verify, Withdraw verification (if you had
+  verified them) or Dismiss the warning.
+- A room's page says how many members have a device they did not verify,
+  and a person's page lists their devices, each marked when its owner did
+  not verify it.
+- Verification by QR code, both ways ("Show my code", "Scan their code"),
+  next to the emoji comparison.
+
+Media:
+
+- "Media and files" on a room's page: its pictures and videos in a grid
+  and its files in a list, loaded in bounded steps, older ones on
+  request; they open and save from there.
+- Settings > App > Behaviour > "Load pictures and videos automatically":
+  Always, In private rooms only (direct chats and invite-only rooms) or
+  Never. Held ones show "Tap to load"; your own always show.
+- Settings > Privacy > "Link previews": Off, Unencrypted rooms only (the
+  default) or Everywhere. A card with the page's title and picture under
+  a message's first link. Your server fetches the page, so it learns the
+  link; the link is never logged.
+- "Save" (was "Save to Downloads") puts a file where it belongs: pictures
+  into Pictures, videos into Videos, sound into Music, documents into
+  Documents, each under Rustrx; voice messages and anything whose name and
+  content disagree into Downloads (thanks doctorflynt).
+- "Save received media", opt in: Settings > App > Behaviour for the whole
+  app, and a room's own choice on its page (Default, Save, Do not save).
+  Only what others send after it went on, up to 20 MB each; where
+  pictures wait for a tap, they are saved once loaded (thanks
+  doctorflynt).
+- "Make custom emoji" from a picture: from a picture's menu in the chat,
+  or from the gallery on Settings > Account. A square crop, a shortcode,
+  at most 256 px, into your own pack (thanks dodoradio).
+
+Chats:
+
+- A long press on a link opens the message's menu instead of the link; a
+  tap still opens it (thanks doctorflynt).
+- "Select" in a message's menu: select several messages to forward,
+  delete or copy together.
+- "Location" in the push-up menu sends where you are, with its accuracy,
+  no map. A location in the chat shows its coordinates, and a tap opens
+  it.
+- Status: Settings > Account > Status (Automatic, Online, Away, Offline)
+  and a status message. A person's page shows their status, and a direct
+  chat's picture in the room list a dot while the person is online or
+  away, where the server tells (sliding sync carries no presence of
+  others).
+
+From Lowxorx (pull request #5, the first outside code contribution):
+
+- More slash commands: /myroomnick (your name in this room), /unflip,
+  /whois (opens the person's page), and /j, /goto, /part, /remove and
+  /roomnick as other names for /join, /leave, /kick and /myroomnick. In a
+  thread, the commands that act on the whole room are left out.
+- "Read by" no longer names the message's sender.
+- Settings > App > Appearance > "Show who is typing above the message
+  field". Off, it stays in the room's header.
+
+Room list:
+
+- "Filter by space" in the filter menu: one space's rooms and those of its
+  subspaces, in every tab but Spaces. The row names the space; its cross
+  ends the filter.
+- "Unread" and "Mentions" in the filter menu show only the rooms with
+  unread messages or with a mention of you.
+- The filter icon pulses while the filter menu is open, a hint that a tap
+  there closes it.
+
+Settings:
+
+- "Search settings" as the first line of every settings tab and page
+  (but Link a new device, while its QR flow runs): a
+  page with all settings, narrowed as you type, by name, description,
+  hints, choices and the tab, section and page names ("Priv" finds all of
+  Privacy). A tap jumps to the setting and lights it for a second;
+  nothing is changed from the search. Settings hidden at the moment are
+  left out.
+
+Calls:
+
+- Settings > App > Behaviour > "Pause music during calls", on by default:
+  music and other players that play pause while a call rings or runs, also
+  during Element Call, and only those play again 2 s after it ends.
+
+Fixes from the checks on the Jolla C2:
+
+- A location row shows its coordinates, not the raw geo URI, and a sent
+  location's text reads "Location: <lat>, <lon>".
+- The crop square of a new emoji is removed only after the crop dialog is
+  gone.
+- Verification texts no longer speak of emoji only ("Verified.", "Accept
+  to verify, by emoji or QR code.").
+- The space filter page no longer logs a colour warning, and a missing
+  emoji pack on the server is no longer logged as an error.
+
+Rustrx now asks for the Location permission, so Sailfish asks once after
+the update to confirm the permissions.
 
 ## What 0.8.6 tackled
 
@@ -642,7 +790,7 @@ when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.6. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.8.7. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
@@ -653,8 +801,8 @@ without one.
 
 The road from here: the 0.8.x releases carry the audits (the first UI
 audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
-after them the polish and fixes for what users report, as in 0.8.3, 0.8.5 and
-0.8.6. 0.9 then fixes only what users report, and 1.0 comes after
+after them the polish and fixes for what users report, as in 0.8.3, 0.8.5,
+0.8.6 and 0.8.7. 0.9 then fixes only what users report, and 1.0 comes after
 some quiet weeks of 0.9.
 
 ## Install
@@ -668,9 +816,11 @@ is built with `--locked` (rustc 1.99.1, zig 0.17.1, cargo-zigbuild).
 
 On the first start Sailfish asks once for the permissions Rustrx uses
 (internet, pictures, videos, music, documents, downloads, removable media,
-media indexing, camera, audio, microphone, secrets, web view, UnifiedPush).
+media indexing, camera, audio, microphone, secrets, web view, UnifiedPush,
+location).
 Secrets is where the store key is kept, the web view is for Element Call,
-and UnifiedPush lets a distributor wake it. Since 0.8.5 Rustrx no longer asks to start
+UnifiedPush lets a distributor wake it, and the location is only for
+sending your location. Since 0.8.5 Rustrx no longer asks to start
 services: its background stand-in starts through systemd path units of its
 own. Updating from an earlier version asks once to confirm the changed
 permissions.
@@ -681,12 +831,15 @@ from this repository and keep it updated.
 ## Credits
 
 Thanks for bug reports and ideas to davodego, doctorflynt, dodoradio,
-finceptum, Fuzzillogic, JimKnopfIoT, lowxorx, Luna-Terra-CG, MrHappy, poetaster,
+finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, MrHappy, poetaster,
 projectmoon and Tealk; dodoradio also for testing nearly every build and designing
 much of Rustrx with the author, Tealk, who asked for the voice recorder
-with Pause, Discard and Send, JimKnopfIoT, whose Xmatic made the classic
-WebRTC calls first and so brought them to Rustrx, and lowxorx, whose questions
-led to the security review guide. The same list is on
+with Pause, Discard and Send, doctorflynt, who asked for the long
+press on links, saving by kind and saving received media, JimKnopfIoT, whose Xmatic made the classic
+WebRTC calls first and so brought them to Rustrx, and Lowxorx, whose questions
+led to the security review guide and whose pull request #5, the first outside
+code contribution, brought more slash commands, "Read by" without the sender
+and the typing indicator above the message field. The same list is on
 Settings > About.
 
 ## Authorship
