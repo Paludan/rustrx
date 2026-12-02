@@ -776,10 +776,16 @@ Page {
                 }
             }
 
+            // who is typing, above the field (App > Appearance): only with the
+            // switch on, and a whole line high, so it never lies over the
+            // newest message (dodoradio, 12-02: off, it was drawn anyway on a
+            // line of no height)
             Item {
                 width: parent.width
-                height: app.typingIndicatorAboveInput ? Theme.fontSizeExtraSmall + Theme.paddingSmall : 0
+                visible: app.typingIndicatorAboveInput
+                height: visible ? typingLine.height + Theme.paddingSmall : 0
                 Label {
+                    id: typingLine
                     anchors {
                         left: parent.left
                         right: parent.right
@@ -787,7 +793,7 @@ Page {
                         leftMargin: Theme.horizontalPageMargin
                         rightMargin: Theme.horizontalPageMargin
                     }
-                    visible: page.typingDescription.length > 0
+                    opacity: page.typingDescription.length > 0 ? 1 : 0
                     text: page.typingDescription
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
