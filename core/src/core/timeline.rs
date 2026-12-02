@@ -417,15 +417,21 @@ impl Core {
 
     /// Timeline snapshots for the open room, and who is typing there (the
     /// own user left out). Ends when the timeline's stream does.
+    /// `rows_out` turns true once items went out (an order not empty).
     pub(crate) async fn timeline_task(&'static self, room: Room, timeline: Arc<Timeline>, own: OwnedUserId,
-                                      reactions: Arc<state_reactions::SharedStateReactions>) {
+                                      reactions: Arc<state_reactions::SharedStateReactions>,
+                                      rows_out: tokio::sync::watch::Sender<bool>) {
         let room_id = room.room_id().to_owned();
         let emit = |diff: Value| {
+            let rows = diff.get("order").and_then(Value::as_array).is_some_and(|o| !o.is_empty());
             let mut ev = json!({"ev": "timeline", "room_id": room_id.as_str()});
             if let (Value::Object(ev), Value::Object(diff)) = (&mut ev, diff) {
                 ev.extend(diff);
             }
-            self.emit(ev)
+            self.emit(ev);
+            if rows {
+                rows_out.send_replace(true);
+            }
         };
         // the guard keeps the sync's reactions coming while this task lives
         let _reactions_guard = Self::watch_state_reactions(&room, &reactions);
@@ -561,26 +567,53 @@ impl Core {
         }
         // the counts and reply originals of an earlier open, if kept
         let state_reactions = state_reactions::SharedStateReactions::kept(&own, &room_id);
-        let task = self.rt.spawn(self.timeline_task(room.clone(), timeline.clone(), own, state_reactions.clone()));
+        let (rows_tx, rows_rx) = tokio::sync::watch::channel(false);
+        let task = self.rt.spawn(self.timeline_task(room.clone(), timeline.clone(), own, state_reactions.clone(), rows_tx));
         if let Some(previous) = st.open.take() {
             previous.task.abort();
         }
+        let rid = room_id.to_string();
         st.open = Some(OpenRoom { room_id, timeline: timeline.clone(), task, state_reactions });
         drop(st);
         // a focused timeline comes with the event's surroundings
         if at_event.is_some() {
+            self.spawn_timeline_work(async move { self.first_page_done(seq, &rid, true, rows_rx).await });
             return Ok(());
         }
         // Sliding sync brings a short window; fill the first screen, and
         // reach the unread line in the same page where the count says it
-        // is further back (the room page's seek went 30 at a time)
+        // is further back (the room page's seek went 30 at a time). A room
+        // the event cache has nothing of waits here for the sync's token
+        // (up to 3 s in the SDK) and then the server: "first_page" says
+        // when it is done, so an empty list means an empty room only then;
         // the count that does not fall back to the last chunk's (unread.rs)
         let first = first_page(super::unread::counts(&room).await.unread);
         let tl = timeline.clone();
         self.spawn_timeline_work(async move {
-            let _ = tl.paginate_backwards(first).await;
+            let ok = match tl.paginate_backwards(first).await {
+                Ok(_) => true,
+                Err(e) => {
+                    tracing::info!(room = %rid, "first page: {e}");
+                    false
+                }
+            };
+            self.first_page_done(seq, &rid, ok, rows_rx).await;
         });
         Ok(())
+    }
+
+    /// "first_page" for the open `seq`, unless a close or another open
+    /// came since (that one answers for itself). It follows the timeline
+    /// event that carries the page's rows: the SDK's timeline takes the
+    /// page in on a task of its own, so the pagination ends before those
+    /// rows go out (136 to 220 ms on the C2); a room with nothing to show
+    /// answers after FIRST_ROWS_WAIT.
+    async fn first_page_done(&self, seq: u64, room_id: &str, ok: bool, mut rows_out: tokio::sync::watch::Receiver<bool>) {
+        let _ = tokio::time::timeout(FIRST_ROWS_WAIT, rows_out.wait_for(|out| *out)).await;
+        if self.state.lock().await.open_seq != seq {
+            return;
+        }
+        self.emit(json!({"ev": "first_page", "room_id": room_id, "ok": ok}));
     }
 
     /// The UI lost track of a timeline stream (an item it does not have, a
@@ -1709,6 +1742,10 @@ fn first_page(unread: u64) -> u16 {
     let wanted = unread.saturating_mul(3) / 2 + 20;
     wanted.clamp(PAGINATE_DEFAULT as u64, FIRST_PAGE_MAX) as u16
 }
+
+/// How long "first_page" waits for the page's rows to go out (they came
+/// 136 to 220 ms after the pagination on the C2); an empty room waits it.
+const FIRST_ROWS_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The largest first page (`first_page`).
 const FIRST_PAGE_MAX: u64 = 200;

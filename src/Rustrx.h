@@ -688,6 +688,8 @@ signals:
     void dmReady(const QString &roomId, const QString &userId);
     void joined(const QString &roomId);
     void paginated(const QString &roomId, bool atStart);
+    // the open room's first page of history is in (ok) or could not be had
+    void firstPage(const QString &roomId, bool ok);
     // newer history of a room opened at an event (paginate_forward)
     void paginatedForward(const QString &roomId, bool atEnd);
     // the server's event for a time, or why there is none (event_at_time)

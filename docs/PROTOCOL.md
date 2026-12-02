@@ -51,7 +51,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 ### The open room
 | cmd | fields | answered by |
 |---|---|---|
-| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay), `at_event?` (the history around that event instead of the newest messages, a jump to a date: no receipts tracked, newer messages by `paginate_forward`; a new `open_room` without it is the live room again) | `draft`, then `timeline` (repeatedly), `typing`; `room_settings` again whenever a power levels event of the room comes in |
+| `open_room` | `room_id`, `hide_changes?` (false; true leaves joins, leaves, invitations, profile changes and the room's name, picture and topic out of the timeline, kicks and bans stay), `at_event?` (the history around that event instead of the newest messages, a jump to a date: no receipts tracked, newer messages by `paginate_forward`; a new `open_room` without it is the live room again) | `draft`, then `timeline` (repeatedly), `first_page`, `typing`; `room_settings` again whenever a power levels event of the room comes in |
 | `save_draft` | `room_id`, `text` ("" removes it; kept in the encrypted store), `thread_root?` (a thread's draft) | |
 | `close_room` | | |
 | `paginate_back` | `room_id`, `count?` (30) | `paginated` |
@@ -253,6 +253,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `timeline` | `room_id`, `stream`, `seq`, `full`, `order`, `items`: see "Timeline events" below |
 | `paginated` | `room_id`, `at_start` |
 | `paginated_forward` | `room_id`, `at_end` (the newest message is in) |
+| `first_page` | `room_id`, `ok` (false: the server could not be asked); once per `open_room`, when the first page of the room's history is in (a room the store has nothing of waits for the sync and the server first); not sent for an open that a close or another open replaced |
 | `event_at_time` | `room_id`, `asked` (the `ts` asked for), `found`; found: `event_id`, `ts` (its time); not found: `reason` (`none`: nothing at or after that time, `unsupported`: the server has no /timestamp_to_event) |
 | `left_rooms` | `rooms`: `{room_id, name, avatar_path?, alias?, is_dm, join_rule, via, left_ts?, removed, banned}` (the store's left and banned rooms, no spaces, the latest left first; `left_ts` from the own member event when stored, `removed`: someone else made us leave) |
 | `forgotten` | `room_id` |

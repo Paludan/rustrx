@@ -1923,6 +1923,11 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit draftLoaded(ev.value("room_id").toString(), ev.value("text").toString(), ev.value("thread_root").toString());
     } else if (type == QLatin1String("paginated")) {
         emit paginated(ev.value("room_id").toString(), ev.value("at_start").toBool());
+    } else if (type == QLatin1String("first_page")) {
+        if (ev.value("room_id").toString() == m_openRoomId)
+            qCDebug(Perf::category).noquote().nospace() << "perf: room_first_page t=" << Perf::ms()
+                    << " open_ms=" << (m_roomPerf.isValid() ? m_roomPerf.elapsed() : -1) << " ok=" << ev.value("ok").toBool();
+        emit firstPage(ev.value("room_id").toString(), ev.value("ok").toBool());
     } else if (type == QLatin1String("paginated_forward")) {
         emit paginatedForward(ev.value("room_id").toString(), ev.value("at_end").toBool());
     } else if (type == QLatin1String("event_at_time")) {

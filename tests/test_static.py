@@ -1577,3 +1577,45 @@ def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
     for name, value in (("imageLeaveShare", "0.25"), ("imageLeaveFlick", "1000"),
                         ("imageLeaveFade", "0.3"), ("imageSpringBackMs", "200")):
         assert re.search(r"property (real|int) %s: %s\n" % (name, re.escape(value)), t), name
+
+
+def test_an_empty_room_says_so_only_after_its_first_page():
+    """A room the event cache had nothing of (every room once after the
+    SDK 0.20's cache migration) waits for the sync and the server before
+    its first rows, longer than the open grace: "No messages yet" showed
+    over a room that was still loading. The note now waits for the core's
+    "first_page" (or a failed open), the grace only for the offline note;
+    every reopen starts waiting again, and the core sends first_page after
+    the live open's first page and after a focused open.
+    Planted-bug: the note gated on openGrace alone; a reopen without the
+    reset; the core's emit dropped, before the page or before the rows went
+    out; the signal not wired."""
+    page = code(ROOT / "qml/pages/RoomPage.qml")
+    note = _blocks(page, "ViewPlaceholder")[0]
+    assert "page.firstPage" in note and "!online && !openGrace.running" in note, note
+    assert "onFirstPage: if (roomId === page.roomId) page.firstPage = true" in page
+    # each open after the first one resets the wait
+    opens = [m.start() for m in re.finditer(r"rustrx\.openRoom(At)?\(", page)]
+    first = page.index("Component.onCompleted")
+    for at in opens:
+        if first < at < page.index("}", first):
+            continue
+        before = page[max(0, at - 120):at]
+        assert "firstPage = false" in before, page[at - 120:at + 40]
+    tl = read("core/src/core/timeline.rs")
+    body = tl[tl.index("pub(crate) async fn open_room"):tl.index("async fn first_page_done")]
+    live = body.index("tl.paginate_backwards(first).await")
+    assert body.index("self.first_page_done(seq, &rid, ok, rows_rx).await", live) > live
+    assert "self.first_page_done(seq, &rid, true, rows_rx).await" in body[:live]
+    # after the rows: the SDK's timeline takes a page in on its own task, so
+    # the pagination ended 136 to 220 ms before its rows went out, and the
+    # note showed over a room about to fill (C2, 12-02)
+    done = tl[tl.index("async fn first_page_done"):]
+    done = done[:done.index("\n    }\n")]
+    assert done.index("rows_out.wait_for(") < done.index('"ev": "first_page"'), done
+    task = tl[tl.index("pub(crate) async fn timeline_task"):]
+    task = task[:task.index("let _reactions_guard")]
+    assert task.index("self.emit(ev);") < task.index("rows_out.send_replace(true)"), task
+    cpp = read("src/Rustrx.cpp")
+    assert 'type == QLatin1String("first_page")' in cpp and "emit firstPage(" in cpp
+    assert "void firstPage(const QString &roomId, bool ok);" in read("src/Rustrx.h")

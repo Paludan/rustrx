@@ -142,6 +142,12 @@ Gaps:
   shown at once; older than 24 hours they are asked again behind that,
   and a changed answer goes out as a new `image_packs`. An enabled pack
   older than 24 hours is asked again before answering (one small event).
+- A room whose state could not be had (Matrix HQ's whole state ran into
+  the request timeout, 12-02) was asked again at every opening, many
+  megabytes each time. Now a failed room is asked again only after 10
+  minutes, twice as long after each failure in a row, at most 24 hours
+  (`retry_after`; in memory, so a restart asks once more); a kept answer
+  older than 24 hours is not asked again in that time either.
 - Invalidation: a room's `im.ponies.room_emotes` state event from the
   sync (the timeline of a synced room, or the classic sync's state)
   drops that room's packs and its enabled packs, in memory and in the

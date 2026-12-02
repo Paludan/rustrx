@@ -184,6 +184,43 @@ pub(super) struct PackCache {
     missing: HashMap<String, u64>,
     /// `missing` was read from the store in this login
     missing_loaded: bool,
+    /// rooms whose own packs could not be asked: when it last failed and
+    /// how often in a row (retry_after); in memory, so a restart asks once
+    failed: HashMap<String, (u64, u32)>,
+}
+
+/// A room whose own packs could not be asked (its whole state did not come
+/// in time: Matrix HQ's ran into the request timeout) is asked again only
+/// after this, doubled with each failure in a row, at most PACKS_TTL; it
+/// was asked again at every opening before, many megabytes each time.
+const PACKS_RETRY_FIRST: u64 = 10 * 60;
+
+fn retry_after(failures: u32) -> u64 {
+    PACKS_RETRY_FIRST.saturating_mul(1 << failures.saturating_sub(1).min(8)).min(PACKS_TTL)
+}
+
+/// Whether a room's own packs may be asked now; a clock gone back asks.
+fn may_ask(failed: Option<&(u64, u32)>, now: u64) -> bool {
+    match failed {
+        None => true,
+        Some((at, n)) => now < *at || now - at >= retry_after(*n),
+    }
+}
+
+/// A room's answer into memory, unless an invalidation came since `epoch`;
+/// an answer ends the room's backoff.
+fn keep_room(c: &mut PackCache, epoch: u64, rid: &str, at: u64, own: &RoomPacks) -> bool {
+    if c.epoch != epoch {
+        return false;
+    }
+    c.room.insert(rid.to_owned(), (at, own.clone()));
+    c.failed.remove(rid);
+    true
+}
+
+fn note_failure(c: &mut PackCache, rid: &str, now: u64) {
+    let n = c.failed.get(rid).map_or(0, |(_, n)| *n);
+    c.failed.insert(rid.to_owned(), (now, n.saturating_add(1)));
 }
 
 fn pack_caches() -> &'static std::sync::Mutex<HashMap<PathBuf, PackCache>> {
@@ -467,13 +504,7 @@ impl Core {
     async fn keep_room_packs(&self, client: &Client, generation: u64, epoch: u64, rid: &str, own: &RoomPacks) {
         let _held = store_lock().lock().await;
         let at = unix_now();
-        let kept = with_cache(&self.data_dir, generation, |c| {
-            if c.epoch != epoch {
-                return false;
-            }
-            c.room.insert(rid.to_owned(), (at, own.clone()));
-            true
-        });
+        let kept = with_cache(&self.data_dir, generation, |c| keep_room(c, epoch, rid, at, own));
         if kept != Some(true) {
             return;
         }
@@ -486,7 +517,8 @@ impl Core {
     /// Kept room packs older than PACKS_TTL, asked again behind the answer
     /// already shown; a changed answer is sent as a new "image_packs".
     fn revalidate_room_packs(&'static self, client: Client, generation: u64, room_id: String, rid: String, old: RoomPacks) {
-        let start = with_cache(&self.data_dir, generation, |c| c.refreshing.insert(rid.clone()));
+        let now = unix_now();
+        let start = with_cache(&self.data_dir, generation, |c| may_ask(c.failed.get(&rid), now) && c.refreshing.insert(rid.clone()));
         if start != Some(true) {
             return;
         }
@@ -504,6 +536,7 @@ impl Core {
                     }
                     Err(e) => {
                         tracing::info!(room = %rid, "packs: room packs again: {e}");
+                        with_cache(&self.data_dir, generation, |c| note_failure(c, &rid, unix_now()));
                         false
                     }
                 },
@@ -700,6 +733,10 @@ impl Core {
                     }
                     Some(own)
                 }
+                None if with_cache(&self.data_dir, generation, |c| !may_ask(c.failed.get(&rid), now)) == Some(true) => {
+                    tracing::debug!(room = %room_id, "packs: room packs failed lately, not asked");
+                    None
+                }
                 None => {
                     requests += 1;
                     match fetch_room_packs(&client, room.room_id()).await {
@@ -711,6 +748,7 @@ impl Core {
                         }
                         Err(e) => {
                             tracing::info!(room = %room_id, "packs: room packs: {e}");
+                            with_cache(&self.data_dir, generation, |c| note_failure(c, &rid, unix_now()));
                             None
                         }
                     }
@@ -859,6 +897,41 @@ mod tests {
         // the server had none: that answer is kept too, and asked no more
         with_cache(&dir, 1, |c| c.fetched.insert(EMOTE_ROOMS, None));
         assert!(matches!(with_cache(&dir, 1, |c| c.fetched.get(EMOTE_ROOMS).cloned()).flatten(), Some(None)));
+    }
+
+    #[test]
+    fn a_failed_room_is_asked_again_only_after_a_growing_wait() {
+        // Planted-bug: no backoff (a failed room asked at every opening)
+        let dir = PathBuf::from("/test/packs/failed");
+        let now = 1_800_000_000;
+        assert!(may_ask(None, now));
+        with_cache(&dir, 1, |c| note_failure(c, "!big:x", now));
+        let first = with_cache(&dir, 1, |c| c.failed.get("!big:x").copied()).flatten();
+        assert_eq!(first, Some((now, 1)));
+        assert!(!may_ask(first.as_ref(), now + 1));
+        assert!(!may_ask(first.as_ref(), now + PACKS_RETRY_FIRST - 1));
+        assert!(may_ask(first.as_ref(), now + PACKS_RETRY_FIRST));
+        // the second failure in a row waits twice as long
+        with_cache(&dir, 1, |c| note_failure(c, "!big:x", now));
+        let second = with_cache(&dir, 1, |c| c.failed.get("!big:x").copied()).flatten();
+        assert!(!may_ask(second.as_ref(), now + PACKS_RETRY_FIRST));
+        assert!(may_ask(second.as_ref(), now + 2 * PACKS_RETRY_FIRST));
+        // never longer than a kept answer lives, and a clock gone back asks
+        assert_eq!(retry_after(40), PACKS_TTL);
+        assert!(may_ask(second.as_ref(), now - 5));
+        // other rooms are not held back
+        assert!(may_ask(with_cache(&dir, 1, |c| c.failed.get("!small:x").copied()).flatten().as_ref(), now));
+    }
+
+    #[test]
+    fn a_kept_answer_ends_the_backoff() {
+        // Planted-bug: keep_room_packs leaves the failure in place
+        let dir = PathBuf::from("/test/packs/failed-then-kept");
+        let now = unix_now();
+        with_cache(&dir, 1, |c| note_failure(c, "!r:x", now));
+        let epoch = with_cache(&dir, 1, |c| c.epoch).unwrap();
+        assert_eq!(with_cache(&dir, 1, |c| keep_room(c, epoch, "!r:x", now, &vec![])), Some(true));
+        assert_eq!(with_cache(&dir, 1, |c| c.failed.contains_key("!r:x")), Some(false));
     }
 
     #[test]

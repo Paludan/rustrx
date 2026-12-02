@@ -115,7 +115,7 @@ Page {
             fxLoader.active = false
         }
         if (status === PageStatus.Active && readOnly) {
-            if (!inTimeline) rustrx.openRoom(roomId, app.settings.hideChanges)
+            if (!inTimeline) { firstPage = false; rustrx.openRoom(roomId, app.settings.hideChanges) }
             return
         }
         if (status === PageStatus.Active) {
@@ -129,6 +129,7 @@ Page {
                 autoPages = 0
                 focused = false
                 forwarding = false
+                firstPage = false
                 rustrx.openRoom(roomId, app.settings.hideChanges)
             }
             // opened by Answer on an incoming call: join it
@@ -160,8 +161,18 @@ Page {
         }
     }
 
-    // a few seconds of patience before an empty room says so
+    // a few seconds of patience before an empty room says so while
+    // offline; online it says so once the first page of its history is
+    // in (the core's "first_page": a room the store has nothing of waits
+    // for the sync and the server, which took longer than this)
     Timer { id: openGrace; interval: Tunables.roomOpenGraceMs; running: true }
+    property bool firstPage
+    Connections {
+        target: rustrx
+        onFirstPage: if (roomId === page.roomId) page.firstPage = true
+        // no room to open: no first page will come either
+        onErrorOccurred: if (cmd === "open_room" && page.inTimeline) page.firstPage = true
+    }
 
     // Reading. The read receipt follows the newest message whose end was
     // on screen, never back: the unread count is what comes after it. The
@@ -986,14 +997,17 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: list.count === 0 && !openGrace.running
+            id: emptyNote
+            readonly property bool online: rustrx.syncState === "running" || rustrx.syncState === "idle"
+            enabled: list.count === 0 && (page.firstPage || (!online && !openGrace.running))
+            onEnabledChanged: if (enabled) rustrx.perf("room_empty_note")
             // offline the list may be empty for want of a connection, not
             // of messages
             text: page.historyRefused
                   //: a left room's history, opened from Left rooms, that the server does not give
                   //% "The server does not show you this room's history"
                   ? qsTrId("rustrx-la-left-history-refused")
-                  : rustrx.syncState === "running" || rustrx.syncState === "idle"
+                  : online
                   //% "No messages yet"
                   ? qsTrId("rustrx-la-no-messages")
                   : qsTrId("rustrx-la-cover-offline")
@@ -1005,7 +1019,7 @@ Page {
             visible: running
             anchors.centerIn: parent
             size: BusyIndicatorSize.Large
-            running: list.count === 0 && openGrace.running
+            running: list.count === 0 && !emptyNote.enabled
         }
 
         VerticalScrollDecorator { }
@@ -1263,6 +1277,7 @@ Page {
             page.paginating = false
             page.forwarding = false
             openGrace.restart()
+            page.firstPage = false
             rustrx.openRoomAt(page.roomId, answer.event_id, app.settings.hideChanges)
         }
         onErrorOccurred: {
@@ -1325,6 +1340,7 @@ Page {
         forwarding = false
         atStart = false
         paginating = false
+        firstPage = false
         rustrx.openRoom(roomId, app.settings.hideChanges)
         if (atEnd !== true) viewAtBeginning("live")
     }
