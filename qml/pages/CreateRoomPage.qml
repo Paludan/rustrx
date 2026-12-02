@@ -89,9 +89,12 @@ Page {
                        ? qsTrId("rustrx-he-new-space")
                        //% "New room"
                        : qsTrId("rustrx-he-new-room")
+                // the space it goes into and, with several accounts logged
+                // in, the account that creates it
                 //: %1 the space a new room or space goes into
                 //% "in %1"
-                description: dialog.parentId.length ? qsTrId("rustrx-la-in-space").arg(dialog.parentName) : ""
+                description: [ dialog.parentId.length ? qsTrId("rustrx-la-in-space").arg(dialog.parentName) : "",
+                               app.actingAs() ].filter(function (t) { return t.length > 0 }).join(" · ")
             }
 
             TextField {

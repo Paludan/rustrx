@@ -290,7 +290,7 @@ impl Core {
 
             // --- account and devices (account.rs, sync.rs) ---
             Devices => self.devices().await,
-            DeleteDevice { device_id, password } => self.delete_device(device_id, password).await,
+            DeleteDevice { device_id, password, session } => self.delete_device(device_id, password, session).await,
             RenameDevice { device_id, name } => self.rename_device(&device_id, &name).await,
             Profile => self.profile().await,
             SetDisplayName { name } => self.set_display_name(&name).await,

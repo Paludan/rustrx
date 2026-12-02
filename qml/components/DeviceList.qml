@@ -21,6 +21,9 @@ import Sailfish.Silica 1.0
 // for the password, as the server requires; a server whose logins an
 // account service keeps (matrix.org) takes none, and its own page for the
 // device opens in the browser instead (0.8 audit: the prompt was a dead end).
+// A server with single sign-on and no account service confirms a removal
+// on its own sign-in page in the browser; back in Rustrx, the removal is
+// sent again and finishes (the core's device_confirm_page).
 Column {
     id: devicesColumn
 
@@ -30,13 +33,26 @@ Column {
     property string accountUrl
     // back from the account service's page: the list again, without the removed one
     property bool awayToRemove
+    // no account service and a login without password: the server's page confirms
+    property bool removeInBrowser
+    // a removal waiting for the server's sign-in page: { deviceId, session }
+    property var confirming: null
 
     Component.onCompleted: rustrx.command({ cmd: "devices" })
     Connections {
         target: Qt.application
-        onStateChanged: if (Qt.application.state === Qt.ApplicationActive && devicesColumn.awayToRemove) {
-            devicesColumn.awayToRemove = false
-            rustrx.command({ cmd: "devices" })
+        onStateChanged: {
+            if (Qt.application.state !== Qt.ApplicationActive) return
+            if (devicesColumn.awayToRemove) {
+                devicesColumn.awayToRemove = false
+                rustrx.command({ cmd: "devices" })
+            }
+            // back from the sign-in page: the removal again, once
+            var c = devicesColumn.confirming
+            if (c) {
+                devicesColumn.confirming = null
+                rustrx.command({ cmd: "delete_device", device_id: c.deviceId, password: "", session: c.session })
+            }
         }
     }
 
@@ -154,6 +170,10 @@ Column {
                                 devicesColumn.awayToRemove = app.openExternal(model.manage_url)
                                 return
                             }
+                            if (devicesColumn.removeInBrowser) {
+                                pageStack.push(browserDialog, { deviceId: model.device_id, deviceName: model.name || model.device_id })
+                                return
+                            }
                             pageStack.push(passwordDialog, { deviceId: model.device_id, deviceName: model.name || model.device_id })
                         }
                     }
@@ -226,11 +246,38 @@ Column {
         }
     }
 
+    // the removal on a single sign-on server: Accept asks the server,
+    // which answers with its sign-in page (onDeviceConfirmPage)
+    Component {
+        id: browserDialog
+        Dialog {
+            property string deviceId
+            property string deviceName
+            onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId, password: "" })
+            Column {
+                width: parent.width
+                DialogHeader {
+                    title: qsTrId("rustrx-he-remove-device")
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    wrapMode: Text.Wrap
+                    color: Theme.highlightColor
+                    //: %1 device name
+                    //% "Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %1 is logged out."
+                    text: qsTrId("rustrx-la-remove-device-browser").arg(deviceName)
+                }
+            }
+        }
+    }
+
     Connections {
         target: rustrx
         onDevices: {
             devicesColumn.loading = false
             devicesColumn.accountUrl = accountUrl
+            devicesColumn.removeInBrowser = removeInBrowser
             deviceModel.clear()
             for (var i = 0; i < devices.length; i++) {
                 // only a device with encryption keys can be verified
@@ -242,6 +289,7 @@ Column {
             }
         }
         onDeviceDeleted: rustrx.command({ cmd: "devices" })
+        onDeviceConfirmPage: if (app.openExternal(url)) devicesColumn.confirming = { deviceId: deviceId, session: session }
         onErrorOccurred: if (cmd === "devices") { devicesColumn.loading = false; devicesColumn.loadError = message }
     }
 }

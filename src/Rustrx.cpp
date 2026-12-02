@@ -878,6 +878,14 @@ RoomModel *Rustrx::all() const { return shownLists()->all(); }
 RoomModel *Rustrx::spaces() const { return shownLists()->spaces(); }
 RoomModel *Rustrx::targets() const { return m_cur->lists->targets(); }
 QVariantList Rustrx::knockRequests() const { return m_cur->lists->knockRequests(); }
+QVariantList Rustrx::allKnockRequests() const
+{
+    QList<QPair<int, QVariantList>> all;
+    for (const Account *a : m_accounts)
+        if (a->loggedIn)
+            all.append({ a->key, a->lists->knockRequests() });
+    return RoomLists::knocksOfAccounts(all);
+}
 QString Rustrx::currentTab() const { return shownLists()->currentTab(); }
 void Rustrx::setCurrentTab(const QString &kind) { shownLists()->setCurrentTab(kind); }
 QString Rustrx::sortOrder() const { return shownLists()->sortOrder(); }
@@ -1788,11 +1796,13 @@ void Rustrx::handleEvent(const QVariantMap &ev)
     } else if (type == QLatin1String("members")) {
         emit members(ev.value("room_id").toString(), ev.value("members").toList());
     } else if (type == QLatin1String("devices")) {
-        emit devices(ev.value("devices").toList(), ev.value("account_url").toString());
+        emit devices(ev.value("devices").toList(), ev.value("account_url").toString(), ev.value("remove_in_browser").toBool());
     } else if (type == QLatin1String("forwarded")) {
         emit forwarded(ev.value("room_id").toString(), ev.value("event_id").toString(), ev.value("to_room").toString());
     } else if (type == QLatin1String("device_deleted")) {
         emit deviceDeleted(ev.value("device_id").toString());
+    } else if (type == QLatin1String("device_confirm_page")) {
+        emit deviceConfirmPage(ev.value("device_id").toString(), ev.value("url").toString(), ev.value("session").toString());
     } else if (type == QLatin1String("profile")) {
         emit profile(ev);
     } else if (type == QLatin1String("dm_ready")) {
@@ -2209,6 +2219,7 @@ Account *Rustrx::startAccount(int key, const QString &dir)
         if (a == m_cur)
             emit knockRequestsChanged();
         emit accountKnocksChanged(a->key);
+        emit allKnockRequestsChanged();
     });
     connect(lists, &RoomLists::newKnock, this,
             [this, a](const QString &roomId, const QString &roomName, bool isSpace, const QString &name, const QString &reason) {

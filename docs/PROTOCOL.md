@@ -157,7 +157,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | cmd | fields | answered by |
 |---|---|---|
 | `devices` | | `devices` |
-| `delete_device` | `device_id`, `password` | `device_deleted`; a server that asks for no password stage is said in `error` (an account service's devices are removed on its page, `devices`' `manage_url`) |
+| `delete_device` | `device_id`, `password` (`""` where the server confirms in the browser), `session?` (back from that page: the same removal again, finished there) | `device_deleted`; or `device_confirm_page` where the server confirms with single sign-on only: its own fallback page is opened, then `delete_device` again with that `session` (a second refusal: the page was not finished, in `error`); other stages are said in `error` (an account service's devices are removed on its page, `devices`' `manage_url`) |
 | `rename_device` | `device_id`, `name` (trimmed; blank is an `error`) | `devices` |
 | `profile` | | `profile` |
 | `set_display_name` | `name` | |
@@ -283,8 +283,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `recovery_key` | `recovery_key` (shown once) |
 | `recovery_done` | |
 | `keys_exported` / `keys_imported` | `path` (where the file went: the name asked for, or `-2`, `-3`, ... before the extension when a file has it) / `imported`, `total` |
-| `devices` | `devices`: `{device_id, name, last_seen_ts, last_seen_ip, current, keys, verified, manage_url}` (`keys`: it has encryption keys; `verified`: cross-signed by us; `manage_url`: the account service's page that removes it, null without one), `account_url` (the account service's device list, or null): with an account service the server takes no password to remove a device |
+| `devices` | `devices`: `{device_id, name, last_seen_ts, last_seen_ip, current, keys, verified, manage_url}` (`keys`: it has encryption keys; `verified`: cross-signed by us; `manage_url`: the account service's page that removes it, null without one), `account_url` (the account service's device list, or null): with an account service the server takes no password to remove a device; `remove_in_browser` (no account service, and the login takes no password but single sign-on: a removal is confirmed on the server's page, `device_confirm_page`) |
 | `device_deleted` | `device_id` |
+| `device_confirm_page` | `device_id`, `url` (the homeserver's single sign-on fallback page for this removal, built by the core), `session` (the interactive-auth session, for `delete_device` once back) |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |

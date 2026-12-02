@@ -798,15 +798,17 @@ Page {
 
                     // each banner is made only while it shows
 
-                    // people asking to join a room or space we may invite to
+                    // people asking to join a room or space we may invite to;
+                    // every account's in the merged view
                     Loader {
+                        readonly property int knocks: rustrx.mergedView ? rustrx.allKnockRequests.length : rustrx.knockRequests.length
                         width: parent.width
-                        active: rustrx.knockRequests.length > 0
+                        active: knocks > 0
                         sourceComponent: BannerItem {
                             onClicked: pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
                             //: %n open requests to join rooms or spaces
                             //% "%n requests to join. Tap to answer."
-                            text: qsTrId("rustrx-la-banner-knocks", rustrx.knockRequests.length)
+                            text: qsTrId("rustrx-la-banner-knocks", parent.knocks)
                         }
                     }
 

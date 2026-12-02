@@ -1341,3 +1341,35 @@ def test_room_pulley_has_three_entries_and_files_in_the_picker():
     assert 'page.mode === "send"' in cam
     assert "page.shotIsVideo = true" in cam and "page.shotPath = path" in cam
     assert "page.captured(shotPath)" in cam
+
+
+def test_several_accounts_act_and_show_as_their_own():
+    """With several accounts, the pages that start a chat, a room or a
+    join say which account acts, and the merged view's requests to join
+    are answered and marked seen by the account each belongs to.
+    Planted-bug: KnockPage answering with rustrx.command again (the shown
+    account), or one of the three pages without app.actingAs()."""
+    for page in ("StartChatDialog", "CreateRoomPage", "SearchPage"):
+        assert "app.actingAs()" in code(ROOT / f"qml/pages/{page}.qml"), page
+    assert "service.loggedInLabel(rustrx.accountKey)" in code(ROOT / "qml/harbour-rustrx.qml")
+    knocks = code(ROOT / "qml/pages/KnockPage.qml")
+    assert "rustrx.mergedView ? rustrx.allKnockRequests : rustrx.knockRequests" in knocks
+    assert "rustrx.commandTo(request.account, c)" in knocks
+    # every command of the page goes through send(), which picks the account
+    assert re.findall(r"rustrx\.command\(", knocks) == ["rustrx.command("]
+    # declining, after the reason dialog: its own account too
+    assert "if (account !== undefined) core.commandTo(account, c)" in knocks
+
+
+def test_a_device_removal_finishes_after_the_sign_in_page():
+    """A single sign-on server without an account service confirms a
+    removal on its own page: the list opens it, and back in the app sends
+    the removal again with the page's session, once.
+    Planted-bug: drop the session from the retry, or keep `confirming`
+    set (the removal sent again on every return)."""
+    devices = code(ROOT / "qml/components/DeviceList.qml")
+    assert "onDeviceConfirmPage: if (app.openExternal(url)) devicesColumn.confirming =" in devices
+    retry = devices[devices.index("var c = devicesColumn.confirming"):]
+    retry = retry[:retry.index("}")]
+    assert "devicesColumn.confirming = null" in retry
+    assert 'cmd: "delete_device", device_id: c.deviceId, password: "", session: c.session' in retry

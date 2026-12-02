@@ -276,6 +276,14 @@ Item {
         for (var j = 0; j < all.length; j++) if (all[j].key !== key && all[j].name === name) name = ""
         return name.length ? name : (mine.user_id || "")
     }
+    // accountLabel only while more than one account is logged in (one
+    // whose session the server ended does not count): the pages that
+    // start a chat, a room or a join say which account acts
+    function loggedInLabel(key) {
+        var all = rustrx.accounts, n = 0
+        for (var i = 0; i < all.length; i++) if (all[i].logged_in) n++
+        return n > 1 ? accountLabel(key) : ""
+    }
     // a message notification's picture: its sender's (a direct chat's own
     // picture, else the room row's latest sender), rounded as the room list
     // has it; "" (the app's icon) without one, while chat details stay

@@ -214,6 +214,9 @@ class Rustrx : public QObject, protected QDBusContext
     // open requests to join the rooms and spaces we may invite to, each
     // { room_id, room_name, is_space, event_id, user_id, name, reason, ts, seen }
     Q_PROPERTY(QVariantList knockRequests READ knockRequests NOTIFY knockRequestsChanged)
+    // every logged-in account's, each with its account's key ("account"):
+    // the merged view's requests to join
+    Q_PROPERTY(QVariantList allKnockRequests READ allKnockRequests NOTIFY allKnockRequestsChanged)
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
     Q_PROPERTY(bool downscaleImages READ downscaleImages WRITE setDownscaleImages NOTIFY settingsChanged)
     Q_PROPERTY(int metadataLevel READ metadataLevel WRITE setMetadataLevel NOTIFY settingsChanged)
@@ -361,6 +364,7 @@ public:
     // linkPreviewArrived(url) says when the answer is in.
     Q_INVOKABLE QVariantMap linkPreview(const QString &roomId, const QString &url);
     QVariantList knockRequests() const;
+    QVariantList allKnockRequests() const;
     // a start-up step from QML on the perf: clock (Perf.h)
     Q_INVOKABLE void perf(const QString &step);
     QString coreVersion() const;
@@ -574,6 +578,7 @@ signals:
     void knockRequestsChanged();
     // any account's requests to join changed (knockCountIn)
     void accountKnocksChanged(int account);
+    void allKnockRequestsChanged();
     // a pushed message, fetched (the woken process shows it); account: whose
     void pushNotification(const QString &roomId, const QString &eventId, const QString &roomName, const QString &senderName,
                           const QString &body, bool isDm, bool noisy, int account);
@@ -629,7 +634,8 @@ signals:
     void members(const QString &roomId, const QVariantList &members);
     // accountUrl: the account service's device list, "" without one
     // (removing a device then happens there, each device's manage_url)
-    void devices(const QVariantList &devices, const QString &accountUrl);
+    // removeInBrowser: no account service, a login by single sign-on only
+    void devices(const QVariantList &devices, const QString &accountUrl, bool removeInBrowser);
     // a message forwarded: it is in toRoom's send queue
     void forwarded(const QString &roomId, const QString &eventId, const QString &toRoom);
     // a notification's reply reached the server, or did not (kept: its
@@ -640,6 +646,9 @@ signals:
     void memberJoined(const QString &roomId, const QString &roomName, const QString &userId,
                       const QString &name, int account);
     void deviceDeleted(const QString &deviceId);
+    // a removal the server confirms on its single sign-on page (url); back
+    // from it, delete_device again with the session
+    void deviceConfirmPage(const QString &deviceId, const QString &url, const QString &session);
     void searchResults(const QVariantMap &results);
     void roomSearchResults(const QVariantMap &results);
     // a room's permissions and settings (RoomInfoPage and the moderation pages)

@@ -22,12 +22,22 @@ import "../components"
 // is "knock"). A tap or the menu answers: accept invites them, decline
 // turns the request down, decline and ban keeps them out. Looking at the
 // list marks the requests as seen (no notification for them again).
+// In the merged view every account's requests are listed, each answered
+// by its own account and, with several logged in, named on its row.
 Page {
     id: page
 
+    readonly property var requests: rustrx.mergedView ? rustrx.allKnockRequests : rustrx.knockRequests
+
+    // a command for the request's own account (the merged view's carry it)
+    function send(request, c) {
+        if (request.account !== undefined) rustrx.commandTo(request.account, c)
+        else rustrx.command(c)
+    }
+
     // declining, with or without a ban, and an optional reason they see
     function decline(request, ban) {
-        var room = request.room_id, user = request.user_id, core = rustrx
+        var room = request.room_id, user = request.user_id, account = request.account, core = rustrx
         var d = pageStack.push(Qt.resolvedUrl("../components/ReasonDialog.qml"), {
             title: ban ? qsTrId("rustrx-me-knock-ban") : qsTrId("rustrx-me-knock-decline"),
             acceptText: ban ? qsTrId("rustrx-bt-ban-short") : qsTrId("rustrx-me-knock-decline")
@@ -36,28 +46,31 @@ Page {
             var c = { cmd: "knock_answer", room_id: room, user_id: user, accept: false }
             if (ban) c.ban = true
             if (d.reason.trim().length) c.reason = d.reason.trim()
-            core.command(c)
+            if (account !== undefined) core.commandTo(account, c)
+            else core.command(c)
         })
     }
     objectName: "knocks"
 
+    // per account and room
     function markSeen() {
-        var byRoom = {}
-        var all = rustrx.knockRequests
+        var groups = {}
+        var all = requests
         for (var i = 0; i < all.length; i++) {
             if (all[i].seen) continue
-            if (!byRoom[all[i].room_id]) byRoom[all[i].room_id] = []
-            byRoom[all[i].room_id].push(all[i].user_id)
+            var key = (all[i].account !== undefined ? all[i].account : "") + " " + all[i].room_id
+            if (!groups[key]) groups[key] = { request: all[i], users: [] }
+            groups[key].users.push(all[i].user_id)
         }
-        for (var room in byRoom)
-            rustrx.command({ cmd: "knock_seen", room_id: room, user_ids: byRoom[room] })
+        for (var k in groups)
+            send(groups[k].request, { cmd: "knock_seen", room_id: groups[k].request.room_id, user_ids: groups[k].users })
     }
     onStatusChanged: if (status === PageStatus.Active) markSeen()
 
     SilicaListView {
         id: list
         anchors.fill: parent
-        model: rustrx.knockRequests
+        model: page.requests
 
         header: PageHeader {
             //% "Requests to join"
@@ -67,13 +80,15 @@ Page {
         delegate: ListItem {
             id: item
             readonly property var request: modelData
+            // whose request, while more than one account is logged in
+            readonly property string accountName: request.account !== undefined ? service.loggedInLabel(request.account) : ""
             contentHeight: column.height + 2 * Theme.paddingMedium
             menu: ContextMenu {
                 MenuItem {
                     //% "Accept"
                     text: qsTrId("rustrx-me-knock-accept")
-                    onClicked: rustrx.command({ cmd: "knock_answer", room_id: item.request.room_id,
-                                                user_id: item.request.user_id, accept: true })
+                    onClicked: page.send(item.request, { cmd: "knock_answer", room_id: item.request.room_id,
+                                                         user_id: item.request.user_id, accept: true })
                 }
                 MenuItem {
                     //% "Decline"
@@ -98,7 +113,8 @@ Page {
                 RowTexts {
                     width: parent.width
                     text: item.request.name
-                    description: item.request.user_id
+                    // the account after the id, as the merged room list's rows have it
+                    description: item.request.user_id + (item.accountName.length ? " · " + item.accountName : "")
                     highlighted: item.highlighted
                 }
                 Label {

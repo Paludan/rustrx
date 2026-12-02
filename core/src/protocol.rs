@@ -415,7 +415,10 @@ pub(crate) enum Command {
 
     // --- account and devices ---
     Devices,
-    DeleteDevice { device_id: String, password: String },
+    /// Logs a device out: "device_deleted". The password may be "" where
+    /// the server confirms in the browser instead ("device_confirm_page");
+    /// `session`: back from that page, the same request again, finished.
+    DeleteDevice { device_id: String, password: String, session: Option<String> },
     /// A new name for one of the own devices; "devices" again when done.
     RenameDevice { device_id: String, name: String },
     Profile,

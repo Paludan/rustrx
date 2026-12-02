@@ -914,6 +914,35 @@ private slots:
             uids << m->get(i).value("uid").toString();
         QCOMPARE(uids, QStringList({ "0/!shared" }));
     }
+
+    // The merged view's requests to join: every account's, each with its
+    // account, so the page answers through the right one; a room both
+    // accounts moderate keeps one request per account.
+    // Planted-bug: leave "account" out, or keep only the first account's
+    // request where both have the same room and user.
+    void knocksCarryTheirAccount()
+    {
+        Lists a(dir("knock-a"), { QString(), QVariant(), QVariant() });
+        Lists b(dir("knock-b"), { QString(), QVariant(), QVariant() });
+        const QVariantMap request { { "event_id", "$k" }, { "user_id", "@bob:x" }, { "name", "Bob" }, { "seen", true } };
+        a.lists->setKnockRequests({ { "room_id", "!shared" }, { "room_name", "Shared" }, { "is_space", false },
+                                    { "requests", QVariantList{ request } } });
+        b.lists->setKnockRequests({ { "room_id", "!shared" }, { "room_name", "Shared" }, { "is_space", false },
+                                    { "requests", QVariantList{ request } } });
+        b.lists->setKnockRequests({ { "room_id", "!space" }, { "room_name", "Space" }, { "is_space", true },
+                                    { "requests", QVariantList{ QVariantMap{ { "event_id", "$s" }, { "user_id", "@eve:y" }, { "seen", true } } } } });
+        const QVariantList all = RoomLists::knocksOfAccounts({ { 0, a.lists->knockRequests() }, { 3, b.lists->knockRequests() } });
+        QCOMPARE(all.size(), 3);
+        QStringList seen;
+        for (const QVariant &v : all) {
+            const QVariantMap r = v.toMap();
+            QVERIFY(r.contains("account"));
+            seen << QString::number(r.value("account").toInt()) + "/" + r.value("room_id").toString() + "/" + r.value("user_id").toString();
+        }
+        QCOMPARE(seen, QStringList({ "0/!shared/@bob:x", "3/!shared/@bob:x", "3/!space/@eve:y" }));
+        QCOMPARE(all.at(2).toMap().value("is_space").toBool(), true);
+        QVERIFY(RoomLists::knocksOfAccounts({ { 0, {} } }).isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRoomSort)

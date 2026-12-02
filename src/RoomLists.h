@@ -129,6 +129,9 @@ public:
         QHash<int, QHash<QString, MergeRow>> accounts;
         quint32 pass = 0;
     };
+    // each account's requests to join (knockRequests), in account order,
+    // each with its account's key as "account"
+    static QVariantList knocksOfAccounts(const QList<QPair<int, QVariantList>> &accounts);
     static QVariantList mergeAccounts(const QList<QPair<int, QVariantList>> &accounts, MergeCache *cache = nullptr,
                                       QVector<QString> *uids = nullptr);
     // the last rooms as the lists hold them (unchanged rows as before)

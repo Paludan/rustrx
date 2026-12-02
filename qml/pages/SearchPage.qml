@@ -202,6 +202,8 @@ Page {
             PageHeader {
                 //% "Add room or contact"
                 title: qsTrId("rustrx-he-add")
+                // with several accounts logged in, the one that joins or starts
+                description: app.actingAs()
             }
 
             // a room of one's own, named after what was typed if anything

@@ -136,19 +136,56 @@ impl Core {
                 "verified": crypto.map(|c| c.is_verified()).unwrap_or(false),
             }));
         }
-        self.emit(json!({"ev": "devices", "devices": devices, "account_url": account_url}));
+        // without an account service, a server that takes no password at
+        // its login (single sign-on only) confirms a removal in the browser
+        let in_browser = if meta.is_none() {
+            match client.matrix_auth().get_login_types().await {
+                Ok(t) => confirms_in_browser(&t.flows),
+                Err(e) => {
+                    tracing::info!("devices: login types not known ({e})");
+                    false
+                }
+            }
+        } else {
+            false
+        };
+        self.emit(json!({"ev": "devices", "devices": devices, "account_url": account_url, "remove_in_browser": in_browser}));
         Ok(())
     }
 
-    /// Logs a device out; the server asks for the password.
-    pub(crate) async fn delete_device(&self, device_id: String, password: String) -> Result<()> {
+    /// Logs a device out. The server asks for the password, or (single
+    /// sign-on without an account service) for its sign-in page in the
+    /// browser: "device_confirm_page" with that page, then the same
+    /// request again with its `session` once the user is back.
+    pub(crate) async fn delete_device(&self, device_id: String, password: String, session: Option<String>) -> Result<()> {
         let client = self.client().await?;
         let id: OwnedDeviceId = device_id.into();
         let ids = [id];
-        if let Err(e) = client.delete_devices(&ids, None).await {
+        if let Some(session) = session {
+            // back from the page: a second refusal means it was not finished
+            if let Err(e) = client.delete_devices(&ids, Some(AuthData::fallback_acknowledgement(session))).await {
+                if e.as_uiaa_response().is_some() {
+                    bail!("the sign-in page was not finished; tap Remove again");
+                }
+                return Err(e.into());
+            }
+        } else if let Err(e) = client.delete_devices(&ids, None).await {
             let info = e.as_uiaa_response().context(format!("{e}"))?;
-            let auth = password_auth(&client, info, &password, "remove a device; remove it from another client or the server's own page")?;
-            client.delete_devices(&ids, Some(auth)).await?;
+            match removal_stage(&info.flows, !password.is_empty()) {
+                RemovalStage::Password => {
+                    let auth = password_auth(&client, info, &password, "remove a device; remove it from another client or the server's own page")?;
+                    client.delete_devices(&ids, Some(auth)).await?;
+                }
+                RemovalStage::Browser => {
+                    let session = info.session.clone().context("the server gave no session for its sign-in page")?;
+                    let url = sso_fallback_url(&client.homeserver(), &session);
+                    self.emit(json!({"ev": "device_confirm_page", "device_id": ids[0].as_str(), "url": url, "session": session}));
+                    return Ok(());
+                }
+                RemovalStage::None => {
+                    bail!("this server asks for a step Rustrx cannot do to remove a device; remove it from another client or the server's own page")
+                }
+            }
         }
         self.emit(json!({"ev": "device_deleted", "device_id": ids[0].as_str()}));
         Ok(())
@@ -376,6 +413,50 @@ fn refused_password(e: matrix_sdk::Error) -> anyhow::Error {
     }
 }
 
+/// How a device's removal is confirmed, from the server's flows.
+#[derive(Debug, PartialEq)]
+enum RemovalStage {
+    Password,
+    /// single sign-on, on the server's fallback page in the browser
+    Browser,
+    None,
+}
+
+/// A typed password goes where a flow takes it; else a flow of the single
+/// sign-on stage alone, which the fallback page finishes (an account that
+/// has no password on a server that also takes them); else the password
+/// is asked for if any flow takes one.
+fn removal_stage(flows: &[matrix_sdk::ruma::api::client::uiaa::AuthFlow], password_given: bool) -> RemovalStage {
+    use matrix_sdk::ruma::api::client::uiaa::AuthType;
+    if password_given && takes_password(flows) {
+        RemovalStage::Password
+    } else if flows.iter().any(|f| f.stages == [AuthType::Sso]) {
+        RemovalStage::Browser
+    } else if takes_password(flows) {
+        RemovalStage::Password
+    } else {
+        RemovalStage::None
+    }
+}
+
+/// The homeserver's own fallback page for the single sign-on stage of an
+/// interactive-auth session; built here, never taken from the server.
+fn sso_fallback_url(homeserver: &url::Url, session: &str) -> String {
+    let mut u = homeserver.clone();
+    let path = format!("{}/_matrix/client/v3/auth/m.login.sso/fallback/web", u.path().trim_end_matches('/'));
+    u.set_path(&path);
+    u.set_fragment(None);
+    u.query_pairs_mut().clear().append_pair("session", session);
+    u.to_string()
+}
+
+/// A login without a password and with single sign-on: the server's own
+/// page confirms a device's removal.
+fn confirms_in_browser(types: &[matrix_sdk::ruma::api::client::session::get_login_types::v3::LoginType]) -> bool {
+    use matrix_sdk::ruma::api::client::session::get_login_types::v3::LoginType;
+    !types.iter().any(|t| matches!(t, LoginType::Password(_))) && types.iter().any(|t| matches!(t, LoginType::Sso(_)))
+}
+
 /// Whether one of the flows has a password stage.
 fn takes_password(flows: &[matrix_sdk::ruma::api::client::uiaa::AuthFlow]) -> bool {
     use matrix_sdk::ruma::api::client::uiaa::AuthType;
@@ -444,6 +525,50 @@ mod tests {
         assert!(takes_password(&[AuthFlow::new(vec![AuthType::Sso]), AuthFlow::new(vec![AuthType::Password])]));
         assert!(!takes_password(&[AuthFlow::new(vec![AuthType::Sso])]));
         assert!(!takes_password(&[]));
+    }
+
+    /// A typed password where a flow takes it, the browser where only
+    /// single sign-on does (or no password was typed and it alone is
+    /// offered besides), nothing for stages Rustrx cannot do.
+    /// Planted-bug: prefer the browser over a typed password, or take a
+    /// flow that has the single sign-on stage among others.
+    #[test]
+    fn a_removal_goes_where_the_server_confirms_it() {
+        use matrix_sdk::ruma::api::client::uiaa::{AuthFlow, AuthType};
+        let pw = AuthFlow::new(vec![AuthType::Password]);
+        let sso = AuthFlow::new(vec![AuthType::Sso]);
+        assert_eq!(removal_stage(&[sso.clone()], false), RemovalStage::Browser);
+        assert_eq!(removal_stage(&[sso.clone()], true), RemovalStage::Browser);
+        assert_eq!(removal_stage(&[pw.clone(), sso.clone()], true), RemovalStage::Password);
+        assert_eq!(removal_stage(&[pw.clone(), sso.clone()], false), RemovalStage::Browser);
+        assert_eq!(removal_stage(&[pw.clone()], false), RemovalStage::Password);
+        assert_eq!(removal_stage(&[AuthFlow::new(vec![AuthType::Sso, AuthType::Terms])], false), RemovalStage::None);
+        assert_eq!(removal_stage(&[], false), RemovalStage::None);
+    }
+
+    /// The page is the homeserver's own, under its path, with the session
+    /// as one encoded parameter. Planted-bug: append "?session=" + session
+    /// unencoded, or drop the homeserver's path.
+    #[test]
+    fn the_sign_in_page_is_the_homeservers_own() {
+        let hs = url::Url::parse("https://matrix.example.org/").unwrap();
+        assert_eq!(sso_fallback_url(&hs, "abc"),
+                   "https://matrix.example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=abc");
+        let sub = url::Url::parse("https://example.org/matrix?x=1#f").unwrap();
+        assert_eq!(sso_fallback_url(&sub, "a&b=c#d"),
+                   "https://example.org/matrix/_matrix/client/v3/auth/m.login.sso/fallback/web?session=a%26b%3Dc%23d");
+    }
+
+    /// Planted-bug: `any` password login type counts as none.
+    #[test]
+    fn only_a_server_without_password_login_confirms_in_the_browser() {
+        use matrix_sdk::ruma::api::client::session::get_login_types::v3::{LoginType, PasswordLoginType, SsoLoginType};
+        let pw = LoginType::Password(PasswordLoginType::new());
+        let sso = LoginType::Sso(SsoLoginType::new());
+        assert!(confirms_in_browser(&[sso.clone()]));
+        assert!(!confirms_in_browser(&[pw.clone(), sso.clone()]));
+        assert!(!confirms_in_browser(&[pw]));
+        assert!(!confirms_in_browser(&[]));
     }
 
     /// Planted-bug: send the name untrimmed (a blank name is taken).

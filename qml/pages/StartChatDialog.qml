@@ -47,5 +47,10 @@ Dialog {
             kind: "status"
             text: dialog.name.length && dialog.name !== dialog.userId ? dialog.userId : ""
         }
+        // with several accounts logged in, the one that starts the chat
+        Note {
+            kind: "status"
+            text: app.actingAs()
+        }
     }
 }

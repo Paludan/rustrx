@@ -376,6 +376,19 @@ QVariantList RoomLists::knockRequests() const
     return out;
 }
 
+QVariantList RoomLists::knocksOfAccounts(const QList<QPair<int, QVariantList>> &accounts)
+{
+    QVariantList out;
+    for (const auto &a : accounts) {
+        for (const QVariant &v : a.second) {
+            QVariantMap r = v.toMap();
+            r.insert(QStringLiteral("account"), a.first);
+            out << r;
+        }
+    }
+    return out;
+}
+
 void RoomLists::setKnockRequests(const QVariantMap &ev)
 {
     const QString roomId = ev.value("room_id").toString();

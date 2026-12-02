@@ -192,6 +192,11 @@
         <extracomment>%1 device name</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-remove-device-browser">
+        <source>Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %1 is logged out.</source>
+        <extracomment>%1 device name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-ph-password">
         <source>Password</source>
         <translation type="unfinished"></translation>
@@ -1362,6 +1367,11 @@
     <message id="rustrx-la-in-space">
         <source>in %1</source>
         <extracomment>%1 the space a new room or space goes into</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-acting-as">
+        <source>as %1</source>
+        <extracomment>under the title of the pages that start a chat or a room or join one, with several accounts: %1 the account that does it (its name, or its Matrix id)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-space-name">
@@ -3355,6 +3365,10 @@
         <source>Renaming the device</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-act-remove-device">
+        <source>Removing the device</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-act-mark-unread">
         <source>Marking as unread</source>
         <translation type="unfinished"></translation>
@@ -3518,6 +3532,10 @@
     </message>
     <message id="rustrx-no-err-forbidden">
         <source>You are not allowed to do that here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-err-sign-in-page">
+        <source>The sign-in page in the browser was not finished. Tap Remove to try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-no-err-lead">

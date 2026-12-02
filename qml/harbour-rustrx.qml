@@ -828,6 +828,8 @@ ApplicationWindow {
         case "devices": return qsTrId("rustrx-la-act-devices")
         //% "Renaming the device"
         case "rename_device": return qsTrId("rustrx-la-act-rename-device")
+        //% "Removing the device"
+        case "delete_device": return qsTrId("rustrx-la-act-remove-device")
         //% "Marking as unread"
         case "mark_unread": return qsTrId("rustrx-la-act-mark-unread")
         //% "Checking the server"
@@ -940,6 +942,9 @@ ApplicationWindow {
         //: after "Changing the password did not work." or "Deactivating the account did not work."
         //% "The password is not right."
         if (/password was not accepted/.test(m)) return lead + " " + qsTrId("rustrx-no-err-password")
+        // back from the server's sign-in page without finishing it (DeviceList)
+        //% "The sign-in page in the browser was not finished. Tap Remove to try again."
+        if (/sign-in page was not finished/.test(m)) return lead + " " + qsTrId("rustrx-no-err-sign-in-page")
         //% "You are not allowed to do that here."
         if (/M_FORBIDDEN|forbidden|\b403\b/i.test(m)) return lead + " " + qsTrId("rustrx-no-err-forbidden")
         //% "It is no longer there."
@@ -1247,6 +1252,15 @@ ApplicationWindow {
     function roomPinned(roomId) {
         var s = roomSettingsById[roomSettingsKey(roomId)]
         return s && s.pinned ? s.pinned : []
+    }
+
+    // "as <account>" on the pages that start a chat, a room or a join,
+    // while more than one account is logged in; "" otherwise
+    function actingAs() {
+        var label = service.loggedInLabel(rustrx.accountKey)
+        //: under the title of the pages that start a chat or a room or join one, with several accounts: %1 the account that does it (its name, or its Matrix id)
+        //% "as %1"
+        return label.length ? qsTrId("rustrx-la-acting-as").arg(label) : ""
     }
 
     // the open requests to join one room or space
