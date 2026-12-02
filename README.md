@@ -1003,7 +1003,7 @@ from this repository and keep it updated.
 ## Credits
 
 Thanks for bug reports and ideas to Cahoots, davodego, doctorflynt, dodoradio,
-finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, MrHappy, poetaster,
+finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, MrHappy, Paludan, poetaster,
 projectmoon and Tealk; dodoradio also for testing nearly every build and designing
 much of Rustrx with the author, Tealk, who asked for the voice recorder
 with Pause, Discard and Send, doctorflynt, who asked for the long
