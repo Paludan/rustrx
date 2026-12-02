@@ -100,7 +100,8 @@ Item {
                     readonly property int up: 1000 + Math.random() * 400
                     readonly property int down: 1400 + Math.random() * 400
                     readonly property real startX: Math.random() * effect.width
-                    width: effect.unit; height: 2 * effect.unit
+                    // twice the first size (the author, 12-02: 6x12 px read small on the C2)
+                    width: 2 * effect.unit; height: 4 * effect.unit
                     color: effect.pick(effect.confettiColours)
                     x: startX
                     y: effect.height
