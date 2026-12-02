@@ -25,6 +25,8 @@ import Sailfish.Silica.private 1.0
 // lives here.
 Page {
     id: page
+    // found by the settings search, which leads back here
+    objectName: "settings"
 
     property string displayName
     property string ownAvatar
@@ -77,8 +79,49 @@ Page {
             if (tabModel.get(i).kind === kind) tabs.currentIndex = i
     }
 
-    function openEncryption() {
-        pageStack.push(Qt.resolvedUrl("settings/EncryptionPage.qml"), { settings: page })
+    function openEncryption(jumpKey) {
+        pageStack.push(Qt.resolvedUrl("settings/EncryptionPage.qml"), { settings: page, jumpKey: jumpKey || "" })
+    }
+
+    // a settings search result (settings/SettingsSearchPage.qml): its tab
+    // shown, or its sub-page opened, with the key of the item to show and
+    // light (components/SettingsJump.qml); the tab takes jumpKey when it
+    // is loaded or at once. It waits for the search page to be gone.
+    property string jumpFile
+    property string jumpKey
+    property var jumpWaiting: null
+    function jumpTo(file, key) {
+        jumpWaiting = { file: file, key: key }
+        jumpLater.tries = 0
+        jumpLater.start()
+    }
+    Timer {
+        id: jumpLater
+        // a page transition takes about half a second; given up after two
+        property int tries
+        interval: 50
+        onTriggered: {
+            if (pageStack.busy || pageStack.currentPage !== page) {
+                if (++tries < 40) restart()
+                else page.jumpWaiting = null
+                return
+            }
+            var j = page.jumpWaiting
+            page.jumpWaiting = null
+            if (!j) return
+            var kind = ""
+            for (var i = 0; i < tabModel.count; i++)
+                if (tabModel.get(i).file === j.file) kind = tabModel.get(i).kind
+            if (kind.length) {
+                page.jumpFile = j.file
+                page.jumpKey = j.key
+                page.showTab(kind)
+            } else if (j.file === "EncryptionPage.qml") {
+                page.openEncryption(j.key)
+            } else {
+                pageStack.push(Qt.resolvedUrl("settings/" + j.file), { jumpKey: j.key })
+            }
+        }
     }
 
     // a new own picture, taken or picked (AccountTab's PictureChoice)

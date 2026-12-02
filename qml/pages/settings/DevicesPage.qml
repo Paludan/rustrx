@@ -42,6 +42,9 @@ Page {
 
             PageHeader { title: qsTrId("rustrx-se-devices") }
 
+            // the way into the settings search (the author's spec, 12-01)
+            SettingsSearchField { }
+
             DeviceList { id: deviceList; width: parent.width }
         }
 

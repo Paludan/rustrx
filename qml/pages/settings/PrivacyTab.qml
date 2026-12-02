@@ -29,6 +29,18 @@ SilicaFlickable {
     property Item settings
 
     contentHeight: column.height
+    Component.onCompleted: takeJump()
+
+    // a settings search result on this tab (SettingsPage.jumpTo): shown
+    // and lit once the tab has laid out
+    function takeJump() {
+        if (!settings || settings.jumpFile !== "PrivacyTab.qml" || !settings.jumpKey.length) return
+        var key = settings.jumpKey
+        settings.jumpKey = ""
+        searchJump.go(key)
+    }
+    Connections { target: settings; onJumpKeyChanged: tab.takeJump() }
+    SettingsJump { id: searchJump; flickable: tab; covered: settings.tabTop(tab) }
 
     Column {
         id: column
@@ -38,10 +50,14 @@ SilicaFlickable {
         // below the tab bar, as on every tab (SettingsPage.tabTop)
         Item { width: 1; height: settings.tabTop(tab) }
 
+        // the way into the settings search (the author's spec, 12-01)
+        SettingsSearchField { }
+
         //% "Read receipts"
         SectionHeader { text: qsTrId("rustrx-se-receipts") }
 
         TextSwitch {
+            objectName: "send-receipts"
             //% "Send read receipts"
             text: qsTrId("rustrx-la-send-receipts")
             //% "Others see how far you have read. When off, only your own devices know."
@@ -52,6 +68,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "read-when-shown"
             //% "Mark messages as read only when they have been shown"
             text: qsTrId("rustrx-la-read-when-shown")
             //% "Messages count as read as they come into view, and the unread count goes down with them. Off: opening a room is enough."
@@ -63,6 +80,7 @@ SilicaFlickable {
 
         // sends nothing, but belongs with the receipts
         TextSwitch {
+            objectName: "show-read-by"
             //% "Show who has read a message"
             text: qsTrId("rustrx-la-show-read-by")
             //% "Names appear under the last message each person has read."
@@ -76,6 +94,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-activity") }
 
         TextSwitch {
+            objectName: "send-typing"
             //% "Show others that I am typing"
             text: qsTrId("rustrx-la-send-typing")
             checked: app.sendTyping
@@ -86,6 +105,7 @@ SilicaFlickable {
         // it depends on the switch above: its toggle in line with that
         // one's text, as the emoji field under the notification switches
         TextSwitch {
+            objectName: "typing-hint"
             leftMargin: Theme.horizontalPageMargin + Theme.itemSizeExtraSmall
                         + (palette.colorScheme === Theme.DarkOnLight ? Theme.paddingMedium : 0)
             //% "Say so under the message field"
@@ -99,6 +119,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "show-online"
             //% "Show me as online"
             text: qsTrId("rustrx-la-show-online")
             //% "Others see when you are online and last active, where the server shows it (matrix.org does not)."
@@ -112,6 +133,7 @@ SilicaFlickable {
         // a card under a link: the server fetches the page, so it learns the
         // link (the author's ask, 0.8.7); the core checks the room again
         ChoiceBox {
+            objectName: "link-previews"
             //% "Link previews"
             label: qsTrId("rustrx-la-link-previews")
             value: app.settings.linkPreviews
@@ -142,6 +164,7 @@ SilicaFlickable {
         // and keeps nothing at any level
         ChoiceBox {
             id: metadataBox
+            objectName: "metadata-level"
             //% "Leave out when sending"
             label: qsTrId("rustrx-la-metadata-level")
             value: Math.max(0, Math.min(2, rustrx.metadataLevel))
@@ -168,6 +191,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-calls") }
 
         TextSwitch {
+            objectName: "relay-only"
             //% "Calls only through a relay"
             text: qsTrId("rustrx-la-relay-only")
             //% "The other side sees your server's relay instead of your phone's internet address. Needs a relay on your server (most have one); without it calls do not connect. The sound may lag a little more."
@@ -182,6 +206,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-screen") }
 
         TextSwitch {
+            objectName: "notify-text"
             //% "Message text in notifications"
             text: qsTrId("rustrx-la-notify-text")
             //% "When off, a notification only says how many messages arrived."
@@ -192,6 +217,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "chat-details"
             //% "Chat names outside Rustrx"
             text: qsTrId("rustrx-la-chat-details")
             //% "Notifications and the cover name the chat, who wrote and who is calling. Off: only Rustrx, the counts and \"Call\"."
@@ -205,6 +231,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-people") }
 
         TextSwitch {
+            objectName: "stranger-invites"
             //% "Invitations from strangers"
             text: qsTrId("rustrx-la-stranger-invites")
             //% "A banner and the picture for invitations from people you share no room with. Off: they wait quietly in the list."
@@ -215,6 +242,7 @@ SilicaFlickable {
         }
 
         LinkRow {
+            objectName: "ignored"
             //% "Ignored users"
             text: qsTrId("rustrx-bt-ignored")
             onClicked: pageStack.push(Qt.resolvedUrl("../IgnoredPage.qml"))

@@ -53,7 +53,7 @@ SilicaFlickable {
         settings.scrollToEnd = ""
         settle.restart()
     }
-    Component.onCompleted: takeScroll()
+    Component.onCompleted: { takeScroll(); takeJump() }
     Connections { target: settings; onScrollToEndChanged: tab.takeScroll() }
     Timer {
         id: settle
@@ -65,6 +65,17 @@ SilicaFlickable {
     }
     NumberAnimation { id: toEnd; target: tab; property: "contentY"; duration: Tunables.sectionScrollMs; easing.type: Easing.InOutQuad }
 
+    // a settings search result on this tab (SettingsPage.jumpTo): shown
+    // and lit once the tab has laid out
+    function takeJump() {
+        if (!settings || settings.jumpFile !== "AppTab.qml" || !settings.jumpKey.length) return
+        var key = settings.jumpKey
+        settings.jumpKey = ""
+        searchJump.go(key)
+    }
+    Connections { target: settings; onJumpKeyChanged: tab.takeJump() }
+    SettingsJump { id: searchJump; flickable: tab; covered: settings.tabTop(tab) }
+
     Column {
         id: column
         width: parent.width
@@ -73,6 +84,9 @@ SilicaFlickable {
 
         // below the tab bar, as on every tab (SettingsPage.tabTop)
         Item { width: 1; height: settings.tabTop(tab) }
+
+        // the way into the settings search (the author's spec, 12-01)
+        SettingsSearchField { }
 
         //% "Notifications"
         SectionHeader { text: qsTrId("rustrx-se-notifications") }
@@ -84,6 +98,7 @@ SilicaFlickable {
         // (app.applyClosedMode). Push is only offered with a distributor.
         ChoiceBox {
             id: closedBox
+            objectName: "closed-mode"
             readonly property string mode: rustrx.push.available && rustrx.push.enabled ? "push"
                                            : rustrx.background ? "background" : "off"
             //% "When Rustrx is closed"
@@ -129,6 +144,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "notify-reply"
             //% "Reply in notifications"
             text: qsTrId("rustrx-la-notify-reply")
             //% "A Reply button that opens a text field in the notification."
@@ -139,6 +155,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "notify-reactions"
             //% "Emoji replies in notifications"
             text: qsTrId("rustrx-la-notify-reactions")
             //% "Three emoji as buttons, to react to the latest message."
@@ -149,6 +166,7 @@ SilicaFlickable {
         }
 
         TextField {
+            objectName: "notify-emoji"
             visible: service.notifyReactions
             width: parent.width
             // in line with the switches' texts above (Silica TextSwitch:
@@ -166,6 +184,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "notify-joins"
             //% "Notify on joins to your rooms"
             text: qsTrId("rustrx-la-notify-joins")
             //% "When someone joins a room where you are a moderator or admin."
@@ -177,6 +196,7 @@ SilicaFlickable {
 
         // only with the background stand-in, the line's subject
         TextSwitch {
+            objectName: "background-line"
             visible: rustrx.background
             //% "Show the background line"
             text: qsTrId("rustrx-la-background-line")
@@ -197,6 +217,7 @@ SilicaFlickable {
         }
         ChoiceBox {
             id: dmDefault
+            objectName: "default-dm"
             //% "Direct chats"
             label: qsTrId("rustrx-la-default-dm")
             enabled: tab.rules.dm !== undefined
@@ -206,6 +227,7 @@ SilicaFlickable {
         }
         ChoiceBox {
             id: groupDefault
+            objectName: "default-group"
             //% "Groups"
             label: qsTrId("rustrx-la-default-group")
             enabled: tab.rules.group !== undefined
@@ -214,6 +236,7 @@ SilicaFlickable {
             onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "group", mode: value })
         }
         TextSwitch {
+            objectName: "rule-room-mention"
             // null: the server has no such rule
             enabled: typeof tab.rules.room_mention === "boolean"
             //% "@room mentions"
@@ -225,6 +248,7 @@ SilicaFlickable {
             onClicked: rustrx.command({ cmd: "set_push_rule", rule: "room_mention", enabled: !checked })
         }
         TextSwitch {
+            objectName: "rule-invites"
             enabled: typeof tab.rules.invites === "boolean"
             //% "Invitations"
             text: qsTrId("rustrx-la-rule-invites")
@@ -235,6 +259,7 @@ SilicaFlickable {
             onClicked: rustrx.command({ cmd: "set_push_rule", rule: "invites", enabled: !checked })
         }
         TextSwitch {
+            objectName: "rule-calls"
             enabled: typeof tab.rules.calls === "boolean"
             //% "Calls"
             text: qsTrId("rustrx-la-rule-calls")
@@ -245,6 +270,7 @@ SilicaFlickable {
             onClicked: rustrx.command({ cmd: "set_push_rule", rule: "calls", enabled: !checked })
         }
         LinkRow {
+            objectName: "keywords"
             enabled: tab.rules.keywords !== undefined
             //% "Keywords"
             text: qsTrId("rustrx-la-keywords")
@@ -264,6 +290,7 @@ SilicaFlickable {
             height: Math.max(cornerSlider.height, cornerPreview.height)
             Slider {
                 id: cornerSlider
+                objectName: "avatar-corners"
                 anchors { left: parent.left; right: cornerPreview.left; verticalCenter: parent.verticalCenter }
                 //% "Avatar corners"
                 label: qsTrId("rustrx-la-avatar-corners")
@@ -292,6 +319,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "highlight-favs"
             // one name for them, Favs (the author: the tab bar's width; 0.8 audit)
             //% "Highlight Favs with new messages"
             text: qsTrId("rustrx-la-highlight-favs")
@@ -303,6 +331,7 @@ SilicaFlickable {
         }
 
         ChoiceBox {
+            objectName: "preview-lines"
             //% "Message preview"
             label: qsTrId("rustrx-la-preview-lines")
             //% "Lines of the last message under a room's name."
@@ -320,6 +349,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "separate-lists"
             //% "Separate People tab"
             text: qsTrId("rustrx-la-separate-lists")
             //% "Rooms and people as two tabs. When off, they share one list; the filter menu sorts and searches it."
@@ -330,6 +360,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "separate-favs"
             //% "Favs tab"
             text: qsTrId("rustrx-la-separate-favs")
             //% "The Favs as a tab of their own. When off, “Favs on top” in the filter menu keeps them at hand."
@@ -340,6 +371,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "separate-spaces"
             //% "Spaces tab"
             text: qsTrId("rustrx-la-separate-spaces")
             //% "The spaces you are in (groups of rooms) as a tab: their rooms, joining them, asking to join, and requests to join them."
@@ -352,6 +384,7 @@ SilicaFlickable {
         // several accounts: their rooms in one list (dodoradio's idea), each
         // marked with its account's colour unless that is switched off
         TextSwitch {
+            objectName: "merged-view"
             visible: rustrx.accounts.length > 1
             //% "All accounts in one list"
             text: qsTrId("rustrx-la-merged-view")
@@ -363,6 +396,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "colour-accounts"
             visible: rustrx.accounts.length > 1 && rustrx.mergedView
             //% "Colour-coded accounts"
             text: qsTrId("rustrx-la-colour-accounts")
@@ -377,6 +411,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-behaviour") }
 
         TextSwitch {
+            objectName: "reopen-last"
             //% "Reopen the last chat"
             text: qsTrId("rustrx-la-reopen-last")
             //% "Rustrx starts in the room or chat that was open when it was closed."
@@ -387,6 +422,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "portrait-only"
             //% "Lock to portrait"
             text: qsTrId("rustrx-la-portrait-only")
             //% "Rustrx stays upright when the phone turns. Pictures and videos still turn with it, and so does everything while a slide-out keyboard is open."
@@ -397,6 +433,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "downscale"
             //% "Send smaller pictures"
             text: qsTrId("rustrx-la-downscale")
             //% "Photos larger than 2048 pixels are scaled down before sending."
@@ -409,6 +446,7 @@ SilicaFlickable {
         // re-encoded in the phone (src/Media.cpp shrinkVideo); the original
         // goes when that fails or the video is small enough already
         ChoiceBox {
+            objectName: "video-tier"
             //% "Send smaller videos"
             label: qsTrId("rustrx-la-video-tier")
             //% "Smaller videos are sent as WebM. iPhone apps do not play WebM in the chat, they show it as a file."
@@ -433,6 +471,7 @@ SilicaFlickable {
         // chats and invite-only rooms only, or at a tap (the author's ask,
         // 0.8.7); one's own always show (MessageDelegate.held)
         ChoiceBox {
+            objectName: "media-autoload"
             //% "Load pictures and videos automatically"
             label: qsTrId("rustrx-la-media-autoload")
             value: app.settings.mediaAutoload
@@ -458,6 +497,7 @@ SilicaFlickable {
         // GIFs move while in view, once or on a loop (the author's ask,
         // 0.8); a tap and the full screen play them either way
         TextSwitch {
+            objectName: "gif-autoplay"
             //% "Play GIFs in the chat"
             text: qsTrId("rustrx-la-gif-autoplay")
             //% "GIFs move while they are on the screen. When off, a tap plays one."
@@ -468,6 +508,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "gif-loop"
             //% "Loop GIFs"
             text: qsTrId("rustrx-la-gif-loop")
             //% "When off, a GIF plays once and stops."
@@ -480,6 +521,7 @@ SilicaFlickable {
         // membership and room changes out of the chat (the author's ask,
         // 0.8.6); kicks and bans stay (the core's hidden_change)
         TextSwitch {
+            objectName: "hide-changes"
             //% "Hide joins, leaves and changes"
             text: qsTrId("rustrx-la-hide-changes")
             //% "Joins, leaves, invitations, new names and pictures of members, and changes of a room's name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens."
@@ -492,6 +534,7 @@ SilicaFlickable {
         // off: a ring is its notification only, Rustrx stays where it is
         // (the author's opt-out of the full-screen ring)
         TextSwitch {
+            objectName: "force-call-ui"
             //: settings switch; off: an incoming call rings as its notification only
             //% "Force Call UI in front on incoming calls"
             text: qsTrId("rustrx-la-force-call-ui")
@@ -505,6 +548,7 @@ SilicaFlickable {
         // other apps' music pauses while a call rings or runs (the
         // author's ask, 11-20; harbour-rustrx.qml holdMusic)
         TextSwitch {
+            objectName: "pause-music"
             //: settings switch: other apps' music pauses during a call
             //% "Pause music during calls"
             text: qsTrId("rustrx-la-pause-music")
@@ -519,6 +563,7 @@ SilicaFlickable {
         // a hardware keyboard (the Pro¹-X slider): which key sends; off keeps
         // Enter a new line (src/ComposerKeys.h)
         ChoiceBox {
+            objectName: "send-key"
             //: settings choice: which key on a hardware keyboard sends a message
             //% "Send with a hardware keyboard"
             label: qsTrId("rustrx-la-send-key")
@@ -541,6 +586,7 @@ SilicaFlickable {
         // which of a message's entries its long-press menu shows, and in
         // which order; the rest behind its More… (the author's ask, 0.8.5)
         LinkRow {
+            objectName: "menu-order"
             //% "Longpress option order"
             text: qsTrId("rustrx-la-menu-order")
             onClicked: pageStack.push(Qt.resolvedUrl("MenuOrderPage.qml"))
@@ -561,6 +607,7 @@ SilicaFlickable {
                    ? Format.formatFileSize(settings.storage.media_files + (settings.storage.media_cache || 0)) : "…"
         }
         PageButton {
+            objectName: "clear-media"
             //% "Clear pictures and files"
             text: qsTrId("rustrx-bt-clear-media")
             //% "They are fetched again when a room shows them."

@@ -28,6 +28,13 @@ Page {
     readonly property var keywords: rustrx.accountNotifications.keywords || []
     // the keyword being added, until the server has it
     property string adding
+    // a settings search result on this page (SettingsPage.jumpTo): shown
+    // and lit once the page is in
+    property string jumpKey
+    onStatusChanged: if (status === PageStatus.Active && jumpKey.length) {
+        searchJump.go(jumpKey)
+        jumpKey = ""
+    }
 
     Connections {
         target: rustrx
@@ -40,8 +47,11 @@ Page {
     }
 
     SilicaFlickable {
+        id: flick
         anchors.fill: parent
         contentHeight: column.height + Theme.paddingLarge
+
+        SettingsJump { id: searchJump; flickable: flick }
 
         Column {
             id: column
@@ -52,6 +62,9 @@ Page {
                 title: qsTrId("rustrx-la-keywords")
                 description: rustrx.userId
             }
+
+            // the way into the settings search (the author's spec, 12-01)
+            SettingsSearchField { }
             Note {
                 //% "A message with one of these words notifies you like a mention, in every app of this account. Whole words, in upper or lower case alike."
                 text: qsTrId("rustrx-la-keywords-intro")
@@ -94,6 +107,7 @@ Page {
             SectionHeader { text: qsTrId("rustrx-se-new-keyword") }
             TextField {
                 id: keywordField
+                objectName: "new-keyword"
                 width: parent.width
                 //% "Keyword"
                 label: qsTrId("rustrx-la-new-keyword")

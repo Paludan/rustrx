@@ -16,6 +16,7 @@
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../../components"
 
 // Settings, About: the icon, the versions, the links and the attributions.
 SilicaFlickable {
@@ -23,17 +24,27 @@ SilicaFlickable {
 
     property Item settings
 
-    // a short tab: centred on the screen rather than hugging the top
-    contentHeight: Math.max(column.height, height)
+    // a short tab: centred in the room below the search field rather
+    // than hugging the top
+    contentHeight: Math.max(head.height + column.height, height)
+
+    // the search field first, as on every tab: at the top, not centred
+    Column {
+        id: head
+        width: parent.width
+
+        // below the tab bar, as on every tab (SettingsPage.tabTop)
+        Item { width: 1; height: settings.tabTop(tab) }
+
+        // the way into the settings search (the author's spec, 12-01)
+        SettingsSearchField { }
+    }
 
     Column {
         id: column
         width: parent.width
-        y: Math.max(0, (tab.height - height) / 2)
+        y: head.height + Math.max(0, (tab.height - head.height - height) / 2)
         spacing: Theme.paddingLarge
-
-        // below the tab bar, as on every tab (SettingsPage.tabTop)
-        Item { width: 1; height: settings.tabTop(tab) }
 
         // the largest size the package installs; the theme does not know
         // the icon by name

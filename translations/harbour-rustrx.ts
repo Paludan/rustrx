@@ -4601,5 +4601,15 @@
             <numerusform>%n selected</numerusform>
         </translation>
     </message>
+    <message id="rustrx-ph-search-settings">
+        <source>Search settings</source>
+        <extracomment>placeholder of the search field at the top of each Settings page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-settings-search-none">
+        <source>No settings found</source>
+        <extracomment>settings search: nothing matches what was typed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

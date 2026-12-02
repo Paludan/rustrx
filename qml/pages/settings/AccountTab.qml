@@ -63,6 +63,7 @@ SilicaFlickable {
         rustrx.command({ cmd: "devices" })
         rustrx.command({ cmd: "account_options" })
         rustrx.command({ cmd: "get_presence", user_id: rustrx.userId })
+        takeJump()
     }
     // one's own status message as the server has it ("presence")
     readonly property string ownStatus: rustrx.presence.version >= 0 ? rustrx.presence.of(rustrx.userId).status_msg || "" : ""
@@ -227,6 +228,17 @@ SilicaFlickable {
     }
     NumberAnimation { id: scroll; target: tab; property: "contentY"; duration: Tunables.sectionScrollMs; easing.type: Easing.InOutQuad }
 
+    // a settings search result on this tab (SettingsPage.jumpTo): shown
+    // and lit once the tab has laid out
+    function takeJump() {
+        if (!settings || settings.jumpFile !== "AccountTab.qml" || !settings.jumpKey.length) return
+        var key = settings.jumpKey
+        settings.jumpKey = ""
+        searchJump.go(key)
+    }
+    Connections { target: settings; onJumpKeyChanged: tab.takeJump() }
+    SettingsJump { id: searchJump; flickable: tab; covered: settings.tabTop(tab) }
+
     Column {
         id: column
         width: parent.width
@@ -235,8 +247,12 @@ SilicaFlickable {
         // below the tab bar, as on every tab (SettingsPage.tabTop)
         Item { width: 1; height: settings.tabTop(tab) }
 
+        // the way into the settings search (the author's spec, 12-01)
+        SettingsSearchField { }
+
         // one's own picture; a tap takes a selfie or picks one (0.8)
         PictureChoice {
+            objectName: "own-picture"
             width: parent.width
             //% "Your picture"
             title: qsTrId("rustrx-he-own-picture")
@@ -254,6 +270,7 @@ SilicaFlickable {
         }
 
         TextField {
+            objectName: "display-name"
             width: parent.width
             text: settings.displayName
             horizontalAlignment: TextInput.AlignHCenter
@@ -273,6 +290,7 @@ SilicaFlickable {
         // (promised to dodoradio; from a chat's picture: its menu): the
         // picker, then the crop and the name (app.makeEmoji)
         LinkRow {
+            objectName: "make-emoji"
             //: opens the gallery to make a custom emoji from a picture
             //% "Make custom emoji"
             text: qsTrId("rustrx-me-make-emoji")
@@ -307,6 +325,7 @@ SilicaFlickable {
         // and this account's status message
         ChoiceBox {
             id: presenceBox
+            objectName: "presence"
             //: Settings > Account: what others see of you (Matrix presence)
             //% "Status"
             label: qsTrId("rustrx-la-presence")
@@ -339,6 +358,7 @@ SilicaFlickable {
         }
         TextField {
             id: statusField
+            objectName: "status-message"
             width: parent.width
             //% "Status message"
             label: qsTrId("rustrx-la-status-message")
@@ -361,6 +381,7 @@ SilicaFlickable {
             text: qsTrId("rustrx-la-account-notifications-off")
         }
         PageButton {
+            objectName: "account-notifications-on"
             visible: rustrx.notificationsOff
             //% "Switch notifications on"
             text: qsTrId("rustrx-bt-account-notifications-on")
@@ -463,6 +484,7 @@ SilicaFlickable {
             width: parent.width
             // the recovery key, its backup, a reset and the room keys file
             LinkRow {
+                objectName: "encryption"
                 //% "Encryption"
                 text: qsTrId("rustrx-se-encryption")
                 onClicked: settings.openEncryption()
@@ -470,6 +492,7 @@ SilicaFlickable {
 
             // the sessions, loaded only when asked
             LinkRow {
+                objectName: "devices"
                 //% "Devices"
                 text: qsTrId("rustrx-se-devices")
                 onClicked: pageStack.push(Qt.resolvedUrl("DevicesPage.qml"))
@@ -479,6 +502,7 @@ SilicaFlickable {
             // where the server can (its account service logs devices in by a
             // code: not on most servers, matrix.org without the rendezvous)
             LinkRow {
+                objectName: "link-device"
                 visible: rustrx.deviceLogin
                 //% "Link a new device"
                 text: qsTrId("rustrx-he-link-device")
@@ -497,6 +521,7 @@ SilicaFlickable {
         Column {
             width: parent.width
             LinkRow {
+                objectName: "change-password"
                 visible: tab.manageUrl.length > 0 || tab.accountOptions.change_password === true
                 //: Settings, Account: opens the password change (or the server's account page)
                 //% "Change password"
@@ -507,6 +532,7 @@ SilicaFlickable {
                 }
             }
             LinkRow {
+                objectName: "manage-account"
                 visible: tab.manageUrl.length > 0
                 //: Settings, Account: opens the server's account page in the browser
                 //% "Manage account"
@@ -523,6 +549,7 @@ SilicaFlickable {
         // the rooms (Beeper: one; dodoradio's find); cannot be told from
         // outside, so a switch. The account's session restarts with it
         TextSwitch {
+            objectName: "classic-sync"
             //% "Classic sync"
             text: qsTrId("rustrx-la-classic-sync")
             //% "For servers whose fast sync leaves rooms out (Beeper shows only some). Slower to start; the account reconnects when you switch."
@@ -541,6 +568,7 @@ SilicaFlickable {
         }
 
         TextSwitch {
+            objectName: "debug-log"
             //% "Keep a debug log"
             text: qsTrId("rustrx-la-debug-log")
             //% "Rustrx notes what it does in a small file on the phone. If something goes wrong, share it with the developer, so nobody has to make it happen again. It holds room and user IDs, never message texts or passwords."
@@ -550,6 +578,7 @@ SilicaFlickable {
             onClicked: rustrx.debugLog = !rustrx.debugLog
         }
         PageButton {
+            objectName: "share-log"
             //% "Share the debug log"
             text: qsTrId("rustrx-bt-share-log")
             // the bundle stays in Rustrx's own folder and goes only to the
@@ -568,6 +597,7 @@ SilicaFlickable {
         // apart from Share and its hint, so the hint is not read as this one's
         Item { width: 1; height: Theme.paddingLarge }
         PageButton {
+            objectName: "clear-log"
             //% "Delete the debug log"
             text: qsTrId("rustrx-bt-clear-log")
             onClicked: {
@@ -596,6 +626,7 @@ SilicaFlickable {
         //% "Danger Zone"
         SectionHeader { text: qsTrId("rustrx-se-danger-zone") }
         PageButton {
+            objectName: "log-out-now"
             //% "Log out now"
             text: qsTrId("rustrx-bt-log-out-now")
             onClicked: settings.logOut()
@@ -605,6 +636,7 @@ SilicaFlickable {
         // with a password here, or on the account service's page (its own
         // for it where it has one)
         PageButton {
+            objectName: "deactivate"
             //: Settings, Account, Danger Zone: closes the account on the server for good
             //% "Deactivate account"
             text: qsTrId("rustrx-bt-deactivate")

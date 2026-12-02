@@ -84,6 +84,11 @@ QtObject {
     readonly property int sectionScrollMs: 400
     // a tab just switched to lays out this long before it scrolls
     readonly property int tabSettleMs: 300
+    // a settings search result lit on its page: fading in, held, fading
+    // out (the author's spec: about a second, as Android's)
+    readonly property int searchLightInMs: 150
+    readonly property int searchLightMs: 1000
+    readonly property int searchLightOutMs: 400
     // a copied recovery key leaves the clipboard after this, if still there
     readonly property int clipboardKeyMs: 120000
     // its colour when every safeguard is in place (the theme has no green)

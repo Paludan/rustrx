@@ -26,6 +26,13 @@ Page {
     id: page
 
     property Item settings
+    // a settings search result on this page (SettingsPage.jumpTo): shown
+    // and lit once the page is in
+    property string jumpKey
+    onStatusChanged: if (status === PageStatus.Active && jumpKey.length) {
+        searchJump.go(jumpKey)
+        jumpKey = ""
+    }
 
     function verificationText() {
         switch (rustrx.verificationState) {
@@ -53,8 +60,11 @@ Page {
     }
 
     SilicaFlickable {
+        id: flick
         anchors.fill: parent
         contentHeight: column.height
+
+        SettingsJump { id: searchJump; flickable: flick }
 
         Column {
             id: column
@@ -64,6 +74,9 @@ Page {
 
             PageHeader { title: qsTrId("rustrx-se-encryption") }
 
+            // the way into the settings search (the author's spec, 12-01)
+            SettingsSearchField { }
+
             StateLine {
                 level: rustrx.verificationState === "verified" ? "good"
                      : rustrx.verificationState === "unverified" ? "bad" : ""
@@ -71,6 +84,7 @@ Page {
             }
 
             PageButton {
+                objectName: "verify-device"
                 visible: rustrx.verificationState !== "verified"
                 //% "Verify this phone"
                 text: qsTrId("rustrx-bt-verify-device")
@@ -90,6 +104,7 @@ Page {
 
             TextField {
                 id: keyField
+                objectName: "recovery-key"
                 width: parent.width
                 visible: rustrx.recoveryState !== "enabled"
                 //% "Recovery key"
@@ -109,6 +124,7 @@ Page {
             }
 
             PageButton {
+                objectName: "restore"
                 visible: rustrx.recoveryState !== "enabled"
                 enabled: keyField.text.trim().length > 0
                 //% "Restore encrypted messages"
@@ -141,6 +157,7 @@ Page {
             }
 
             PageButton {
+                objectName: "enable-backup"
                 visible: rustrx.recoveryState === "disabled"
                 //% "Turn on key backup"
                 text: qsTrId("rustrx-bt-enable-backup")
@@ -185,6 +202,7 @@ Page {
 
             // room keys to and from a file, for another client or a backup of one's own
             LinkRow {
+                objectName: "keys-file"
                 //% "Export or import room keys"
                 text: qsTrId("rustrx-la-keys-file")
                 onClicked: pageStack.push(Qt.resolvedUrl("../KeysPage.qml"))
@@ -202,6 +220,7 @@ Page {
             // no other device and no recovery key: start over
             PageButton {
                 id: resetButton
+                objectName: "reset-identity"
                 visible: rustrx.recoveryState === "incomplete" && rustrx.verificationState !== "verified"
                 //% "Reset encryption"
                 text: qsTrId("rustrx-bt-reset-identity")
@@ -222,6 +241,7 @@ Page {
             // the old key cannot be shown again; a new one can be made
             PageButton {
                 id: newKeyButton
+                objectName: "new-recovery-key"
                 visible: rustrx.recoveryState === "enabled"
                 //% "New recovery key"
                 text: qsTrId("rustrx-bt-new-recovery-key")
