@@ -85,6 +85,7 @@ ApplicationWindow {
     property alias sendTyping: cfg.sendTyping
     // the line under the message field that says the room sees you typing
     property alias typingHint: cfg.typingHint
+    property alias typingIndicatorAboveInput: cfg.typingIndicatorAboveInput
     property alias showOnline: cfg.showOnline
     property alias presenceMode: cfg.presenceMode
     property alias chatDetails: cfg.chatDetails

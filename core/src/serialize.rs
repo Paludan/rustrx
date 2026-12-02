@@ -830,7 +830,7 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
             let readers: Vec<&str> = e
                 .read_receipts()
                 .keys()
-                .filter(|u| u.as_str() != own.as_str())
+                .filter(|u| is_other_reader(u, own, e.sender()))
                 .map(|u| names.get(u).map(String::as_str).unwrap_or_else(|| u.localpart()))
                 .collect();
             if !readers.is_empty() {
@@ -898,10 +898,13 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
     Value::Object(o)
 }
 
-/// Whether an item's JSON names readers other than us (read_by, which
-/// takes their display names from `names`).
+/// Whether an item has a receipt worth showing (neither ours nor the sender's).
 pub(crate) fn has_other_readers(item: &TimelineItem, own: &UserId) -> bool {
-    item.as_event().map_or(false, |e| e.read_receipts().keys().any(|u| u.as_str() != own.as_str()))
+    item.as_event().map_or(false, |e| e.read_receipts().keys().any(|u| is_other_reader(u, own, e.sender())))
+}
+
+fn is_other_reader(reader: &UserId, own: &UserId, sender: &UserId) -> bool {
+    reader != own && reader != sender
 }
 
 /// A thread root's latest reply, for the unread check: (root, latest, its
@@ -1056,6 +1059,17 @@ mod tests {
     use super::*;
     use crate::consts::PREVIEW_CHARS;
     use matrix_sdk::ruma::user_id;
+
+    #[test]
+    fn a_message_sender_is_not_shown_as_its_reader() {
+        let own = user_id!("@y:example.org");
+        let sender = user_id!("@x:example.org");
+        let reader = user_id!("@z:example.org");
+
+        assert!(!is_other_reader(sender, own, sender));
+        assert!(!is_other_reader(own, own, sender));
+        assert!(is_other_reader(reader, own, sender));
+    }
 
     fn raw_event(content: Value) -> matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent> {
         let ev = json!({"type": "m.room.message", "event_id": "$e", "sender": "@a:b", "origin_server_ts": 1,

@@ -77,6 +77,7 @@ QtObject {
     property alias notifyEmoji: look.notifyEmoji
     property alias sendTyping: own.sendTyping
     property alias typingHint: look.typingHint
+    property alias typingIndicatorAboveInput: look.typingIndicatorAboveInput
     // shown as online to others (presence); off: offline, always
     property alias showOnline: own.showOnline
     // what others see: "auto" (online while Rustrx is in front, else away;
@@ -149,6 +150,7 @@ QtObject {
         property bool notifyJoins: true
         property string notifyEmoji: "👍 😀 👎"
         property bool typingHint: true
+        property bool typingIndicatorAboveInput: false
         property bool showBackgroundLine: true
         property bool portraitOnly: false
         property string emojiCounts: "{}"

@@ -1728,6 +1728,14 @@
         <source>A line under the field reminds you that the room sees you typing.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-typing-above-input">
+        <source>Show who is typing above the message field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-typing-above-input-hint">
+        <source>Off: show the typing indicator in the room header.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-show-online">
         <source>Show me as online</source>
         <translation type="unfinished"></translation>
@@ -3980,6 +3988,10 @@
         <source>Change your display name</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-cmd-roomnick">
+        <source>Change your display name in this room</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-cmd-op">
         <source>Give someone a power level</source>
         <translation type="unfinished"></translation>
@@ -4010,6 +4022,10 @@
     </message>
     <message id="rustrx-la-cmd-unignore">
         <source>Stop ignoring a person</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-whois">
+        <source>Show a person&apos;s details</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-quote">

@@ -71,7 +71,11 @@ CASES = [
     ("/msg @a:b.org hello there", {"msg": "@a:b.org", "text": "hello there"}),
     ("/msg @a:b.org", {"msg": "@a:b.org", "text": ""}),
     ("/msg nobody", {"usage": "/msg", "needs": "user"}),
-    ("/myroomnick Mo", {"unknown": "/myroomnick"}),
+    ("/myroomnick Mo", {"roomnick": "Mo"}),
+    ("/roomnick Mo", {"roomnick": "Mo"}),
+    ("/whois @a:b.org", {"whois": "@a:b.org"}),
+    ("/whois @a:b.org extra", {"usage": "/whois", "needs": "user"}),
+    ("/unflip", {"send": "┬─┬ノ( º _ ºノ)", "markdown": False, "emote": False}),
     ("/ not a command", {"send": "/ not a command", "markdown": True, "emote": False}),
     ("a /me in the middle", {"send": "a /me in the middle", "markdown": True, "emote": False}),
 ]
@@ -93,6 +97,10 @@ PEOPLE = [{"user_id": "@mo:b.org", "name": "Mo"}, {"user_id": "@mob:b.org", "nam
     ("/op Mo B 50", {"op": "@mob:b.org", "level": 50}),
     ("/invite Mo", {"invite": "@mo:b.org"}),
     ("/kick Mona", {"usage": "/kick", "needs": "user"}),
+    ("/remove Mo spam", {"kick": "@mo:b.org", "reason": "spam"}),
+    ("/j #room:b.org", {"join": "#room:b.org"}),
+    ("/goto !id:b.org", {"join": "!id:b.org"}),
+    ("/part", {"leave": True}),
 ])
 def test_picked_names_stand_for_their_ids(text, want):
     """A name picked from the "@" list is written as the name; the

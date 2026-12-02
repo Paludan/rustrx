@@ -17,36 +17,43 @@
 var shrug = "¯\\_(ツ)_/¯"
 var tableflip = "(╯°□°)╯︵ ┻━┻"
 var lenny = "( ͡° ͜ʖ ͡°)"
+var unflip = "┬─┬ノ( º _ ºノ)"
 
 // what the "/" list offers, alphabetical. may: the room_settings "may"
 // key the command needs (where the user's power level allows it); reply:
 // only while replying in the room (Composer.send's "/react")
 var table = [
     { name: "ban", may: "ban" },
-    { name: "deop", may: "power_levels" },
+    { name: "deop", may: "power_levels", thread: false },
     { name: "ignore" },
     { name: "invite", may: "invite" },
-    { name: "join" },
-    { name: "kick", may: "kick" },
-    { name: "leave" },
+    { name: "join", aliases: ["j", "goto"], thread: false },
+    { name: "kick", aliases: ["remove"], may: "kick" },
+    { name: "leave", aliases: ["part"], thread: false },
     { name: "lenny" },
     { name: "me" },
     { name: "msg" },
+    { name: "myroomnick", aliases: ["roomnick"], thread: false },
     { name: "nick" },
-    { name: "op", may: "power_levels" },
+    { name: "op", may: "power_levels", thread: false },
     { name: "plain" },
     { name: "react", reply: true },
-    { name: "roomname", may: "name" },
+    { name: "roomname", may: "name", thread: false },
     { name: "shrug" },
     { name: "spoiler" },
     { name: "tableflip" },
-    { name: "topic", may: "topic" },
+    { name: "topic", may: "topic", thread: false },
     { name: "unban", may: "ban" },
-    { name: "unignore" }
+    { name: "unflip" },
+    { name: "unignore" },
+    { name: "whois" }
 ]
 
 function command(name) {
-    for (var i = 0; i < table.length; i++) if (table[i].name === name) return table[i]
+    for (var i = 0; i < table.length; i++) {
+        var entry = table[i]
+        if (entry.name === name || (entry.aliases || []).indexOf(name) >= 0) return entry
+    }
     return null
 }
 
@@ -78,6 +85,8 @@ function parse(text, people) {
     var m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(t)
     if (!m) return { send: t, markdown: true, emote: false }
     var name = m[1].toLowerCase()
+    var entry = command(name)
+    if (entry) name = entry.name
     var arg = (m[2] || "").trim()
     var usage = { usage: "/" + name, needs: "text" }
     var p
@@ -87,6 +96,7 @@ function parse(text, people) {
         return { send: arg, markdown: true, emote: true }
     case "shrug": return face(arg, shrug)
     case "tableflip": return face(arg, tableflip)
+    case "unflip": return face(arg, unflip)
     case "lenny": return face(arg, lenny)
     case "plain":
         if (!arg.length) return usage
@@ -103,6 +113,9 @@ function parse(text, people) {
     case "nick":
         if (!arg.length) return usage
         return { nick: arg }
+    case "myroomnick":
+        if (!arg.length) return usage
+        return { roomnick: arg }
     case "leave":
         return { leave: true }
     case "join":
@@ -129,6 +142,10 @@ function parse(text, people) {
         p = person(arg, people)
         if (!p) return { usage: "/msg", needs: "user" }
         return { msg: p.user, text: p.rest }
+    case "whois":
+        p = person(arg, people)
+        if (!p || p.rest.length) return { usage: "/whois", needs: "user" }
+        return { whois: p.user }
     case "op":
         p = person(arg, people)
         if (!p) return { usage: "/op", needs: "user" }

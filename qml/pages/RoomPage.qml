@@ -31,6 +31,18 @@ Page {
     property string roomName
     // who else is typing here, for the header
     property var typingNames: []
+    readonly property string typingDescription: typingNames.length === 1
+                                                //: %1 a name
+                                                //% "%1 is typing…"
+                                                ? qsTrId("rustrx-la-typing-one").arg(typingNames[0])
+                                                : typingNames.length === 2
+                                                //: %1 and %2 names
+                                                //% "%1 and %2 are typing…"
+                                                ? qsTrId("rustrx-la-typing-two").arg(typingNames[0]).arg(typingNames[1])
+                                                : typingNames.length > 2
+                                                //% "Several people are typing…"
+                                                ? qsTrId("rustrx-la-typing-many")
+                                                : ""
     property bool paginating
     // the oldest message is in: no more pages to ask for
     property bool atStart
@@ -455,17 +467,8 @@ Page {
                      : rustrx.syncState !== "running"
                      //% "Offline"
                      ? qsTrId("rustrx-la-cover-offline")
-                     : typingNames.length === 1
-                     //: %1 a name
-                     //% "%1 is typing…"
-                     ? qsTrId("rustrx-la-typing-one").arg(typingNames[0])
-                     : typingNames.length === 2
-                     //: %1 and %2 names
-                     //% "%1 and %2 are typing…"
-                     ? qsTrId("rustrx-la-typing-two").arg(typingNames[0]).arg(typingNames[1])
-                     : typingNames.length > 2
-                     //% "Several people are typing…"
-                     ? qsTrId("rustrx-la-typing-many")
+                     : typingDescription.length && !app.typingIndicatorAboveInput
+                     ? typingDescription
                      // a video re-encoded before it goes (Settings, App)
                      : rustrx.shrinkingVideos[page.roomId] === undefined
                      ? ""
@@ -778,6 +781,27 @@ Page {
                           //: %1 the person's name in the room
                           //% "%1's identity was reset. Tap to review it."
                           : qsTrId("rustrx-la-banner-identity-reset").arg(warning.name)
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: app.typingIndicatorAboveInput ? Theme.fontSizeExtraSmall + Theme.paddingSmall : 0
+                Label {
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                        leftMargin: Theme.horizontalPageMargin
+                        rightMargin: Theme.horizontalPageMargin
+                    }
+                    visible: page.typingDescription.length > 0
+                    text: page.typingDescription
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    horizontalAlignment: Text.AlignLeft
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
                 }
             }
 

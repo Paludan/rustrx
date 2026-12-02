@@ -261,7 +261,8 @@ Column {
     // then); "/react" only while replying in the room
     function offered(entry) {
         if (entry.reply) return mode === "reply" && rootId.length === 0
-        return !entry.may || app.roomMay(roomId)[entry.may] !== false
+        return (entry.thread !== false || rootId.length === 0)
+                && (!entry.may || app.roomMay(roomId)[entry.may] !== false)
     }
     // "@room" notifies: a group, and the user may notify the room
     function notifiesRoom() {
@@ -298,9 +299,11 @@ Column {
         }
         if (c.topic !== undefined) core.command({ cmd: "set_room_topic", room_id: room, topic: c.topic })
         else if (c.roomname) core.command({ cmd: "set_room_name", room_id: room, name: c.roomname })
+        else if (c.roomnick) core.command({ cmd: "set_own_room_name", room_id: room, name: c.roomnick })
         else if (c.nick) core.command({ cmd: "set_display_name", name: c.nick })
         else if (c.invite) core.command({ cmd: "invite", room_id: room, user_id: c.invite })
         else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
+        else if (c.whois) pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: c.whois, roomId: room })
         else if (c.kick || c.ban || c.unban) {
             var act = c.kick ? "kick" : c.ban ? "ban" : "unban"
             var m = { cmd: act, room_id: room, user_id: c[act] }
@@ -545,6 +548,8 @@ Column {
         case "me": return qsTrId("rustrx-la-cmd-me")
         //% "Start a direct chat with someone"
         case "msg": return qsTrId("rustrx-la-cmd-msg")
+        //% "Change your display name in this room"
+        case "myroomnick": return qsTrId("rustrx-la-cmd-roomnick")
         //% "Change your display name"
         case "nick": return qsTrId("rustrx-la-cmd-nick")
         //% "Give someone a power level"
@@ -563,8 +568,11 @@ Column {
         case "topic": return qsTrId("rustrx-la-cmd-topic")
         //% "Lift someone's ban"
         case "unban": return qsTrId("rustrx-la-cmd-unban")
+        case "unflip": return qsTrId("rustrx-la-cmd-face").arg(Commands.unflip)
         //% "Stop ignoring a person"
         case "unignore": return qsTrId("rustrx-la-cmd-unignore")
+        //% "Show a person's details"
+        case "whois": return qsTrId("rustrx-la-cmd-whois")
         }
         return ""
     }

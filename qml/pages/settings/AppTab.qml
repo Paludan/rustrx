@@ -283,6 +283,16 @@ SilicaFlickable {
         //% "Appearance"
         SectionHeader { text: qsTrId("rustrx-se-appearance") }
 
+        TextSwitch {
+            //% "Show who is typing above the message field"
+            text: qsTrId("rustrx-la-typing-above-input")
+            //% "Off: show the typing indicator in the room header."
+            description: qsTrId("rustrx-la-typing-above-input-hint")
+            checked: app.typingIndicatorAboveInput
+            automaticCheck: false
+            onClicked: app.typingIndicatorAboveInput = !app.typingIndicatorAboveInput
+        }
+
         // the avatars' corners, from square to a circle, with one's own
         // picture beside it as it will look
         Item {
