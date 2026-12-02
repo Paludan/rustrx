@@ -38,11 +38,23 @@ Page {
         for (var i = 0; i < ids.length; i++) out.push(qsTrId(ids[i]).replace(/%\d/g, "").trim())
         return out
     }
+    // a setting hidden right now is left out (the author, 12-02): its own
+    // visible: binding, where it only needs rustrx and app; one that names
+    // the page's own items cannot be judged here and stays in
+    function shownNow(when) {
+        if (!when) return true
+        try {
+            return !!(new Function("rustrx", "app", "return (" + when + ")"))(rustrx, app)
+        } catch (err) {
+            return true
+        }
+    }
     readonly property var all: {
         var settings = pageStack.find(function (p) { return p.objectName === "settings" })
         var out = []
         for (var i = 0; i < Index.entries.length; i++) {
             var e = Index.entries[i]
+            if (!page.shownNow(e.when)) continue
             var place = tr(e.place)
             // the tab as its bar names it ("Accounts" with more than one)
             if (settings) place[0] = settings.tabTitle(e.tab)

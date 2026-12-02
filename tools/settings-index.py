@@ -10,6 +10,7 @@ objectName, then this script run again (tests/test_settings_search.py fails
 until it is).
 usage: settings-index.py [--check]"""
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -142,8 +143,15 @@ def entries_of(path):
             if i != label[0] and i not in texts:
                 texts.append(i)
         place = [tab_title] + ([page_title] if page_title else []) + ([section] if section else [])
+        # the item's own visible: binding (one line), so the search can leave
+        # out what is hidden right now (the author, 12-02)
+        own = src[b[2]:b[3]]
+        for o in inner:
+            own = own.replace(src[o[1]:o[3]], "")
+        vis = re.search(r'^\s*visible:\s*(.+?)\s*$', own, re.M)
+        when = vis.group(1) if vis else ""
         out.append({"key": name.group(1), "file": path.name, "tab": tab,
-                    "place": place, "label": label[0], "texts": texts})
+                    "place": place, "label": label[0], "texts": texts, "when": when})
     return out, problems
 
 
@@ -171,12 +179,13 @@ def render(entries):
              "// Written by tools/settings-index.py from the settings pages: do not edit.",
              "// key: the item's objectName; file: its page; tab: its tab's kind; the",
              "// rest are text ids: place (tab, sub-page, section: also its keywords),",
-             "// label (its name) and texts (its description, hints and choices).",
+             "// label (its name) and texts (its description, hints and choices); when: its",
+             "// own visible: binding, evaluated by the search page where it can be.",
              "var entries = ["]
     for i, e in enumerate(entries):
-        lines.append('    { key: "%s", file: "%s", tab: "%s", place: %s, label: "%s", texts: %s }%s'
+        lines.append('    { key: "%s", file: "%s", tab: "%s", place: %s, label: "%s", texts: %s, when: %s }%s'
                      % (e["key"], e["file"], e["tab"], arr(e["place"]), e["label"], arr(e["texts"]),
-                        "," if i < len(entries) - 1 else ""))
+                        json.dumps(e["when"]), "," if i < len(entries) - 1 else ""))
     lines.append("]")
     return "\n".join(lines) + "\n"
 

@@ -284,6 +284,7 @@ SilicaFlickable {
         SectionHeader { text: qsTrId("rustrx-se-appearance") }
 
         TextSwitch {
+            objectName: "typing-above-input"
             //% "Show who is typing above the message field"
             text: qsTrId("rustrx-la-typing-above-input")
             //% "Off: show the typing indicator in the room header."
