@@ -235,6 +235,13 @@ static const int kPushMaxLifeMs = 120000;
 static const int kAppComingTimeoutMs = 15000;
 // time for the close to reach the notification server before quitting
 static const int kQuitDelayMs = 300;
+// an update installed under a running Rustrx (InstallCheck.h): its lib/
+// and translations/ folders quiet this long before it is looked at; the
+// stand-in then ends with this status, so its unit (Restart=on-failure)
+// starts the new one; and the files are compared at most this often
+static const int kInstallSettleMs = 5000;
+static const int kExitUpdated = 75;
+static const int kInstallCheckMs = 1000;
 static const int kListNamesTimeoutMs = 2000;
 static const int kRegisterTimeoutMs = 10000;
 

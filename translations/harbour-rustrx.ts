@@ -1293,6 +1293,11 @@
         <extracomment>a call was started where only moderators could take part; the starter could change that</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-no-app-updated">
+        <source>Rustrx was updated. Close it and open it again.</source>
+        <extracomment>notice: a new version of Rustrx was installed while this one was running (its pages say the same)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-act-send">
         <source>Sending</source>
         <translation type="unfinished"></translation>

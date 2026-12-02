@@ -39,6 +39,7 @@
 #include "BusLeave.h"
 #include "GstGuard.h"
 #include "Handover.h"
+#include "InstallCheck.h"
 #include "LocalOnly.h"
 #include "NameProof.h"
 #include "NotifyGate.h"
@@ -139,6 +140,12 @@ int main(int argc, char *argv[])
     // the debug log (Settings): the app and the stand-in each their own file
     DebugLog::install(QLatin1String(standIn ? Keys::kLogBackground : pushWake ? Keys::kLogPush : Keys::kLogApp));
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    // the install as this process found it: an update under it is seen
+    // (InstallCheck.h), and no page of the update meets this core
+    InstallWatch install({ SailfishApp::pathTo(QStringLiteral("lib")).toLocalFile(),
+                           SailfishApp::pathTo(QStringLiteral("translations")).toLocalFile() },
+                         SailfishApp::pathTo(QStringLiteral("qml")).toLocalFile(),
+                         QUrl(QStringLiteral("qrc:/rustrx/OutdatedPage.qml")));
     // the core reads the same variable for its own perf: lines
     if (qgetenv(Keys::kEnvPerf) == "1" || QFile::exists(dataDir + QLatin1Char('/') + QLatin1String(Keys::kPerfFlag))) {
         QLoggingCategory::setFilterRules(QStringLiteral("rustrx.perf.debug=true"));
@@ -379,8 +386,20 @@ int main(int argc, char *argv[])
         }
         return rc;
     }
-    if (standIn)
-        return app->exec();
+    if (standIn) {
+        // an update installed under it: it ends, as a failure, and its unit
+        // starts the new one a minute later (Restart=on-failure). The
+        // package's %post restarts it at once where it reaches the session
+        bool forUpdate = false;
+        QObject::connect(&install, &InstallWatch::installChanged, &rustrx, [&rustrx, &forUpdate]() {
+            qInfo() << "stand-in: Rustrx was updated, quitting for the new one";
+            forUpdate = true;
+            rustrx.quit();
+        });
+        install.watch(Keys::kInstallSettleMs);
+        const int rc = app->exec();
+        return forUpdate && !QuitSignals::received() ? Keys::kExitUpdated : rc;
+    }
 
     // made before the window, so it outlives the window that reads it
     KeyboardSlide keyboardSlide;
@@ -406,6 +425,17 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("appVersion"), QStringLiteral(APP_VERSION));
     view->engine()->addImageProvider(QStringLiteral("rxavatar"), new AvatarProvider);
     view->engine()->addImageProvider(QStringLiteral("rxblur"), new BlurProvider);
+    // an update installed under the open app: the window says so
+    // (rustrx.outdated) and loads no page of it (InstallCheck.h); looked
+    // at when the folders change and whenever the app comes to the front
+    install.setLookInterval(Keys::kInstallCheckMs);
+    view->engine()->setUrlInterceptor(&install);
+    QObject::connect(&install, &InstallWatch::installChanged, &rustrx, &Rustrx::setOutdated);
+    QObject::connect(app.data(), &QGuiApplication::applicationStateChanged, &rustrx, [&install, &rustrx](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive && install.changed())
+            rustrx.setOutdated();
+    });
+    install.watch(Keys::kInstallSettleMs);
     view->setSource(SailfishApp::pathToMainQml());
     Perf::mark("qml");
     // frame timing in the log, for comparing builds: RUSTRX_FRAMES=1

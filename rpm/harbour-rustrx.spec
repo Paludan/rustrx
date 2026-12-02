@@ -123,6 +123,15 @@ fi
 # the path units watch from now on, not only from the next session start
 systemctl-user daemon-reload >/dev/null 2>&1 || :
 systemctl-user start harbour-rustrx-standin.path harbour-rustrx-open.path >/dev/null 2>&1 || :
+# an update: a running stand-in keeps the old core and texts in memory
+# while QML comes from the new files (unknown commands, raw text ids;
+# Cahoots, 0.8.7), so it is restarted onto them. --no-block: rpm does not
+# wait for its quit. try-restart touches only a running one; an open app
+# sees the update itself (src/InstallCheck.h). With no one logged in,
+# systemctl-user finds no session bus and nothing happens
+if [ "$1" -ge 2 ]; then
+    systemctl-user --no-block try-restart harbour-rustrx.service >/dev/null 2>&1 || :
+fi
 
 # an uninstall leaves no unit behind in the user's systemd
 %preun

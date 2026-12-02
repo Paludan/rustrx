@@ -251,6 +251,9 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool standIn READ standIn CONSTANT)
     // the stand-in or a process a push woke: no window
     Q_PROPERTY(bool windowless READ windowless CONSTANT)
+    // an update was installed under this process (InstallCheck.h): its
+    // core and texts are the old ones, so it is closed and opened again
+    Q_PROPERTY(bool outdated READ outdated NOTIFY outdatedChanged)
     // this app's D-Bus name, object and interface (Keys.h), for the
     // notification actions that call back into it
     Q_PROPERTY(QString busName READ busName CONSTANT)
@@ -412,6 +415,14 @@ public:
     static QString interfaceName();
     static QString connectorName();
     void setStandIn(bool on) { m_handover.setStandIn(on); }
+    bool outdated() const { return m_outdated; }
+    void setOutdated()
+    {
+        if (m_outdated)
+            return;
+        m_outdated = true;
+        emit outdatedChanged();
+    }
     // a process the distributor started for one push (no window, no sync)
     void setPushWake(bool on) { m_handover.setPushWake(on); }
     UnifiedPush *push() const { return m_cur->push; }
@@ -618,6 +629,7 @@ signals:
     void verificationRequested(const QString &flowId);
     void roomsLoadedChanged();
     void settingsChanged();
+    void outdatedChanged();
     void roomFilterChanged();
     void syncStateChanged();
     void encryptionChanged();
@@ -860,6 +872,7 @@ private:
     bool m_leaving = false;
     // the stand-in leaves for push that works again (once)
     bool m_standInLeaving = false;
+    bool m_outdated = false;
     // a call's action, or a dev command, that came while leaving: logged, not done
     bool leaving(const char *what) const;
     QObject *m_share = nullptr;

@@ -1,0 +1,5 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/rustrx">
+    <file alias="OutdatedPage.qml">OutdatedPage.qml</file>
+</qresource>
+</RCC>

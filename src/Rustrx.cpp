@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Rustrx.h"
+#include "InstallCheck.h"
 #include "NameProof.h"
 #include "DebugLog.h"
 #include "CoreEvent.h"
@@ -1860,6 +1861,13 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit identityResetApproval(ev.value("url").toString());
     } else if (type == QLatin1String("error")) {
         const QString cmd = ev.value("cmd").toString();
+        // a command this core does not know: the QML came from an update
+        // installed under this process (InstallCheck.h). Said as that, not
+        // as serde's list; the page that sent it still hears of the failure
+        if (InstallCheck::unknownCommand(cmd, ev.value("message").toString())) {
+            qWarning().noquote() << "core error: the core does not know" << cmd << "- installed files changed under this process";
+            setOutdated();
+        }
         // the server check's refusal (an http server, NET-3) is the login
         // page's to word, as a login's
         if (cmd == QLatin1String("probe_server") && ev.contains(QStringLiteral("reason")))

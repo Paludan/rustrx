@@ -385,6 +385,10 @@ ApplicationWindow {
             if (pageStack.currentPage !== page) pageStack.pop(page)
             return
         }
+        // updated under the running app: the call page is not opened
+        // (InstallCheck.h), and its stand-in is pushed once, not at every
+        // return to the front
+        if (rustrx.outdated && pageStack.currentPage && pageStack.currentPage.objectName === "outdatedPage") return
         pageStack.push(Qt.resolvedUrl("pages/VoipPage.qml"))
     }
     // the screen at the ear during a call on the earpiece: the call page
@@ -539,8 +543,26 @@ ApplicationWindow {
     Connections {
         target: Qt.application
         // (a quiet one, in a room that does not ring, keeps to its notification)
-        onActiveChanged: if (Qt.application.active && rustrx.voip.state !== "idle"
-                                 && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet)) app.showVoip()
+        onActiveChanged: {
+            if (Qt.application.active && rustrx.voip.state !== "idle"
+                    && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet)) app.showVoip()
+            if (Qt.application.active) showOutdated()
+        }
+    }
+    // an update installed under the open app (InstallCheck.h): said once,
+    // when it is in front; the pages of the update are not opened (the page
+    // built into the binary says the same in their place)
+    property bool outdatedSaid: false
+    Connections {
+        target: rustrx
+        onOutdatedChanged: if (Qt.application.active) showOutdated()
+    }
+    function showOutdated() {
+        if (!rustrx.outdated || outdatedSaid) return
+        outdatedSaid = true
+        //: notice: a new version of Rustrx was installed while this one was running (its pages say the same)
+        //% "Rustrx was updated. Close it and open it again."
+        Notices.show(qsTrId("rustrx-no-app-updated"), Notice.Long)
     }
 
     // a copied secret (the recovery key) out of the clipboard after a
@@ -736,6 +758,9 @@ ApplicationWindow {
             // receipts go out while reading and are tried again in the core:
             // a weak network is no news to the reader
             if (cmd === "mark_read") return
+            // a command this core does not know: an update installed under
+            // the running app, said by the notice below (Rustrx.cpp)
+            if (rustrx.outdated && String(message).indexOf("unknown variant ") === 0) return
             // in words, in the error look; the core's own text stays in the
             // log (0.8 audit, item 5)
             console.log("error:", cmd, message)
