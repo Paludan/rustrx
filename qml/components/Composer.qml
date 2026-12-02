@@ -452,11 +452,25 @@ Column {
         var name = s.user_id.length ? s.name : "@room"
         input.text = input.text.slice(0, start) + name + " " + input.text.slice(cursor)
         input.cursorPosition = start + name.length + 1
-        if (s.user_id.length) {
-            var p = picked.slice()
-            p.push({ user_id: s.user_id, name: name })
-            picked = p
-        }
+        if (s.user_id.length) addPicked(s.user_id, name)
+    }
+    function addPicked(userId, name) {
+        var p = picked.slice()
+        p.push({ user_id: userId, name: name })
+        picked = p
+    }
+    // a tap on a sender's name: that person mentioned at the cursor, as the
+    // "@" list does it. A text reaction is no message: it goes first; an
+    // edit keeps the mention (an edit sends its mentions too)
+    function mention(userId, name) {
+        if (!userId.length || !name.length) return
+        if (mode === "react") cancel()
+        // a word still composing goes in first, so the name stands after it
+        if (input.inputMethodComposing) Qt.inputMethod.commit()
+        var r = Completion.mentionAt(input.text, input.cursorPosition, name)
+        input.text = r.text
+        input.cursorPosition = r.cursor
+        addPicked(userId, name)
     }
     // the picked people whose names are still in the text
     function mentionsIn(text) {

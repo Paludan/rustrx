@@ -20,6 +20,7 @@ import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import "../linkpreview.js" as LinkPreview
 import "../markup.js" as Markup
+import "../message-details.js" as Details
 import "../menu-order.js" as MenuOrder
 import "../selection.js" as Selection
 
@@ -56,6 +57,16 @@ ListItem {
     signal openThread(string eventId, bool compose)
     // a tap on the reply's quote: to the message it answers
     signal jumpTo(string eventId)
+    // a tap on the sender's name: a mention of them in the text field
+    signal mentionSender(string userId, string name)
+    // a tap shows the message's details in place of its time line, a
+    // second tap the time again (Jolla Messages' pattern); several may be
+    // open. Kept by the delegate only: a row that leaves the list's cache
+    // and comes back is closed, as in Jolla Messages, and so is a room left
+    property bool showDetails
+    signal turnDetails()
+    readonly property string rowId: model.id || ""
+    onRowIdChanged: showDetails = false
     // shown for a moment when the chat jumped here
     property bool flash
     // its highlight still fading out
@@ -426,6 +437,9 @@ ListItem {
                            source: full || model.thumb_path || "", fullLoaded: !!(model.media_path && model.media_path.length) })
         } else if (isMedia || isFile) {
             openMedia()
+        } else if (!plainLine) {
+            // the rest has no tap of its own: its details
+            msg.turnDetails()
         }
     }
 
@@ -679,7 +693,19 @@ ListItem {
                               : model.sender_name || model.sender || ""
                         truncationMode: TruncationMode.Fade
                         font.pixelSize: Theme.fontSizeExtraSmall
-                        color: Theme.secondaryHighlightColor
+                        color: nameTap.pressed ? Theme.highlightColor : Theme.secondaryHighlightColor
+                        // a tap mentions the sender in the text field (as
+                        // Fractal); a long press opens the menu as anywhere
+                        // on the row; a double tap mentions once
+                        MouseArea {
+                            id: nameTap
+                            anchors.fill: parent
+                            enabled: !msg.selecting
+                            onClicked: msg.mentionSender(model.sender || "", model.sender_name || model.sender || "")
+                            // connected, so the second tap of a double tap is no click
+                            onDoubleClicked: { }
+                            onPressAndHold: if (msg.menu) msg.openMenu()
+                        }
                     }
 
                     // the message this one replies to: who said it and its first lines
@@ -1321,77 +1347,233 @@ ListItem {
                         }
                     }
 
-                    // the time and the message's state, at the bubble's right
-                    // edge: a spinner while its file opens or saves, a warning
-                    // mark on a message from an unverified device
-                    Row {
-                        id: stateRow
+                    // a tap swaps the time line for the details and back, as
+                    // Jolla Messages does: the shown one fades out (100 ms),
+                    // the height follows (100 ms), the other fades in (100 ms)
+                    SequentialAnimation {
+                        id: detailsTurn
+                        FadeAnimation { target: timeSlot; to: 0; duration: 100 }
+                        ScriptAction { script: msg.showDetails = !msg.showDetails }
+                        PauseAnimation { duration: 100 }
+                        FadeAnimation { target: timeSlot; to: 1; duration: 100 }
+                    }
+                    Connections {
+                        target: msg
+                        onTurnDetails: detailsTurn.restart()
+                    }
+                    Item {
+                        id: timeSlot
+                        readonly property Item shown: msg.showDetails && detailsLoader.item ? detailsLoader.item : stateRow
                         x: parent.width - width
-                        spacing: Theme.paddingSmall
-                        readonly property real markSize: Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale)
-                        // both made only when shown (audit T5)
-                        Loader {
-                            id: busyMark
-                            active: msg.busy
-                            visible: active
-                            anchors.verticalCenter: parent.verticalCenter
-                            sourceComponent: Component {
-                                BusyIndicator {
-                                    size: BusyIndicatorSize.ExtraSmall
-                                    running: true
-                                }
-                            }
+                        width: shown.width
+                        height: shown.height
+                        // only while it turns: a picture or a reaction
+                        // changes the row's height at once, as before
+                        Behavior on height {
+                            enabled: detailsTurn.running
+                            NumberAnimation { duration: 100; easing.type: Easing.InOutQuad }
                         }
                         Loader {
-                            id: shieldMark
-                            active: msg.unverified
-                            visible: active
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: stateRow.markSize
-                            height: width
-                            sourceComponent: Component {
-                                Icon {
-                                    sourceSize.width: width
-                                    sourceSize.height: height
-                                    source: "image://theme/icon-s-high-importance"
-                                    color: Theme.errorColor
+                            id: detailsLoader
+                            readonly property real maxWidth: innerMax
+                            active: msg.showDetails
+                            sourceComponent: detailsBlock
+                        }
+
+                        // the time and the message's state, at the bubble's right
+                        // edge: a spinner while its file opens or saves, a warning
+                        // mark on a message from an unverified device
+                        Row {
+                            id: stateRow
+                            visible: !msg.showDetails
+                            spacing: Theme.paddingSmall
+                            readonly property real markSize: Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale)
+                            // both made only when shown (audit T5)
+                            Loader {
+                                id: busyMark
+                                active: msg.busy
+                                visible: active
+                                anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent: Component {
+                                    BusyIndicator {
+                                        size: BusyIndicatorSize.ExtraSmall
+                                        running: true
+                                    }
                                 }
                             }
-                        }
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, innerMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
-                                                                    - (shieldMark.active ? shieldMark.width + parent.spacing : 0))
-                            truncationMode: TruncationMode.Fade
-                            font.pixelSize: Theme.fontSizeTiny
-                            color: dimColor
-                            text: {
-                                var t = rustrx.formatTime(model.ts)
-                                if (uploading)
-                                    //: a file on its way to the server, %1 how much of it, in percent
-                                    //% "uploading %1 %"
-                                    t += " · " + qsTrId("rustrx-la-uploading").arg(Math.round(uploadFraction * 100))
-                                //% "sending"
-                                else if (model.send_state === "sending") t += " · " + qsTrId("rustrx-la-sending")
-                                //% "edited"
-                                if (model.edited) t += " · " + qsTrId("rustrx-la-edited")
-                                if (msg.unverified)
-                                    //: a message from a device the sender has not verified
-                                    //% "unverified device"
-                                    t += " · " + qsTrId("rustrx-la-shield-red")
-                                else if (model.shield && model.shield.indexOf("grey") === 0)
-                                    //: authenticity cannot be checked (e.g. a key from backup)
-                                    //% "not verifiable"
-                                    t += " · " + qsTrId("rustrx-la-shield-grey")
-                                if (app.showReadBy && model.read_by && model.read_by.length)
-                                    //: %1 the names of the people whose read receipt sits on this message
-                                    //% "read by %1"
-                                    t += " · " + qsTrId("rustrx-la-read-by").arg(model.read_by.join(", "))
-                                return t
+                            Loader {
+                                id: shieldMark
+                                active: msg.unverified
+                                visible: active
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: stateRow.markSize
+                                height: width
+                                sourceComponent: Component {
+                                    Icon {
+                                        sourceSize.width: width
+                                        sourceSize.height: height
+                                        source: "image://theme/icon-s-high-importance"
+                                        color: Theme.errorColor
+                                    }
+                                }
+                            }
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, innerMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
+                                                                        - (shieldMark.active ? shieldMark.width + parent.spacing : 0))
+                                truncationMode: TruncationMode.Fade
+                                font.pixelSize: Theme.fontSizeTiny
+                                color: dimColor
+                                text: {
+                                    var t = rustrx.formatTime(model.ts)
+                                    if (uploading)
+                                        //: a file on its way to the server, %1 how much of it, in percent
+                                        //% "uploading %1 %"
+                                        t += " · " + qsTrId("rustrx-la-uploading").arg(Math.round(uploadFraction * 100))
+                                    //% "sending"
+                                    else if (model.send_state === "sending") t += " · " + qsTrId("rustrx-la-sending")
+                                    //% "edited"
+                                    if (model.edited) t += " · " + qsTrId("rustrx-la-edited")
+                                    if (msg.unverified)
+                                        //: a message from a device the sender has not verified
+                                        //% "unverified device"
+                                        t += " · " + qsTrId("rustrx-la-shield-red")
+                                    else if (model.shield && model.shield.indexOf("grey") === 0)
+                                        //: authenticity cannot be checked (e.g. a key from backup)
+                                        //% "not verifiable"
+                                        t += " · " + qsTrId("rustrx-la-shield-grey")
+                                    if (app.showReadBy && model.read_by && model.read_by.length)
+                                        //: %1 the names of the people whose read receipt sits on this message
+                                        //% "read by %1"
+                                        t += " · " + qsTrId("rustrx-la-read-by").arg(model.read_by.join(", "))
+                                    return t
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // a message's details, in place of its time line (a tap, Jolla Messages'
+    // pattern), one line each where it applies, at the bubble's right edge
+    // as the time line: the full date and time, the sender's Matrix ID, an
+    // own message's state, its encryption in words, "edited" (a tap opens
+    // the edit history, the look of a link in the text), and who read it,
+    // wrapped. The Loader gives the widest a line gets
+    Component {
+        id: detailsBlock
+        Column {
+            id: detailsColumn
+            readonly property real maxWidth: parent ? parent.maxWidth : 0
+            spacing: Theme.paddingSmall
+            // "edited" opens the history as the menu's Edit history does
+            property QtObject actions: MessageActions { }
+            readonly property var readers: app.showReadBy && model.read_by ? model.read_by : []
+            // read as they open; the read state again as rows come in
+            readonly property string trust: Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted)
+            readonly property bool read: {
+                if (!own || model.send_state !== "sent") return false
+                var timeline = msg.ListView.view ? msg.ListView.view.model : null
+                return !!timeline && Details.ownRead(index, function (j) { return timeline.get(j) })
+            }
+            Label {
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: dimColor
+                text: {
+                    var d = new Date(model.ts)
+                    var date = Format.formatDate(d, Details.withYear(model.ts, Date.now()) ? Formatter.DateFull : Formatter.DateFullWithoutYear)
+                    //: a message's date and time in its details (a tap on the message): %1 the date, %2 the time
+                    //% "%1 %2"
+                    return qsTrId("rustrx-la-details-date-time").arg(date).arg(rustrx.formatTime(model.ts))
+                }
+            }
+            Label {
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                wrapMode: Text.WrapAnywhere
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: dimColor
+                text: model.sender || ""
+            }
+            Label {
+                visible: own
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: dimColor
+                text: model.send_state === "sending" ? qsTrId("rustrx-la-sending")
+                      //: an own message's state in its details: another member has read it
+                      //% "read"
+                      : detailsColumn.read ? qsTrId("rustrx-la-details-read")
+                      //: an own message's state in its details: on the server, not read yet
+                      //% "sent"
+                      : qsTrId("rustrx-la-details-sent")
+            }
+            // the warning mark stays with its words, as in the time line
+            Row {
+                visible: detailsColumn.trust.length > 0
+                x: parent.width - width
+                spacing: Theme.paddingSmall
+                Icon {
+                    visible: detailsColumn.trust === "unverified"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale)
+                    height: width
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    source: "image://theme/icon-s-high-importance"
+                    color: Theme.errorColor
+                }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: dimColor
+                    text: detailsColumn.trust === "unverified" ? qsTrId("rustrx-la-shield-red")
+                          : detailsColumn.trust === "unverifiable" ? qsTrId("rustrx-la-shield-grey")
+                          //: a message's details: it was sent encrypted
+                          //% "encrypted"
+                          : detailsColumn.trust === "encrypted" ? qsTrId("rustrx-la-details-encrypted")
+                          //: a message's details: it was sent without encryption
+                          //% "not encrypted"
+                          : qsTrId("rustrx-la-details-clear")
+                }
+            }
+            // a link, as links in the text look, so it reads as one to tap
+            Label {
+                visible: model.edited === true && msg.eventId.length > 0
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: dimColor
+                linkColor: Theme.secondaryHighlightColor
+                textFormat: Text.StyledText
+                text: "<a href=\"rustrx:history\">" + Markup.escaped(qsTrId("rustrx-la-edited")) + "</a>"
+                LinkTaps {
+                    row: msg
+                    enabled: !msg.selecting
+                    onTapped: detailsColumn.actions.run("history", { roomId: roomId, eventId: msg.eventId }, null, null)
+                }
+            }
+            Label {
+                visible: detailsColumn.readers.length > 0
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: dimColor
+                text: qsTrId("rustrx-la-read-by").arg(detailsColumn.readers.join(", "))
             }
         }
     }

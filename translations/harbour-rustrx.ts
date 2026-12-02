@@ -4684,5 +4684,30 @@
         <extracomment>settings search: nothing matches what was typed</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-details-date-time">
+        <source>%1 %2</source>
+        <extracomment>a message&apos;s date and time in its details (a tap on the message): %1 the date, %2 the time</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-details-read">
+        <source>read</source>
+        <extracomment>an own message&apos;s state in its details: another member has read it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-details-sent">
+        <source>sent</source>
+        <extracomment>an own message&apos;s state in its details: on the server, not read yet</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-details-encrypted">
+        <source>encrypted</source>
+        <extracomment>a message&apos;s details: it was sent encrypted</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-details-clear">
+        <source>not encrypted</source>
+        <extracomment>a message&apos;s details: it was sent without encryption</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

@@ -230,6 +230,11 @@ Page {
                 page.composer.quote(sender, text)
                 page.composer.field.forceActiveFocus()
             }
+            onMentionSender: {
+                if (!page.composer) return
+                page.composer.mention(userId, name)
+                page.composer.field.forceActiveFocus()
+            }
             onResend: rustrx.command({ cmd: "retry_send", room_id: page.roomId, txn_id: txnId })
         }
 

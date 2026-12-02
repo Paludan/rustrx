@@ -130,7 +130,13 @@ and a message's long-press menu can be put in your own order.
   forward to another room, add a custom emoji, make a custom emoji of a
   picture, view the source, pin, report, and cancel a running upload. A message that did not go out says so in red; a
   tap sends it again, and one that could not be encrypted because the
-  server did not answer says that. A double tap on a message replies. GIFs
+  server did not answer says that. A double tap on a message replies. A
+  tap on a message shows its details in place of its time, as Jolla
+  Messages does: the full date and time, the sender's Matrix ID, sent or
+  read for your own, the encryption, "edited" (a tap opens the edit
+  history) and, on the last message each person has read, their names
+  (as "Show who has read a message" allows); a second tap hides them. A tap on a
+  sender's name mentions them in the text field. GIFs
   move while on screen (Settings > App > Behaviour: play, loop). Pictures
   and videos show a blurred preview (blurhash) while they load, where the
   message carries one. Settings > App > Behaviour > "Load pictures and

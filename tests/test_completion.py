@@ -193,3 +193,17 @@ def test_command_matches_by_name_start_in_table_order_and_power():
     got = run("commandMatches('', %s, function (c) { return !c.may }, 5).map(function (c) { return c.name })" % table)
     assert got == ["me", "msg"]
     assert len(run("commandMatches('', %s, null, 2)" % table)) == 2
+
+
+@needs_node
+@pytest.mark.parametrize("text, cursor, out, at", [
+    ("", 0, "Anna ", 5),
+    ("hi", 2, "hi Anna ", 8),
+    ("hi ", 3, "hi Anna ", 8),
+    ("ab", 1, "a Anna b", 7),
+])
+def test_mention_at_the_cursor(text, cursor, out, at):
+    """A tap on a sender's name writes "name " at the cursor, as the @
+    list does. Planted-bug: no space before it after a word ("hiAnna"
+    makes no mention), or the cursor left before the name."""
+    assert run("mentionAt(%s, %d, \"Anna\")" % (json.dumps(text), cursor)) == {"text": out, "cursor": at}

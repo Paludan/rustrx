@@ -845,6 +845,11 @@ Page {
                 if (page.composer) page.composer.quote(sender, text)
                 page.showComposer()
             }
+            // a tap on a sender's name: a mention of them at the cursor
+            onMentionSender: {
+                if (page.composer) page.composer.mention(userId, name)
+                page.showComposer()
+            }
             // the failed message goes out again as it was
             onResend: rustrx.command({ cmd: "retry_send", room_id: page.roomId, txn_id: txnId })
             onReactMore: { page.reactMoreText = text; emojiDock.show("react", eventId) }

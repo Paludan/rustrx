@@ -1440,3 +1440,65 @@ def test_more_page_shows_the_message_without_taps():
     assert "onMovementStarted: moved = true" in page
     menu = code(ROOT / "qml/components/MessageDelegate.qml")
     assert "timeline: msg.ListView.view ? msg.ListView.view.model : null" in menu
+
+
+def test_a_tap_shows_details_last_and_the_thread_wins():
+    """A single tap (after the double-tap wait) shows the details only for
+    a row with no tap of its own: a failed message is sent again, a thread
+    reply in the room opens its thread, media open. Planted-bug: put the
+    details branch before the thread or failed branch, or drop the
+    !plainLine guard."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    tap = s[s.index("function tapped()"):]
+    tap = tap[:tap.index("\n    }\n")]
+    assert tap.index("if (failed)") < tap.index("model.thread_root && !inThread") < tap.index("msg.turnDetails()")
+    assert tap.index("} else if (isMedia || isFile) {") < tap.index("} else if (!plainLine) {") < tap.index("msg.turnDetails()")
+    assert "onTriggered: msg.tapped()" in s and "singleTap.stop()" in s
+
+
+def test_details_turn_like_jolla_messages_and_only_then_animate():
+    """Fade out 100 ms, height 100 ms, fade in 100 ms; the height's
+    Behavior runs only during the turn, so pictures and reactions do not
+    animate a row and the chat anchor is not fought. Planted-bug: drop the
+    enabled line, or put a Behavior on the row's contentHeight."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    turn = s[s.index("id: detailsTurn"):s.index("id: timeSlot")]
+    assert re.findall(r"duration: (\d+)", turn) == ["100", "100", "100"]
+    assert "ScriptAction { script: msg.showDetails = !msg.showDetails }" in turn
+    slot = s[s.index("id: timeSlot"):s.index("id: stateRow")]
+    assert re.search(r"Behavior on height \{\s*enabled: detailsTurn\.running\s*NumberAnimation \{ duration: 100; easing\.type: Easing\.InOutQuad \}", slot)
+    assert "Behavior on contentHeight" not in s
+    # the slot is as wide as what it shows: an x of its own on the Loader
+    # or the time line was a binding loop that put the details off screen
+    # (C2, 12-02)
+    inside = s[s.index("id: timeSlot"):s.index("readonly property real markSize")]
+    assert "x: parent.width - width" not in inside[inside.index("id: detailsLoader"):]
+    block = s[s.index("id: detailsBlock"):s.index("id: reactionPills")]
+    sizes = set(re.findall(r"font\.pixelSize: (Theme\.\w+)", block))
+    assert sizes == {"Theme.fontSizeExtraSmall"}, sizes
+    # the read-by names wrap, under the same setting as the time line
+    assert "app.showReadBy && model.read_by" in block and "rustrx-la-read-by" in block
+    # "edited" opens the history the menu's way, its long press the menu
+    assert 'actions.run("history"' in block and "LinkTaps {" in block
+
+
+def test_sender_name_tap_mentions_at_the_cursor():
+    """A tap on the sender's name puts a mention into the composer the @
+    list's way (the person in `picked`, so the message carries it), from
+    the room and the thread page; a long press there still opens the menu.
+    Planted-bug: insert the name without addPicked (a plain word, no
+    mention), leave a page unwired, or drop the onPressAndHold."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    name = s[s.index("id: nameTap"):]
+    name = name[:name.index("\n                        }\n")]
+    assert "msg.mentionSender(model.sender" in name and "onPressAndHold: if (msg.menu) msg.openMenu()" in name
+    assert "enabled: !msg.selecting" in name
+    c = code(ROOT / "qml/components/Composer.qml")
+    m = c[c.index("function mention(userId, name)"):]
+    m = m[:m.index("\n    }\n")]
+    assert "Completion.mentionAt(input.text, input.cursorPosition, name)" in m and "addPicked(userId, name)" in m
+    assert "Qt.inputMethod.commit()" in m
+    pick = c[c.index("function pickMention(s)"):]
+    assert "addPicked(s.user_id, name)" in pick[:pick.index("\n    }\n")]
+    for page in ("RoomPage.qml", "ThreadPage.qml"):
+        assert "page.composer.mention(userId, name)" in code(ROOT / "qml/pages" / page), page

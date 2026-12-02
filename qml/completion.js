@@ -160,3 +160,12 @@ function stillIn(text, picked) {
         if (text.indexOf(picked[i].name) >= 0) out.push(picked[i])
     return out
 }
+
+// a mention put in at the cursor (a tap on a sender's name), written as the
+// "@" list writes one, "name ", with a space before it where the text
+// before the cursor does not end in one: { text, cursor }
+function mentionAt(text, cursor, name) {
+    var before = text.slice(0, cursor)
+    var put = (before.length && !/\s$/.test(before) ? " " : "") + name + " "
+    return { text: before + put + text.slice(cursor), cursor: cursor + put.length }
+}
