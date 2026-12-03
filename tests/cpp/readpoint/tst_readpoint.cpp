@@ -15,6 +15,14 @@ namespace {
 QVariantMap message(const char *id) { return { { "id", id }, { "kind", "event" }, { "event_id", id } }; }
 QVariantMap echo(const char *txn) { return { { "id", txn }, { "kind", "event" }, { "txn_id", txn } }; }
 QVariantMap virt(const char *id, const char *kind) { return { { "id", id }, { "kind", kind } }; }
+// an event for readFromIn: whose, its type, who read it
+QVariantMap ev(bool own, const char *type = "text", const QStringList &readBy = {})
+{
+    QVariantMap m { { "kind", "event" }, { "is_own", own }, { "type", type } };
+    if (!readBy.isEmpty())
+        m.insert("read_by", readBy);
+    return m;
+}
 
 }
 
@@ -78,6 +86,55 @@ private slots:
         QCOMPARE(t.model.rowOwnRead(), 2);
         t.model.setItems({ message("$1"), message("$2") });
         QCOMPARE(t.model.rowOwnRead(), -1);
+    }
+
+    // the time line's green checks (othersReadFrom), rows newest first: a
+    // receipt counts for its own row and every older one. Planted-bugs:
+    // look at the row itself only (a receipt moved on to a newer own
+    // message turned the older one back); scan from the oldest row (a
+    // receipt before the message marked it read)
+    void readFromReceipt()
+    {
+        QCOMPARE(TimelineModel::readFromIn({ ev(true), ev(true, "text", { "anna" }) }), 1);
+        QCOMPARE(TimelineModel::readFromIn({ ev(true, "text", { "anna" }), ev(true) }), 0);
+        QCOMPARE(TimelineModel::readFromIn({ ev(true) }), -1);
+    }
+
+    // another member's message is their receipt for ours before it, not
+    // for itself. Planted-bugs: return its own row (an own message beside
+    // it would count); drop the is_own check (our newest message read itself)
+    void readFromAnswer()
+    {
+        QCOMPARE(TimelineModel::readFromIn({ ev(false), ev(true) }), 1);
+        QCOMPARE(TimelineModel::readFromIn({ ev(true), ev(true) }), -1);
+    }
+
+    // a join, a state change and a date line say nothing about our
+    // message. Planted-bug: count any newer row that is not our own
+    void readFromSkipsLines()
+    {
+        QCOMPARE(TimelineModel::readFromIn({ virt("d", "date"), ev(false, "membership"), ev(false, "state"), ev(true) }), -1);
+    }
+
+    // the property follows the rows and tells its change once. Planted-bug:
+    // compute it only in indexRows (asked lazily, nobody is told)
+    void readFromNotifies()
+    {
+        Timeline t;
+        QSignalSpy spy(&t.model, &TimelineModel::othersReadFromChanged);
+        QVariantMap mine = message("$1"), theirs = message("$2");
+        mine.insert("is_own", true);
+        mine.insert("type", "text");
+        theirs.insert("type", "text");
+        t.model.setItems({ mine });
+        QCOMPARE(t.model.othersReadFrom(), -1);
+        QCOMPARE(spy.count(), 0);
+        t.model.setItems({ mine, theirs });
+        QCOMPARE(t.model.othersReadFrom(), 1);
+        QCOMPARE(spy.count(), 1);
+        t.model.clear();
+        QCOMPARE(t.model.othersReadFrom(), -1);
+        QCOMPARE(spy.count(), 2);
     }
 };
 

@@ -42,6 +42,10 @@ class TimelineModel : public QAbstractListModel
     Q_PROPERTY(int emoteSize READ emoteSize WRITE setEmoteSize NOTIFY emoteSizeChanged)
     // the height of Twemoji in the small lines (reactions, a thread's latest reply)
     Q_PROPERTY(int smallEmojiSize READ smallEmojiSize WRITE setSmallEmojiSize NOTIFY smallEmojiSizeChanged)
+    // our own messages count as read from this row on (rows newest first:
+    // this one and every older), -1 while none does; once per change of
+    // the rows, so each own message's time line asks nothing (readFromIn)
+    Q_PROPERTY(int othersReadFrom READ othersReadFrom NOTIFY othersReadFromChanged)
 
 public:
     explicit TimelineModel(QObject *parent = nullptr);
@@ -85,6 +89,14 @@ public:
     Q_INVOKABLE QStringList pictureIds(const QString &opened) const;
     // the newest message our own read receipt is on (-1: not loaded)
     Q_INVOKABLE int rowOwnRead() const;
+    int othersReadFrom() const { return m_othersReadFrom; }
+    // an own message is read once another member's receipt sits on it or
+    // on a newer row, or another member sent a message after it: their
+    // message is their receipt, and the core leaves a row's sender out of
+    // its read_by (dates, the unread line, joins and state changes count
+    // for nothing). items newest first; the first row from which on every
+    // own message is read, -1 for none
+    static int readFromIn(const QVariantList &items);
     // the newest of our own messages its menu offers Edit for (a sent text,
     // emote or notice the core calls editable), or -1: Up in an empty
     // composer edits it
@@ -140,6 +152,7 @@ signals:
     void mediaChanged(const QString &eventId);
     void emoteSizeChanged();
     void smallEmojiSizeChanged();
+    void othersReadFromChanged();
     // a custom emoji (mxc address) is shown that is not in the cache yet
     void emoteWanted(const QString &mxc);
 
@@ -187,6 +200,8 @@ private:
     mutable QHash<QString, int> m_rowOf;
     mutable int m_ownReadRow = -1;
     mutable bool m_rowsDirty = true;
+    int m_othersReadFrom = -1;
+    void updateReadFrom();
     QHash<QString, QString> m_media;
     QHash<QString, QString> m_thumbs;
     QHash<int, QByteArray> m_roles;

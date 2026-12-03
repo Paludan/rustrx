@@ -30,12 +30,11 @@ function showsAvatars(showReadBy, mode) {
     return showReadBy === true && mode !== "text"
 }
 
-// the people whose pictures a row shows: oneself first where one's own
-// receipt is (the core's own_read), then the core's read_markers, the
-// newest first. me: { user_id, name, file } (the account's picture)
-function people(markers, ownRead, me) {
+// the people whose pictures a row shows: the core's read_markers, the
+// newest first, never oneself (the author, 12-03: one knows what one has
+// read); me: { user_id } (the account), in case the core sent one's own
+function people(markers, me) {
     var list = []
-    if (ownRead === true && me) list.push(me)
     if (markers) {
         for (var i = 0; i < markers.length; i++) {
             if (me && markers[i].user_id === me.user_id) continue

@@ -22,44 +22,38 @@ def run(expr):
     return json.loads(out.stdout)
 
 
-def own_read(rows, row):
-    """rows newest first, as the timeline model has them."""
-    return run("ownRead(%d, function (j) { return %s[j] })" % (row, json.dumps(rows)))
-
-
-def ev(own=False, read_by=None, type_="text"):
-    m = {"kind": "event", "is_own": own, "type": type_}
-    if read_by:
-        m["read_by"] = read_by
-    return m
+def mark(row, read_from, **m):
+    return run("sendMark(%s, %d, %d)" % (json.dumps(m), row, read_from))
 
 
 @needs_node
-def test_own_message_read_by_a_receipt_on_it_or_newer():
-    """Planted-bug: look at the row itself only (a receipt moved on to a
-    newer own message would turn the older one back to "sent"), or scan the
-    older rows (a receipt before the message would mark it read)."""
-    assert own_read([ev(own=True), ev(own=True, read_by=["anna"])], 1) is True
-    assert own_read([ev(own=True, read_by=["anna"]), ev(own=True)], 1) is True
-    assert own_read([ev(own=True), ev(own=True, read_by=["anna"])], 0) is False
-    assert own_read([ev(own=True)], 0) is False
+def test_the_four_checks_of_an_own_message():
+    """Planted-bugs: show "room" for a local echo the server took (no
+    single check ever); show "sent" for the remote item (no double check
+    ever); test send_state before is_own (others' rows got checks)."""
+    assert mark(0, -1, is_own=True, send_state="sending", local_echo=True) == "sending"
+    assert mark(0, -1, is_own=True, send_state="sent", local_echo=True) == "sent"
+    assert mark(0, -1, is_own=True, send_state="sent") == "room"
+    assert mark(0, -1, is_own=False, send_state="sent") == ""
 
 
 @needs_node
-def test_a_reply_from_the_other_side_counts_as_read():
-    """The core leaves a row's sender out of its read_by, so a member who
-    answered has no receipt anywhere to see. Planted-bug: drop the
-    is_own check (a DM answered at once stayed "sent")."""
-    assert own_read([ev(own=False), ev(own=True)], 1) is True
+def test_read_from_its_row_on_only():
+    """othersReadFrom is the first row (newest first) from which on own
+    messages are read. Planted-bugs: compare with > (the row with the
+    receipt stayed grey); with <= (newer messages went green); take -1 as
+    a row (everything green in a room nobody read)."""
+    assert mark(3, 3, is_own=True, send_state="sent") == "read"
+    assert mark(4, 3, is_own=True, send_state="sent") == "read"
+    assert mark(2, 3, is_own=True, send_state="sent") == "room"
+    assert mark(0, -1, is_own=True, send_state="sent") == "room"
 
 
 @needs_node
-def test_joins_and_dates_do_not_count_as_read():
-    """A new member's join says nothing about our message, and a date
-    divider has no sender. Planted-bug: count any newer row that is not
-    our own."""
-    rows = [{"kind": "date"}, ev(type_="membership"), ev(type_="state"), ev(own=True)]
-    assert own_read(rows, 3) is False
+def test_a_failed_send_keeps_its_own_mark():
+    """The failure mark and its resend tap stay; no check beside them.
+    Planted-bug: treat every state but "sending" as sent."""
+    assert mark(5, 0, is_own=True, send_state="failed", local_echo=True) == ""
 
 
 @needs_node

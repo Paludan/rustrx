@@ -91,6 +91,12 @@ ListItem {
 
     readonly property bool isEvent: model.kind === "event"
     readonly property bool own: model.is_own === true
+    // own messages from this row on are read (TimelineModel's
+    // othersReadFrom, -1: none; a list without one, the More… page's: none)
+    readonly property int readFrom: {
+        var m = msg.ListView.view ? msg.ListView.view.model : null
+        return m && m.othersReadFrom !== undefined ? m.othersReadFrom : -1
+    }
 
     // the chat's text size (Settings > App > Appearance, app.chatScale) on
     // Theme's sizes, for every text in the bubble and its details
@@ -708,12 +714,20 @@ ListItem {
             width: parent.width
 
             readonly property real sideMargin: Theme.horizontalPageMargin
-            // a group's picture beside the bubble, at its outer side; every
-            // bubble of the run keeps its place, so they line up
+            // a group's picture beside another's bubble, at its outer side;
+            // every bubble of the run keeps its place, so they line up. One's
+            // own has none (the author, 12-03): own messages end at the
+            // page's margin
             readonly property real avatarSize: Theme.iconSizeSmall
             readonly property real avatarGap: Theme.paddingSmall
-            readonly property real avatarSlot: senderCues ? avatarSize + avatarGap : 0
-            readonly property real bubbleWidth: width - sideMargin - Theme.itemSizeSmall - avatarSlot
+            readonly property real avatarSlot: senderCues && !own ? avatarSize + avatarGap : 0
+            // the gap a bubble keeps on the far side, the same for both:
+            // own messages start no further left than itemSizeSmall from the
+            // left edge, others' end no further right than itemSizeSmall
+            // from the right edge, so the two sides never meet (the author,
+            // 12-03: one's own always stand out on the right)
+            readonly property real farGap: Theme.itemSizeSmall
+            readonly property real bubbleWidth: width - sideMargin - farGap - avatarSlot
             readonly property real pad: Math.round(Theme.paddingMedium * app.chatScale)
             // the widest the content of a bubble gets
             readonly property real innerMax: bubbleWidth - 2 * pad
@@ -729,7 +743,7 @@ ListItem {
                 readonly property bool bare: isMedia && msgType !== "sticker" && replyTo === null
                                              && !(model.caption && model.caption.length)
                 readonly property real edge: bare ? 0 : pad
-                x: own ? parent.width - width - sideMargin - parent.avatarSlot : sideMargin + parent.avatarSlot
+                x: own ? parent.width - width - sideMargin : sideMargin + parent.avatarSlot
                 width: inner.width + 2 * edge
                 height: inner.height + 2 * edge
 
@@ -762,15 +776,14 @@ ListItem {
 
                 // the sender's picture at the bubble's outer side, its centre
                 // level with the name line's (the author, 12-03): the name's
-                // line box (senderName, laid out in its font and size even
-                // where it is hidden, so one's own sits as high), never above
-                // the bubble's top; the run's first message only, one's own too
+                // line box (senderName), never above the bubble's top; the
+                // run's first message only, never one's own
                 Loader {
                     id: senderAvatar
                     readonly property real size: bubble.parent.avatarSize
-                    active: senderCues && runFirst
+                    active: senderCues && runFirst && !own
                     visible: active
-                    x: own ? parent.width + bubble.parent.avatarGap : -bubble.parent.avatarGap - size
+                    x: -bubble.parent.avatarGap - size
                     y: Math.max(0, Math.round(bubble.edge + (senderName.implicitHeight - size) / 2))
                     width: size
                     height: size
@@ -779,12 +792,12 @@ ListItem {
 
                 // who has read up to here as pictures beside the bubble's
                 // bottom corner, in the free space (Read by markers, Element's):
-                // oneself first, then the newest; as many as fit, five at
+                // the newest first, never oneself; as many as fit, five at
                 // most, the rest "+N". No taps of their own: the row's
                 Loader {
                     id: readMarkers
                     readonly property var people: ReadMarkers.showsAvatars(app.showReadBy, app.settings.readMarkers)
-                                                  ? ReadMarkers.people(model.read_markers, model.own_read, app.ownReader) : []
+                                                  ? ReadMarkers.people(model.read_markers, app.ownReader) : []
                     readonly property real gap: Theme.paddingSmall
                     // up to the screen's edge but a small padding
                     readonly property real room: (own ? bubble.x : msg.width - bubble.x - bubble.width) - 2 * gap
@@ -1532,6 +1545,11 @@ ListItem {
                             visible: !msg.showDetails
                             spacing: Theme.paddingSmall
                             readonly property real markSize: Math.round(fontExtraSmall * Tunables.emojiScale)
+                            // the room left to the time's words, the checks and the
+                            // readers' names: the names are cut first
+                            readonly property real marksWidth: (busyMark.active ? busyMark.width + spacing : 0)
+                                                               + (shieldMark.active ? shieldMark.width + spacing : 0)
+                                                               + (sendMark.active ? sendMark.width + spacing : 0)
                             // both made only when shown (audit T5)
                             Loader {
                                 id: busyMark
@@ -1562,21 +1580,19 @@ ListItem {
                                 }
                             }
                             Label {
+                                id: timeWords
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(0, Math.min(implicitWidth, inner.lineMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
-                                                                                     - (shieldMark.active ? shieldMark.width + parent.spacing : 0)))
+                                width: Math.max(0, Math.min(implicitWidth, inner.lineMax - stateRow.marksWidth))
                                 truncationMode: TruncationMode.Fade
                                 font.pixelSize: fontTiny
                                 color: dimColor
-                                textFormat: readByText ? Text.StyledText : Text.PlainText
+                                textFormat: readByText && !own ? Text.StyledText : Text.PlainText
                                 text: {
                                     var t = rustrx.formatTime(model.ts)
                                     if (uploading)
                                         //: a file on its way to the server, %1 how much of it, in percent
                                         //% "uploading %1 %"
                                         t += " · " + qsTrId("rustrx-la-uploading").arg(Math.round(uploadFraction * 100))
-                                    //% "sending"
-                                    else if (model.send_state === "sending") t += " · " + qsTrId("rustrx-la-sending")
                                     //% "edited"
                                     if (model.edited) t += " · " + qsTrId("rustrx-la-edited")
                                     // sent in clear in an encrypted room: said as such, as
@@ -1591,13 +1607,47 @@ ListItem {
                                         //: authenticity cannot be checked (e.g. a key from backup)
                                         //% "not verifiable"
                                         t += " · " + qsTrId("rustrx-la-shield-grey")
-                                    // the names in their colours: the line is styled text then, all of it escaped
-                                    if (readByText)
+                                    // another's: the names in their colours, the line is
+                                    // styled text then, all of it escaped (one's own: the
+                                    // names after the checks, readerNames)
+                                    if (readByText && !own)
                                         //: %1 the names of the people whose read receipt sits on this message
                                         //% "read by %1"
                                         return Markup.escaped(t) + " · " + Markup.escaped(qsTrId("rustrx-la-read-by")).arg(readByNames)
                                     return t
                                 }
+                            }
+                            // one's own: the clock or the checks (the author, 12-03),
+                            // the height of the time's digits, white as he asked
+                            // (primaryColor: the own line's dim colour is a tint of
+                            // the highlight), the read ones in the security ring's green
+                            Loader {
+                                id: sendMark
+                                readonly property string state_: Details.sendMark({ is_own: model.is_own, send_state: model.send_state,
+                                                                                    local_echo: model.local_echo }, index, msg.readFrom)
+                                active: state_.length > 0
+                                visible: active
+                                anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent: Component {
+                                    SendMark {
+                                        state_: sendMark.state_
+                                        size: Math.round(fontTiny * 0.7)
+                                        color: state_ === "read" ? Tunables.securityComplete : Theme.primaryColor
+                                    }
+                                }
+                            }
+                            // one's own: who read it, in their colours, cut at the line's end
+                            Label {
+                                id: readerNames
+                                visible: own && readByText
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: visible ? Math.max(0, Math.min(implicitWidth, inner.lineMax - stateRow.marksWidth
+                                                                      - timeWords.width - stateRow.spacing)) : 0
+                                truncationMode: TruncationMode.Fade
+                                font.pixelSize: fontTiny
+                                color: dimColor
+                                textFormat: Text.StyledText
+                                text: visible ? readByNames : ""
                             }
                         }
                     }
@@ -1608,9 +1658,9 @@ ListItem {
 
     // a group's sender picture (senderAvatar above): round as the avatar
     // corners setting; until a picture is there a circle in the person's
-    // colour with their name's first letter. One's own is the account's
-    // picture, another's comes by its mxc address through the emote cache
-    // as the read markers' do
+    // colour with their name's first letter. It comes by its mxc address
+    // through the emote cache as the read markers' do (another's only:
+    // one's own messages have none)
     Component {
         id: senderPicture
         Item {
@@ -1629,7 +1679,7 @@ ListItem {
             Image {
                 id: picture
                 readonly property bool ready: status === Image.Ready
-                readonly property var person: own ? app.ownReader : { file: "", avatar: model.sender_avatar || "" }
+                readonly property var person: ({ file: "", avatar: model.sender_avatar || "" })
                 readonly property string file: {
                     app.markerPictures
                     return ReadMarkers.file(person, function (mxc) { return app.markerFile(mxc) })
@@ -1642,7 +1692,7 @@ ListItem {
                 sourceSize.height: height
                 source: !file ? ""
                         : app.avatarRadius > 0
-                          ? "image://rxavatar/" + file + "?v=" + (own ? (app.ownReader.v || 0) : 0) + "&r=" + Math.round(app.avatarRadius * 1000)
+                          ? "image://rxavatar/" + file + "?v=0&r=" + Math.round(app.avatarRadius * 1000)
                           : rustrx.picture(file)
             }
         }
@@ -1749,24 +1799,9 @@ ListItem {
             readonly property var readers: app.showReadBy && model.read_by ? model.read_by : []
             // read as they open; the read state again as rows come in
             readonly property string trust: Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted)
-            readonly property bool read: {
-                // again when a receipt comes or moves: on this row (its
-                // roles) or on a newer one (the model's changes, below)
-                model.read_by; model.own_read; detailsColumn.changes
-                if (!own || model.send_state !== "sent") return false
-                var timeline = msg.ListView.view ? msg.ListView.view.model : null
-                return !!timeline && Details.ownRead(index, function (j) { return timeline.get(j) })
-            }
-            // only while the details are open (this block is made then)
-            property int changes
-            Connections {
-                target: msg.ListView.view ? msg.ListView.view.model : null
-                onDataChanged: detailsColumn.changes++
-                onRowsInserted: detailsColumn.changes++
-                onRowsRemoved: detailsColumn.changes++
-                onRowsMoved: detailsColumn.changes++
-                onModelReset: detailsColumn.changes++
-            }
+            // the time line's green checks in words: the model's
+            // othersReadFrom moves with every receipt and row
+            readonly property bool read: own && model.send_state === "sent" && msg.readFrom >= 0 && index >= msg.readFrom
             Label {
                 x: parent.width - width
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
@@ -1799,6 +1834,8 @@ ListItem {
                 horizontalAlignment: Text.AlignRight
                 font.pixelSize: fontExtraSmall
                 color: dimColor
+                //: an own message's state in its details: not on the server yet
+                //% "sending"
                 text: model.send_state === "sending" ? qsTrId("rustrx-la-sending")
                       //: an own message's state in its details: another member has read it
                       //% "read"

@@ -554,6 +554,20 @@ fn state_text(kind: &str) -> String {
     .to_owned()
 }
 
+/// A row's send_state ("sending", "failed", "sent") and whether it is
+/// still our local echo. The SDK keeps a sent message as a local echo in
+/// Sent { event_id } until its copy comes back through the sync, which
+/// replaces it with a remote item (no send state): sent, but not yet in
+/// the room (the time line's single check, the double once it is)
+fn send_state(state: Option<&EventSendState>) -> (&'static str, bool) {
+    match state {
+        Some(EventSendState::NotSentYet { .. }) => ("sending", true),
+        Some(EventSendState::SendingFailed { .. }) => ("failed", true),
+        Some(EventSendState::Sent { .. }) => ("sent", true),
+        None => ("sent", false),
+    }
+}
+
 fn put(o: &mut Map<String, Value>, k: &str, v: impl Into<Value>) {
     o.insert(k.to_string(), v.into());
 }
@@ -922,15 +936,11 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                     put(&mut o, "send_error", "encryption");
                 }
             }
-            put(
-                &mut o,
-                "send_state",
-                match e.send_state() {
-                    Some(EventSendState::NotSentYet { .. }) => "sending",
-                    Some(EventSendState::SendingFailed { .. }) => "failed",
-                    _ => "sent",
-                },
-            );
+            let (state, local) = send_state(e.send_state());
+            put(&mut o, "send_state", state);
+            if local {
+                put(&mut o, "local_echo", true);
+            }
             let sender = match e.sender_profile() {
                 TimelineDetails::Ready(p) => (p.display_name.as_deref(), p.display_name_ambiguous),
                 _ => (None, false),
@@ -1155,6 +1165,19 @@ mod tests {
         assert!(shown_thread_summary(None).is_none());
         assert!(shown_thread_summary(Some(&summary(0))).is_none());
         assert_eq!(shown_thread_summary(Some(&summary(3))).map(|s| s.num_replies), Some(3));
+    }
+
+    /// The time line's checks: a sent message stays our local echo until
+    /// its copy comes back through the sync (one check), the remote item
+    /// is in the room (two). Planted-bugs: fold Sent into the remote case
+    /// (no single check ever); call the remote item a local echo (no
+    /// double check ever).
+    #[test]
+    fn a_sent_message_is_in_the_room_once_it_came_back() {
+        let id = matrix_sdk::ruma::owned_event_id!("$e:example.org");
+        assert_eq!(send_state(Some(&EventSendState::NotSentYet { progress: None })), ("sending", true));
+        assert_eq!(send_state(Some(&EventSendState::Sent { event_id: id })), ("sent", true));
+        assert_eq!(send_state(None), ("sent", false));
     }
 
     #[test]

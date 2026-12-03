@@ -1638,7 +1638,7 @@ def test_media_rows_open_on_their_content_and_show_details_below():
     state = s[s.index("id: stateRow"):]
     label = state[state.index("Label {"):]
     label = label[:label.index("truncationMode")]
-    assert "inner.lineMax - (busyMark.active" in label and "innerMax" not in label.replace("inner.lineMax", "")
+    assert "inner.lineMax - stateRow.marksWidth" in label and "innerMax" not in label.replace("inner.lineMax", "")
     for ident in ("mediaBox", "captionBox", "quoteBox"):
         assert len(re.findall(r"id: %s\b" % ident, s)) == 1, ident
 
@@ -1756,7 +1756,11 @@ def test_names_take_their_persons_colour_everywhere():
     assert "SenderColours.styledNames(model.read_by, model.read_by_ids, app.senderColours)" in d
     assert d.count(".arg(readByNames)") == 2 and "read_by.join" not in d
     # the time line switches to styled text only with names in it
-    assert "textFormat: readByText ? Text.StyledText : Text.PlainText" in d
+    assert "textFormat: readByText && !own ? Text.StyledText : Text.PlainText" in d
+    # one's own: the names after the checks, styled, cut at the line's end
+    own = d[d.index("id: readerNames"):]
+    own = own[:own.index("}")]
+    assert "visible: own && readByText" in own and "textFormat: Text.StyledText" in own and "text: visible ? readByNames" in own
     assert "SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours)" in d
     assert "quoted = SenderColours.colourMentions(" in d
     assert "SenderColours.colourLead(model.thread_html" in d and "threadSummary.latest_sender, app.senderColours" in d
@@ -1825,14 +1829,32 @@ def test_room_header_is_mirrored_and_coloured_in_direct_chats_only():
         assert 'Markup.escaped(qsTrId("%s"' % tid in h, tid
 
 
+def test_own_messages_at_the_margin_others_short_of_them():
+    """No picture of one's own beside one's messages and no slot for one
+    (the author, 12-03): own bubbles end at the page margin; each side
+    keeps the same far gap, so others' never reach as far right as one's
+    own. Planted-bugs: keep the slot for own rows (own messages pushed off
+    the margin again); keep the picture on own rows; give others' bubbles
+    the own side's width (a long one ends at the own right edge)."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    row = d[d.index("id: eventRow"):d.index("id: bubble")]
+    assert "readonly property real avatarSlot: senderCues && !own ? avatarSize + avatarGap : 0" in row
+    assert "readonly property real farGap: Theme.itemSizeSmall" in row
+    assert "readonly property real bubbleWidth: width - sideMargin - farGap - avatarSlot" in row
+    bubble = d[d.index("id: bubble"):d.index("id: inner")]
+    assert "x: own ? parent.width - width - sideMargin : sideMargin + parent.avatarSlot" in bubble
+    av = bubble[bubble.index("id: senderAvatar"):]
+    assert "active: senderCues && runFirst && !own" in av[:av.index("sourceComponent")]
+    pic = d[d.index("id: senderPicture"):d.index("id: readMarkerRow")]
+    assert "ownReader" not in pic
+
+
 def test_sender_picture_centres_on_the_name_line():
     """The sender's picture beside a run's first bubble: its centre level
-    with the name line's (the author, 12-03), one's own as high though it
-    shows no name. Planted-bugs: the picture at the bubble's top (y 0, it
-    sits above the name); centred on the label's height only while it is
-    visible (one's own a line higher than the others'); the bubble's
-    padding left out (the picture half a padding too high); no floor (a
-    small text size pulls it above the bubble)."""
+    with the name line's (the author, 12-03). Planted-bugs: the picture at
+    the bubble's top (y 0, it sits above the name); the bubble's padding
+    left out (the picture half a padding too high); no floor (a small text
+    size pulls it above the bubble)."""
     d = code(ROOT / "qml/components/MessageDelegate.qml")
     av = d[d.index("id: senderAvatar"):]
     av = av[:av.index("sourceComponent: senderPicture")]

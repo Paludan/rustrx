@@ -210,7 +210,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
                             "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
-                            "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids" };
+                            "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));
@@ -957,6 +957,32 @@ int TimelineModel::rowOwnRead() const
     return m_ownReadRow;
 }
 
+int TimelineModel::readFromIn(const QVariantList &items)
+{
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap m = items.at(i).toMap();
+        if (m.value(QStringLiteral("kind")).toString() != QLatin1String("event"))
+            continue;
+        if (!m.value(QStringLiteral("read_by")).toList().isEmpty())
+            return i;
+        const QString type = m.value(QStringLiteral("type")).toString();
+        // another's message: ours older than it are read, not one beside it
+        if (!m.value(QStringLiteral("is_own")).toBool() && type != QLatin1String("membership")
+                && type != QLatin1String("state"))
+            return i + 1;
+    }
+    return -1;
+}
+
+void TimelineModel::updateReadFrom()
+{
+    const int from = readFromIn(m_items);
+    if (from == m_othersReadFrom)
+        return;
+    m_othersReadFrom = from;
+    emit othersReadFromChanged();
+}
+
 QString TimelineModel::seenEventId(int row) const
 {
     // newest first: older rows have higher indexes
@@ -1247,6 +1273,7 @@ void TimelineModel::apply(const QVector<QString> &ids, const QVariantList &targe
     }
     if (m_items.size() != before)
         emit countChanged();
+    updateReadFrom();
     qCDebug(Perf::category).noquote().nospace() << "perf: set_items items=" << m_items.size() << " changed=" << changed
             << " inserted=" << inserted << " removed=" << removed << " moved=" << moved
             << " delta=" << (changedIds ? changedIds->size() : -1) << " us=" << took.nsecsElapsed() / 1000;
@@ -1293,4 +1320,5 @@ void TimelineModel::clear()
     m_rowsDirty = true;
     endResetModel();
     emit countChanged();
+    updateReadFrom();
 }

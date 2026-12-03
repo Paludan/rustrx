@@ -20,18 +20,19 @@
 // (MessageDelegate, Jolla Messages' pattern). Plain functions, so tests/
 // can run them under node.
 
-// an own message is read once another member's receipt sits on it or on a
-// newer row, or another member sent a message after it: their message is
-// their receipt, and the core leaves a row's sender out of its read_by.
-// get(j) is row j's item, row 0 the newest
-function ownRead(row, get) {
-    for (var j = row; j >= 0; j--) {
-        var m = get(j)
-        if (!m || m.kind !== "event") continue
-        if (m.read_by && m.read_by.length) return true
-        if (j < row && m.is_own !== true && m.type !== "membership" && m.type !== "state") return true
-    }
-    return false
+// an own message's checks in its time line (the author, 12-03): "sending"
+// (the clock: not yet on the server), "sent" (one check: the server took
+// it, its copy has not come back through the sync, the core's local_echo),
+// "room" (two: it is in the room), "read" (two in green: another member's
+// receipt sits on it or a newer row, or they wrote after it: the model's
+// othersReadFrom, from this row on); "" for others' messages and a failed
+// send (its own mark). m: the row's is_own, send_state, local_echo
+function sendMark(m, row, readFrom) {
+    if (!m || m.is_own !== true) return ""
+    if (m.send_state === "sending") return "sending"
+    if (m.send_state !== "sent") return ""
+    if (readFrom >= 0 && row >= readFrom) return "read"
+    return m.local_echo === true ? "sent" : "room"
 }
 
 // the encryption line: "unverified" (a device its owner did not verify),

@@ -41,20 +41,17 @@ ME = {"user_id": "@me:x", "name": "Me", "file": "/a/me.jpg"}
 
 
 @needs_node
-def test_oneself_first_and_only_where_ones_receipt_is():
-    """Planted-bugs: push oneself last (hidden in "+N" in a busy room);
-    ignore ownRead (oneself on every row with readers); let a stray own
-    entry from the core show oneself twice."""
+def test_others_only_never_oneself():
+    """One's own picture shows nowhere among the readers (the author,
+    12-03). Planted-bugs: push oneself where one's receipt is (the old
+    own_read rule); let a stray own entry from the core through."""
     others = [{"user_id": "@a:x", "name": "Anna"}, {"user_id": "@b:x", "name": "Bob"}]
-    got = run("people(%s, true, %s)" % (json.dumps(others), json.dumps(ME)))
-    assert [p["user_id"] for p in got] == ["@me:x", "@a:x", "@b:x"]
-    got = run("people(%s, false, %s)" % (json.dumps(others), json.dumps(ME)))
+    got = run("people(%s, %s)" % (json.dumps(others), json.dumps(ME)))
     assert [p["user_id"] for p in got] == ["@a:x", "@b:x"]
-    assert run("people(undefined, true, %s)" % json.dumps(ME)) == [ME]
-    assert run("people(undefined, undefined, %s)" % json.dumps(ME)) == []
+    assert run("people(undefined, %s)" % json.dumps(ME)) == []
     twice = others + [{"user_id": "@me:x", "name": "Me"}]
-    got = run("people(%s, true, %s)" % (json.dumps(twice), json.dumps(ME)))
-    assert [p["user_id"] for p in got] == ["@me:x", "@a:x", "@b:x"]
+    got = run("people(%s, %s)" % (json.dumps(twice), json.dumps(ME)))
+    assert [p["user_id"] for p in got] == ["@a:x", "@b:x"]
 
 
 @needs_node
@@ -88,18 +85,22 @@ def test_a_picture_from_the_account_or_the_emote_cache():
     assert got == ["/a/me.jpg", "/c/a.png", "", "", ["mxc://x/a", "mxc://x/b"]]
 
 
-def test_details_read_state_follows_receipts():
-    """An open message's details turn "sent" into "read" when a receipt
-    comes, on its row or a newer one: the binding reads timeline.get(),
-    which carries no dependency of its own.
-    Planted-bugs: drop the roles from the binding; drop the Connections
-    on the model's changes (a receipt on a newer row went unseen)."""
+def test_read_state_follows_receipts():
+    """The time line's green checks and the details' "read" both follow the
+    model's othersReadFrom, which moves with every receipt and row, and
+    compare it with the row's index. Planted-bugs: read it once (a binding
+    on a function call has no dependency: the checks never turned green);
+    scan rows with timeline.get() per delegate again; let the two disagree."""
     s = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
+    head = s[s.index("readonly property int readFrom:"):s.index("// the chat's text size")]
+    assert "m.othersReadFrom" in head
+    assert "Details.ownRead(" not in s and "timeline.get(" not in s
     block = s[s.index("id: detailsBlock"):s.index("id: reactionPills")]
-    read = block[block.index("readonly property bool read:"):block.index("Details.ownRead(")]
-    assert "model.read_by" in read and "model.own_read" in read and "detailsColumn.changes" in read
-    for signal in ["onDataChanged", "onRowsInserted", "onRowsRemoved", "onRowsMoved", "onModelReset"]:
-        assert signal + ": detailsColumn.changes++" in block, signal
+    read = block[block.index("readonly property bool read:"):]
+    read = read[:read.index("\n")]
+    assert "msg.readFrom >= 0 && index >= msg.readFrom" in read
+    mark = s[s.index("id: sendMark"):s.index("id: readerNames")]
+    assert "Details.sendMark(" in mark and "index, msg.readFrom)" in mark
 
 
 def test_avatars_sit_beside_the_bubble_and_take_no_taps():
