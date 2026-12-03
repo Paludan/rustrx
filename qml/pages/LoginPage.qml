@@ -252,6 +252,7 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
+                //% "It goes only to the app you pick, a mail for example. No copy stays in Downloads."
                 text: qsTrId("rustrx-la-share-log-hint")
             }
             ShareAction {

@@ -51,7 +51,11 @@ Item {
         id: hintLabel
         visible: text.length > 0
         anchors { top: button.bottom; topMargin: Theme.paddingSmall; horizontalCenter: parent.horizontalCenter }
-        width: Math.min(implicitWidth, (box.parent ? box.parent.width : box.width) - 2 * Theme.horizontalPageMargin)
+        // one line as wide as it is; a note that wraps is held to the
+        // button's width, so its lines read evenly (the author, 12-03: a
+        // lone last word under Deactivate account)
+        readonly property real room: (box.parent ? box.parent.width : box.width) - 2 * Theme.horizontalPageMargin
+        width: implicitWidth <= room ? implicitWidth : Math.min(room, Math.max(button.width, room * 0.6))
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         font.pixelSize: Theme.fontSizeExtraSmall

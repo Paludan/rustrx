@@ -607,10 +607,8 @@ SilicaFlickable {
             //% "Share the debug log"
             text: qsTrId("rustrx-bt-share-log")
             // the bundle stays in Rustrx's own folder and goes only to the
-            // app picked in the share sheet (audit SEC8; the text is a
-            // stand-in for the author's)
-            //% "It goes only to the app you pick, a mail for example. No copy stays in Downloads."
-            hint: qsTrId("rustrx-la-share-log-hint")
+            // app picked in the share sheet (audit SEC8); no hint under it
+            // (the author, 12-03: clutter)
             onClicked: {
                 var path = rustrx.shareableLog()
                 if (path === "")
@@ -627,8 +625,12 @@ SilicaFlickable {
             property real since: 0
             function update() { since = rustrx.logSince() }
             Component.onCompleted: update()
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
+            // left-aligned at the text of the switch above (Silica's
+            // TextSwitch: its toggle from leftMargin - paddingLarge, the
+            // text after it); the share button's own margin above it (the
+            // author, 12-03)
+            x: Theme.horizontalPageMargin - Theme.paddingLarge + Theme.itemSizeExtraSmall
+            width: parent.width - x - Theme.horizontalPageMargin
             visible: since > 0
             wrapMode: Text.Wrap
             font.pixelSize: Theme.fontSizeExtraSmall
