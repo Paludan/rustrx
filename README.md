@@ -29,14 +29,20 @@ text first, made for texting and sharing some pictures and files. Rooms and
 people sit apart by default, timestamps are short (5m, 3h, 2d), the room
 list can be sorted, filtered and searched, and it runs on community ports
 without sailfish-secrets. It makes classic 1:1 calls with Element and nheko,
-end-to-end encrypted and on the earpiece, which ring full screen as in the
-phone app, over the lock screen too; Element Call works in unencrypted rooms.
+end-to-end encrypted, on the earpiece and with video at a switch, and they
+ring full screen as in the phone app, over the lock screen too; group calls
+go through Element Call, in encrypted rooms with a community add-on. Every
+person's name has a colour of its own, and the chat's text size can be set.
 It has threads, spaces with requests to join, Twemoji with custom emoji and
 stickers and an editor for their packs, Element's chat effects, and voice
 messages. It holds as many accounts as you like, each
 notifying on its own, and shows them apart or all in one list. What cannot
 be undone sits apart, under a "Danger Zone" header at the end of its page,
 and a message's long-press menu can be put in your own order.
+
+![Rustrx 0.8.9: a video call between the Jolla Phone 2026 (front) and the Jolla C2 in its green case, each showing the other's camera full screen with its own picture small in a corner, mute, speaker, camera and hang-up below](screenshots/rustrx-0.8.9-video-call.jpg)
+
+![Rustrx 0.8.9 on the Jolla Phone 2026: a room with names, reply quotes and read-by names in each person's own colour and two checks on own messages; AsteroidOS with the sender's picture and coloured name at the start of each run, others' messages keeping space on the right; an own picture post at the right edge with its details open, read by many in their colours, and others' read-marker pictures with "+7"](screenshots/rustrx-0.8.9-chat.jpg)
 
 ![Rustrx 0.8.8 on the Jolla Phone 2026: chat effects over a chat, hearts, then confetti, then snow, sent with /hearts, /confetti and /snowfall; Settings' Accounts tab with Left rooms, Connection and the new Custom emoji section holding Create emoji from image and Emoji and sticker packs, the magnifying glass beside the tabs; the settings search for "share" listing Share the debug log and others with their place; the Accounts tab's own picture, status "Automatic", a status message and the security ring](screenshots/rustrx-0.8.8-effects-settings.jpg)
 
@@ -82,9 +88,7 @@ and a message's long-press menu can be put in your own order.
   Spaces tabs.
   Invitations sit on top; their long-press menu has Decline and "Decline
   and block", which also ignores the person who sent it. Rows show the avatar with the unread count as a
-  badge that grows to the full count ("20+" while only that many are
-  known: the last message you read is further back than Rustrx has
-  loaded), with an "@" at its end while a
+  badge that grows to the full count, with an "@" at its end while a
   mention is unread, one to three lines of the last
   message, its age, a star for favourites, and in front of the message a
   stop sign for muted rooms, a lock for encrypted ones and a check when
@@ -151,8 +155,9 @@ and a message's long-press menu can be put in your own order.
   read for your own, the encryption, "edited" (a tap opens the edit
   history) and, on the last message each person has read, their names
   (as "Show who has read a message" allows); a second tap hides them. On a
-  picture, video, sticker or file a tap on it opens it and a tap on its
-  time line shows the details. A tap on a
+  picture, video, sticker or file a tap on it opens it and a tap elsewhere
+  on its row shows the details; a picture's width limits its time row. A
+  tap on a
   sender's name mentions them in the text field. GIFs
   move while on screen (Settings > App > Behaviour: play, loop). Pictures
   and videos show a blurred preview (blurhash) while they load, where the
@@ -165,11 +170,25 @@ and a message's long-press menu can be put in your own order.
   Behaviour > "Hide joins, leaves and changes" keeps joins, leaves,
   invitations, members' new names and pictures and changes of the room's
   name, picture and topic out of the chat, while removals and bans still
-  show. Messages sit in bubbles, without avatars:
-  the sender's name is inside. The header shows the room's picture and who
-  is typing, or who is typing shows above the message field (Settings >
-  App > Appearance > "Show who is typing above the message field");
-  "read by ..." shows read receipts, never naming the sender. A room
+  show. Messages sit in bubbles. In group rooms the first message of a
+  run shows the sender's name and picture beside the bubble; direct chats
+  stay plain. Every person's name has a colour of its own, the same
+  wherever it shows (sender names, reply quotes, read receipts, the
+  details, the typing line, mentions, thread summaries, members, who
+  reacted, a person's page, search results). Your own messages sit at the
+  right edge without your picture, and others' keep a gap on the right,
+  so the two sides never line up. Your own show their state in the time
+  row: a clock while sending, one check once the server took it, two once
+  it came back through the sync, two green checks once someone read it,
+  with the readers after them, as names, small pictures beside the
+  message or both (Settings > App > Behaviour > "Read by markers"), never
+  naming the sender. Settings >
+  App > Appearance > "Chat text size" sets the chat's text and bubbles in
+  nine steps from Microscopic to Gigantic, Large by default. The header
+  shows the room's picture at the left, its name beside it (a direct
+  chat's in the partner's colour) and under it the description or who is
+  typing, or who is typing shows above the message field (Settings >
+  App > Appearance > "Show who is typing above the message field"). A room
   opens at the first unread message, or at its end with the message field
   in view when nothing is unread or the unread ones lie far back; "Jump
   to a date" on the room's page goes to a day's first message, also one
@@ -197,7 +216,13 @@ and a message's long-press menu can be put in your own order.
   nheko make (`m.call.*`): end-to-end encrypted in an encrypted chat, audio
   through GStreamer's WebRTC with Opus and an echo canceller, on the
   earpiece like a phone call (the speaker button for the loudspeaker), the
-  screen dark at the ear, the phone kept awake for the whole call. A
+  screen dark at the ear, the phone kept awake for the whole call. Video
+  is a switch on the call page of any direct call, as Element adds it to a
+  call: VP8 both ways beside the sound, front and back camera, the camera
+  off and on again; a ringing video call says so and offers the camera.
+  While video shows, the sound goes to the loudspeaker and the screen
+  stays on, and when it stops the sound goes back where it was, unless
+  you moved it meanwhile. A
   ringing call opens the call page full screen, as in the phone app: with
   Rustrx closed (through the background stand-in or push), behind other
   apps and over the lock screen, where it is answered without unlocking.
@@ -216,9 +241,14 @@ and a message's long-press menu can be put in your own order.
 - Calls through Element Call in a WebView ("Group call (Element Call)"
   in the pulley of a room's page), with the SDK's widget driver
   behind it: incoming calls ring (VoIP ringtone, Answer, Decline), a
-  running call shows in the room and the list. Unencrypted rooms only
-  for now: Sailfish OS 5.2's Gecko 115 cannot do Element Call's
-  encryption.
+  running call shows in the room and the list. The room's chat is
+  attached to the call page: a swipe left shows it while the call goes
+  on, a swipe back or the chat's call row returns to the call. In an
+  encrypted room it needs the community Gecko 153 WebView
+  (sailfish-browser-next153 by aviarus, in Storeman or on OpenRepos),
+  because Sailfish OS 5.2's Gecko 115 cannot do Element Call's
+  encryption; without it Rustrx says why and how to install it, with a
+  link to its page. Unencrypted rooms work with the system's WebView.
 - Emoji as Twemoji pictures; an emoji picker in the keyboard's place
   behind a smiley button (your five most used on top, a swipe down closes
   it); custom emoji and stickers from Matrix image packs, "Add to my
@@ -275,8 +305,8 @@ and a message's long-press menu can be put in your own order.
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
   with pinch zoom, a swipe down (or back) to leave and Save in its
-  push-up menu; in Media and files it swipes on to the room's other
-  pictures.
+  push-up menu; opened from the chat it shows that picture alone, and in
+  Media and files it swipes on to the room's other pictures.
 - Received media saved by itself, opt in: Settings > App > Behaviour >
   "Save received media", or a room's own choice on its page (Default,
   Save, Do not save).
@@ -384,10 +414,10 @@ and a message's long-press menu can be put in your own order.
   Reply and emoji in notifications, joins to your rooms, the account's
   rules on the server and Keywords), appearance
   (who is typing above the message field, avatar corners from square to
-  round, the Favs' glow, chat effects, preview lines, the tabs, all
-  accounts in one list and their colours), behaviour (reopen the last chat, lock to portrait,
+  round, the chat text size, the Favs' glow, chat effects, preview lines,
+  the tabs, all accounts in one list and their colours), behaviour (reopen the last chat, lock to portrait,
   smaller pictures and videos, loading pictures and videos automatically,
-  saving received media, GIFs, hide joins, leaves and changes, Force Call
+  saving received media, GIFs, read by markers, hide joins, leaves and changes, Force Call
   UI in front on incoming calls, pause music during calls, the hardware
   keyboard's send key, Longpress option order), storage.
   About, with the credits. Portrait and landscape, or locked to portrait.
@@ -403,12 +433,92 @@ and a message's long-press menu can be put in your own order.
 - A debug log, on until 1.0 and off with a switch: if something goes wrong,
   Settings > Account > Debug log > "Share the debug log" hands it to the
   share sheet, so nobody has to make
-  it happen again; no copy goes to Downloads. It holds room and user IDs,
+  it happen again; no copy goes to Downloads. A line under it says how
+  far back the log reaches. It holds room and user IDs,
   never message texts or passwords, and URL queries, tokens and server
   bodies are cut from every line. During a call it also holds Element
   Call's own warnings, with query strings and long ids cut out.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.8.9 tackled
+
+Encrypted Element Call, video in direct calls, and a chat that tells
+people apart.
+
+Calls:
+
+- Element Call in encrypted rooms, through the community Gecko 153
+  WebView (sailfish-browser-next153 by aviarus). Sailfish OS 5.2's Gecko
+  115 cannot encrypt a call, so in an encrypted room without the add-on
+  Rustrx says why and how to install it, with a link to its OpenRepos
+  page: install it in Storeman (with aviarus's repository enabled) or
+  from that page, about 75 MB to download and 260 MB on the phone, then
+  close Rustrx, open it again and start the call again. It installs
+  beside the system's engine; the browser and the other apps stay as
+  they are. Unencrypted rooms work without it.
+- The room's chat is attached to the Element Call page: a swipe left
+  shows it while the call goes on, a swipe back or the chat's call row
+  returns to the call.
+- Video in direct calls, as a switch on the call page: any call can turn
+  it on, as Element adds video to a call, with no separate video call.
+  VP8 both ways beside the sound, front and back camera, the camera off
+  and on again; a ringing video call says so and offers the camera.
+- While video shows, the sound goes to the loudspeaker and the screen is
+  not darkened at the ear; when video stops, the sound goes back where
+  it was, unless you moved it meanwhile.
+- The pulley names the two kinds of call: "Direct call (Matrix VoIP)"
+  nearest the finger in a direct chat, "Group call (Element Call)" above
+  it (thanks Paludan).
+
+Chat:
+
+- Settings > App > Appearance > "Chat text size": nine steps for the
+  chat's text and bubbles, from Microscopic to Gigantic, with Large, the
+  size so far, as the default (thanks Sharks, and dodoradio for keeping
+  Large the default).
+- Senders told apart in group rooms: the first message of a run shows
+  the sender's name and picture beside the bubble. Direct chats stay
+  plain (thanks Sharks).
+- Every person's name has a colour of its own, the same everywhere it
+  shows: sender names, reply quotes, read receipts, the details, the
+  typing line, mentions, thread summaries, members, who reacted, a
+  person's page, search results.
+- The room header is mirrored: the picture at the left, the name beside
+  it, the description under it. In a direct chat the name takes the
+  partner's colour.
+- Own messages sit at the right edge, without your own picture (thanks
+  Paludan).
+- Others' messages keep a gap on the right as wide as the one left of
+  your own, so the two sides never line up.
+- Own messages show their state with checkmarks in the time row instead
+  of "read by": a clock while sending, one check once the server took
+  it, two once it came back through the sync, two green checks once
+  someone read it, with the readers' names after them.
+- Picture messages: the picture's width limits its time row, so a long
+  row no longer pushes your own picture off the right edge. On pictures,
+  videos, stickers and files a tap on the content opens it, and a tap
+  elsewhere on the row shows the details, as on text. A picture opened
+  from the chat is alone in the viewer, and a swipe back returns to the
+  chat; swiping through a room's pictures stays in Media and files.
+
+Camera and video:
+
+- The camera records video in the largest 16:9 size it offers (1080p on
+  the Jolla C2, 1440p on the Jolla Phone 2026), stops at 10 minutes and
+  plays the stock camera's start and stop sounds; it remembers whether
+  it was on photo or video.
+- The video player is left with a swipe up or down.
+
+Settings:
+
+- Settings > Account > Debug log says how far back the log reaches
+  before you share it ("It goes back to …").
+- A note under a page button that wraps is held to the button's width,
+  so no lone word sits on its last line.
+
+Thanks to Sharks, Paludan, Lowxorx and dodoradio for the reports and
+ideas behind this release.
 
 ## What 0.8.8 tackled
 
@@ -970,7 +1080,7 @@ when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.8. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.8.9. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
@@ -979,12 +1089,13 @@ UnifiedPush works with [Foghorn](https://openrepos.net/content/projectmoon/fogho
 as the distributor, calls included; the stand-in remains the fallback
 without one.
 
-The road from here: the 0.8.x releases carry the audits (the first UI
+The road from here: the 0.8.x releases carried the audits (the first UI
 audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
-after them the polish and fixes for what users report, as in 0.8.3, 0.8.5,
-0.8.6, 0.8.7 and 0.8.8. 0.8.9 brings Element Call to encrypted rooms. 0.9
-then fixes only what users report, and 1.0 comes after some quiet weeks of
-0.9.
+after them the polish and fixes for what users report, as in 0.8.3 and
+0.8.5 to 0.8.9; 0.8.9 brought Element Call to encrypted rooms and video
+to direct calls. 0.9 is next: search across rooms, an inbox and an app
+lock, then bug fixes before the weeks of testing by users. 1.0 comes
+after some quiet weeks of 0.9.
 
 ## Install
 
@@ -999,7 +1110,8 @@ On the first start Sailfish asks once for the permissions Rustrx uses
 (internet, pictures, videos, music, documents, downloads, removable media,
 media indexing, camera, audio, microphone, secrets, web view, UnifiedPush,
 location).
-Secrets is where the store key is kept, the web view is for Element Call,
+Secrets is where the store key is kept, the web view is for Element Call
+(in encrypted rooms through the community Gecko 153 add-on, see above),
 UnifiedPush lets a distributor wake it, and the location is only for
 sending your location. Since 0.8.5 Rustrx no longer asks to start
 services: its background stand-in starts through systemd path units of its
@@ -1015,10 +1127,11 @@ from this repository and keep it updated.
 
 Thanks for bug reports and ideas to Cahoots, davodego, doctorflynt, dodoradio,
 finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, MrHappy, Paludan, poetaster,
-projectmoon and Tealk; dodoradio also for testing nearly every build and designing
+projectmoon, Sharks and Tealk; dodoradio also for testing nearly every build and designing
 much of Rustrx with the author, Tealk, who asked for the voice recorder
 with Pause, Discard and Send, doctorflynt, who asked for the long
-press on links, saving by kind and saving received media, JimKnopfIoT, whose Xmatic made the classic
+press on links, saving by kind and saving received media, Sharks, who
+asked for the chat text size and for telling senders apart, JimKnopfIoT, whose Xmatic made the classic
 WebRTC calls first and so brought them to Rustrx, and Lowxorx, whose questions
 led to the security review guide and whose pull request #5, the first outside
 code contribution, brought more slash commands, "Read by" without the sender
