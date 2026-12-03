@@ -176,6 +176,22 @@ int DebugLog::removeCopies(const QString &dir)
     return removed;
 }
 
+qint64 DebugLog::oldestEntry()
+{
+    QMutexLocker locker(&s_lock);
+    const QString base = logDir() + QLatin1Char('/') + QString::fromLatin1(Keys::kLogApp);
+    for (const QString &suffix : { QStringLiteral(".log.1"), QStringLiteral(".log") }) {
+        QFile part(base + suffix);
+        if (!part.open(QIODevice::ReadOnly))
+            continue;
+        // every line starts with its time (appendLine)
+        const QDateTime t = QDateTime::fromString(QString::fromUtf8(part.read(23)), QStringLiteral("yyyy-MM-dd hh:mm:ss.zzz"));
+        if (t.isValid())
+            return t.toMSecsSinceEpoch();
+    }
+    return 0;
+}
+
 QString DebugLog::collect(const QString &dir, const QString &header)
 {
     QDir().mkpath(dir);

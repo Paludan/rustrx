@@ -41,4 +41,7 @@ int removeCopies(const QString &dir);
 // a line as it is logged: URL queries and user:password parts (TURN),
 // access_token / token values and Bearer tokens cut (audit 0.8.4 SEC7)
 QString redact(const QString &line);
+// the time of the oldest line the app's log still holds (its older file
+// first), in ms since the epoch; 0 without one
+qint64 oldestEntry();
 }

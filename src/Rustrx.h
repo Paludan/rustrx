@@ -406,6 +406,8 @@ public:
     void setCallsRelayOnly(bool on);
     // the logs in one text file in Downloads, for the share sheet; its path
     Q_INVOKABLE QString shareableLog();
+    // how far back the debug log reaches: its oldest line's time (ms), 0 if none
+    Q_INVOKABLE qint64 logSince() const;
     // the debug log emptied and its shared copies removed
     Q_INVOKABLE int clearLog();
     QString roomFilter() const;

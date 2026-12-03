@@ -619,6 +619,28 @@ SilicaFlickable {
                 logShare.trigger()
             }
         }
+        // how far back the log reaches: two files of about 1 MB, the oldest
+        // dropped, so the time depends on use; told as the oldest line's
+        // time, so one knows whether a moment is still in it (the author, 12-03)
+        Label {
+            id: logSince
+            property real since: 0
+            function update() { since = rustrx.logSince() }
+            Component.onCompleted: update()
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            visible: since > 0
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeExtraSmall
+            color: Theme.secondaryHighlightColor
+            //: %1 the date and time of the oldest line the debug log still holds
+            //% "It goes back to %1. Older lines are dropped as new ones come."
+            text: qsTrId("rustrx-la-log-since").arg(Format.formatDate(new Date(since), Formatter.Timepoint))
+        }
+        Connections {
+            target: settings
+            onStatusChanged: if (settings.status === PageStatus.Activating) logSince.update()
+        }
         // apart from Share and its hint, so the hint is not read as this one's
         Item { width: 1; height: Theme.paddingLarge }
         PageButton {
@@ -629,6 +651,7 @@ SilicaFlickable {
                 //% "Deleting the debug log"
                 settings.remorse.execute(qsTrId("rustrx-re-clearing-log"), function () {
                     rustrx.clearLog()
+                    logSince.update()
                     //% "Debug log deleted, with its copies in Downloads"
                     Notices.show(qsTrId("rustrx-no-log-cleared"), Notice.Short)
                 })

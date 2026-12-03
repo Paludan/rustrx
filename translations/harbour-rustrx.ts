@@ -2115,6 +2115,11 @@
         <source>Rustrx notes what it does in a small file on the phone. If something goes wrong, share it with the developer, so nobody has to make it happen again. It holds room and user IDs, never message texts or passwords.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-log-since">
+        <source>It goes back to %1. Older lines are dropped as new ones come.</source>
+        <extracomment>%1 the date and time of the oldest line the debug log still holds</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-bt-share-log">
         <source>Share the debug log</source>
         <translation type="unfinished"></translation>

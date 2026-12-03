@@ -822,6 +822,11 @@ void Rustrx::setCallsRelayOnly(bool on)
 // (replaceFileResourcesWithFileDescriptors), the Bluetooth and cloud ones
 // go through the transfer engine (seen on the C2, 5.2). An earlier
 // bundle there, and the copies earlier builds left in Downloads, go first.
+qint64 Rustrx::logSince() const
+{
+    return DebugLog::oldestEntry();
+}
+
 QString Rustrx::shareableLog()
 {
     QString device;
