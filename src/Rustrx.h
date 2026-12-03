@@ -160,6 +160,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(QString openRoomId READ openRoomId NOTIFY openRoomChanged)
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY unreadChanged)
     Q_PROPERTY(int unreadChats READ unreadChats NOTIFY unreadChanged)
+    // unreadTotal is a floor: one of its rooms counts only a floor ("20+")
+    Q_PROPERTY(bool unreadFloor READ unreadFloor NOTIFY unreadChanged)
     // the shown account's lists: they change with the account
     Q_PROPERTY(RoomModel *rooms READ rooms NOTIFY shownAccountChanged)
     Q_PROPERTY(RoomModel *people READ people NOTIFY shownAccountChanged)
@@ -340,6 +342,7 @@ public:
     QString openRoomId() const { return m_openRoomId; }
     int unreadTotal() const;
     int unreadChats() const;
+    bool unreadFloor() const;
     RoomModel *rooms() const;
     RoomModel *people() const;
     RoomModel *favourites() const;
@@ -361,6 +364,10 @@ public:
     Q_INVOKABLE void openMedia(const QString &roomId);
     Q_INVOKABLE void mediaMore();
     Q_INVOKABLE void closeMedia();
+    // the camera page's 16:9 sizes for video, as Jolla's camera picks them
+    // (CameraSizes.h): "video" and "viewfinder", each an invalid size where
+    // the camera offers none; `camera` is the page's Camera item, loaded
+    Q_INVOKABLE QVariantMap wideSizes(QObject *camera, int screenWidth) const;
     // A link's preview in a room's message: { title, site, image_path }
     // once the core answered (title or picture may be missing), empty
     // until then and where there is none. The first call asks the core,

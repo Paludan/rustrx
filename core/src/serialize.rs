@@ -256,7 +256,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
     };
     let counts = room.unread_notification_counts();
     // the SDK's counts, kept when it unloads the receipt's message (core/unread.rs)
-    let ours = crate::core::unread::counts(room).await;
+    let unread = crate::core::unread::counts(room).await;
+    let ours = unread.counts;
     let avatar = avatar_file(avatar_dir, room);
     let mut avatar_meta = std::fs::metadata(&avatar).ok();
     // a picture cached by 0.8.3 is shown at once (a direct chat's, from
@@ -383,6 +384,12 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "is_fav": room.is_favourite(),
         "is_low": room.is_low_priority(),
         "unread": ours.unread,
+        // `unread` is at least this many: counted short of our receipt
+        // (the room list shows "20+"; core/unread.rs)
+        "unread_floor": unread.unread_floor(),
+        // the same for `notifications` where the number is ours (higher
+        // than the server's): a room set to all messages shows that one
+        "notifications_floor": unread.floor && ours.notifications > counts.notification_count,
         // "Mark as unread" (m.marked_unread): unread with no count
         "marked_unread": room.is_marked_unread(),
         // how big the room is, for the room page (its member list loads later)

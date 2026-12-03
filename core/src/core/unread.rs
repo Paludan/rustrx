@@ -18,6 +18,13 @@
 //! the room closed never falls back. A receipt seen first and out of
 //! reach starts from the SDK's count; once the receipt comes into memory
 //! (the SDK pages back for it by itself) the count is the real one.
+//!
+//! A count that is the SDK's "no better receipt" one (first seen with the
+//! receipt out of reach and no higher than the messages in memory, or
+//! carried on from such a count) is a floor: the room list shows it as
+//! "20+" (`Unread::floor`, the room's `unread_floor`, 0.8.9). The SDK's
+//! stored count after a start, higher than what memory holds, is shown
+//! as it is (the C2 on 12-03 showed "1+" and "8+" for such counts).
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -53,6 +60,21 @@ impl Counts {
     }
 }
 
+/// A room's counts and whether they are only a floor (counted short of
+/// the receipt: the real ones may be higher).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Unread {
+    pub(crate) counts: Counts,
+    pub(crate) floor: bool,
+}
+
+impl Unread {
+    /// what the room list shows "+" after: a floor with something in it
+    pub(crate) fn unread_floor(&self) -> bool {
+        self.floor && self.counts.unread > 0
+    }
+}
+
 /// What one event adds, as the SDK's read_receipts.rs decides it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Seen {
@@ -71,6 +93,10 @@ pub(crate) struct Anchor {
     newest: OwnedEventId,
     counts: Counts,
     exact: bool,
+    /// the count is the SDK's "no better receipt" one: every message in
+    /// memory, the receipt out of reach (a stored count taken after a
+    /// start is not, though not exact either); the list shows "20+"
+    floor: bool,
 }
 
 /// How the walk ended, for the debug line.
@@ -128,22 +154,24 @@ pub(crate) fn settle(prev: Option<&Anchor>, receipt: Option<&OwnedEventId>, newe
             tally.mentions += 1;
         }
     }
-    let (counts, exact) = match (found, same) {
-        (Found::Receipt, _) => (tally, true),
+    let (counts, exact, floor) = match (found, same) {
+        (Found::Receipt, _) => (tally, true, false),
         // the events in memory are the newest ones: without the anchor's
         // event among them they all came after it
         (_, Some(a)) => {
             if at_anchor.is_some() {
                 found = Found::Anchor;
             }
-            (a.counts.add(at_anchor.unwrap_or(tally)), a.exact)
+            (a.counts.add(at_anchor.unwrap_or(tally)), a.exact, a.floor)
         }
         // seen first: the SDK's (from its store after a restart, else what
-        // it counts in memory, as the walk does)
-        (_, None) => (tally.max(sdk), false),
+        // it counts in memory, as the walk does). A floor where it is no
+        // more than the messages in memory: what the SDK counts without
+        // the receipt; a higher one is its stored count from before
+        (_, None) => (tally.max(sdk), false, sdk.unread <= tally.unread),
     };
     let newest = newest_first.iter().find_map(|e| e.id.clone()).or_else(|| same.map(|a| a.newest.clone()));
-    let anchor = newest.map(|newest| Anchor { receipt: receipt.cloned(), newest, counts, exact });
+    let anchor = newest.map(|newest| Anchor { receipt: receipt.cloned(), newest, counts, exact, floor });
     (counts, anchor, found)
 }
 
@@ -194,9 +222,16 @@ fn seen(ev: &TimelineEvent, own: &UserId) -> Seen {
 /// The last counts by account and room, for the life of the process.
 static ANCHORS: LazyLock<Mutex<HashMap<(OwnedUserId, OwnedRoomId), Anchor>>> = LazyLock::new(Default::default);
 
+/// Whether counts settled with this anchor are a floor (`Anchor::floor`).
+/// No anchor (nothing in memory, nothing kept): the SDK's stored count,
+/// taken as it is.
+pub(crate) fn is_floor(anchor: Option<&Anchor>) -> bool {
+    anchor.is_some_and(|a| a.floor)
+}
+
 /// The room's counts (see the module): the SDK's when its cache is not
-/// there.
-pub(crate) async fn counts(room: &Room) -> Counts {
+/// there (then taken as exact: nothing tells otherwise).
+pub(crate) async fn counts(room: &Room) -> Unread {
     let sdk = Counts {
         unread: room.num_unread_messages(),
         notifications: room.num_unread_notifications(),
@@ -207,12 +242,12 @@ pub(crate) async fn counts(room: &Room) -> Counts {
     let prev = ANCHORS.lock().ok().and_then(|a| a.get(&key).cloned());
     // nothing unread and nothing kept: no walk (most rooms)
     if prev.is_none() && sdk == Counts::default() {
-        return sdk;
+        return Unread { counts: sdk, floor: false };
     }
     let receipt = room.read_receipts().latest_active.map(|r| r.event_id);
     let client = room.client();
-    let Some(cache) = client.event_cache() else { return sdk };
-    let Ok((room_cache, _)) = cache.room(room.room_id()).await else { return sdk };
+    let Some(cache) = client.event_cache() else { return Unread { counts: sdk, floor: false } };
+    let Ok((room_cache, _)) = cache.room(room.room_id()).await else { return Unread { counts: sdk, floor: false } };
     let stop_newest = stop_short(prev.as_ref(), receipt.as_ref());
     let mut walked = Vec::new();
     let _ = room_cache
@@ -224,6 +259,7 @@ pub(crate) async fn counts(room: &Room) -> Counts {
         })
         .await;
     let (counts, anchor, found) = settle(prev.as_ref(), receipt.as_ref(), &walked, sdk);
+    let floor = is_floor(anchor.as_ref());
     if let Ok(mut all) = ANCHORS.lock() {
         match anchor {
             Some(a) => {
@@ -236,9 +272,9 @@ pub(crate) async fn counts(room: &Room) -> Counts {
     }
     if counts != sdk {
         tracing::debug!(room = %room.room_id(), ?found, ours = counts.unread, sdk = sdk.unread,
-                        walked = walked.len(), "unread: the SDK's count differs");
+                        walked = walked.len(), floor, "unread: the SDK's count differs");
     }
-    counts
+    Unread { counts, floor }
 }
 
 #[cfg(test)]
@@ -427,6 +463,41 @@ mod tests {
         assert!(sdk_closed.iter().all(|&n| n == 20));
         assert!(shown.iter().all(|&(c, o)| c == 20 && o == 20), "{shown:?}");
         assert!(real > 20);
+    }
+
+    /// "20+" (0.8.9): the SDK's count without the receipt is a floor, carried
+    /// on as one, and exact once the receipt is in memory; an exact count
+    /// stays exact when the SDK unloads the receipt.
+    #[test]
+    fn floors_are_marked() {
+        let floor = |a: &Option<Anchor>| is_floor(a.as_ref());
+        let r = id(100);
+        let (_, a1, _) = step(None, &r, &memory(181, 200));
+        assert!(floor(&a1), "first seen out of reach");
+        let (_, a2, _) = step(a1.as_ref(), &r, &memory(111, 200));
+        assert!(floor(&a2), "paged in, still short of the receipt");
+        let (_, a3, _) = step(a2.as_ref(), &r, &memory(31, 200));
+        assert!(!floor(&a3), "the receipt in memory");
+        let (_, a4, _) = step(a3.as_ref(), &r, &memory(181, 200));
+        assert!(!floor(&a4), "an exact count, the receipt unloaded");
+        let (_, a5, _) = step(a4.as_ref(), &r, &memory(196, 205));
+        assert!(!floor(&a5), "new messages on an exact count");
+        // a restart: the SDK's stored count, higher than the 2 messages
+        // in memory: shown as it is, and so is what comes after it
+        let stored = Counts { unread: 16, ..Default::default() };
+        let (_, a6, _) = settle(None, Some(&r), &memory(199, 200), stored);
+        assert!(!floor(&a6), "a stored count");
+        let (_, a6, _) = step(a6.as_ref(), &r, &memory(199, 203));
+        assert!(!floor(&a6));
+        // the SDK counting the 2 in memory: its "no better receipt"
+        let (c, a7, _) = settle(None, Some(&r), &memory(199, 200), Counts { unread: 2, ..Default::default() });
+        assert!(Unread { counts: c, floor: floor(&a7) }.unread_floor());
+        // nothing in memory and nothing kept: the SDK's stored count
+        let (c, a8, _) = settle(None, Some(&r), &[], stored);
+        assert!(!Unread { counts: c, floor: floor(&a8) }.unread_floor());
+        // "+" only where there is a number
+        let (c, a9, _) = settle(None, Some(&r), &[state(5)], Counts::default());
+        assert!(floor(&a9) && !Unread { counts: c, floor: true }.unread_floor());
     }
 
     #[test]

@@ -56,6 +56,9 @@ public:
     RoomModel *targets() const;
     int unreadTotal() const { return m_unreadTotal; }
     int unreadChats() const { return m_unreadChats; }
+    // a room in unreadTotal counts only a floor of its unread messages
+    // (the core's unread_floor): the total is one too, "20+"
+    bool unreadFloor() const { return m_unreadFloors > 0; }
     const QHash<QString, QVariantMap> &roomsById() const { return m_roomsById; }
     QVariantMap roomInfo(const QString &roomId) const;
     QVariantMap firstUnread() const;
@@ -171,6 +174,7 @@ private:
         bool invited = false, fav = false, low = false, dm = false, space = false, muted = false;
         bool shown = false;     // matches the filter
         int badge = 0, notifications = 0, highlights = 0;
+        bool badgeFloor = false;    // the badge's number is a floor
         QString name;
         uint tabs = 0;          // the tabs that hold it (1 << Tab)
     };
@@ -259,6 +263,7 @@ private:
     QSet<QString> m_knocksNotified;
     int m_unreadTotal = 0;
     int m_unreadChats = 0;
+    int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor
     QHash<QString, int> m_notificationCounts;
     // a room's newest message as last seen, and the rooms whose count rose
     // while it had not changed yet (the core sends the count and the newest

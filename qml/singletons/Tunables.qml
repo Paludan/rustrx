@@ -218,6 +218,12 @@ QtObject {
     // front camera may never answer)
     readonly property int tapFocusResetMs: 5000
     readonly property int focusLockMs: 2500
+    // a video taken in the app stops by itself after this long (0.8.9;
+    // debugVideoMaxSecs shortens it for tests)
+    readonly property int videoMaxSecs: 600
+    // the start sound plays this long before the recording starts, so it
+    // is not in the video (stock's startRecordTimer)
+    readonly property int recordStartDelayMs: 200
     // draft save and server probe after the last keystroke
     readonly property int typingDebounceMs: 800
     // search as you type; shorter than typingDebounceMs

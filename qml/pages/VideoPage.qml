@@ -20,7 +20,9 @@ import Sailfish.Silica 1.0
 import "../components"
 
 // A video, played from the cache once it has been fetched. Tap to pause.
-Page {
+// A swipe up or down leaves, as in Jolla's gallery (0.8.9, the author's
+// wish): the page has no pulley, so Silica's vertical navigation is free
+FullscreenContentPage {
     id: page
 
     property string roomId
@@ -46,8 +48,6 @@ Page {
         // the error names no event; this page waits for one file only
         onErrorOccurred: if (cmd === "get_media" && !page.source.length) page.failure = app.friendlyError(cmd, message)
     }
-
-    Rectangle { anchors.fill: parent; color: "black" }
 
     Video {
         id: video

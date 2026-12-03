@@ -311,6 +311,11 @@ void mutate(Core &core, QSet<QString> &sent, int &next)
             r["notifications"] = r.value("notifications").toInt() + 1;
         if (below(4) == 0)
             r["highlights"] = r.value("highlights").toInt() + 1;
+        // the core's count short of the receipt, or exact again
+        if (below(3) == 0)
+            r["unread_floor"] = !r.value("unread_floor").toBool();
+        if (below(3) == 0)
+            r["notifications_floor"] = !r.value("notifications_floor").toBool();
         break;
     }
     sent.insert(id);
@@ -326,7 +331,7 @@ QStringList stateOf(RoomLists *l)
             rows << QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(m->get(i))).toJson(QJsonDocument::Compact));
         out << rows.join('\n');
     }
-    out << QStringLiteral("unread %1 %2").arg(l->unreadTotal()).arg(l->unreadChats());
+    out << QStringLiteral("unread %1 %2 %3").arg(l->unreadTotal()).arg(l->unreadChats()).arg(l->unreadFloor());
     QStringList ids = l->roomsById().keys();
     ids.sort();
     for (const QString &id : ids)
@@ -456,6 +461,40 @@ private slots:
         for (const QVariant &v : l.lists->unreadRooms())
             unread << v.toMap().value("room_id").toString();
         QCOMPARE(unread, QStringList({ "marked", "u2m", "u3" }));
+    }
+
+    // "20+" (0.8.9): the total is a floor while a room in it shows a floor
+    // as its badge: the unread count with unread_floor, or the
+    // notifications with notifications_floor; a badge showing exact
+    // notifications is not one, nor an invitation. A row update
+    // (placeTouched) takes the floor away again.
+    // Planted-bug: badgeFloor ignores notifications (n3 would count).
+    // Planted-bug: badgeFloor ignores notifications_floor (n4).
+    // Planted-bug: placeTouched's uncount leaves the floor counted (the
+    // last update still reports a floor).
+    void unreadFloor()
+    {
+        QVariantList rooms {
+            room("n3", { { "notifications", 3 }, { "unread", 30 }, { "unread_floor", true } }),
+            room("u2", { { "unread", 2 } }),
+            room("inv", { { "state", "invited" }, { "unread", 5 }, { "unread_floor", true } }),
+            room("zero", { { "unread", 0 }, { "unread_floor", true } }),
+        };
+        Lists l(dir("floor"), { QString(), QVariant(), QVariant() });
+        l.all(rooms);
+        QCOMPARE(l.lists->unreadTotal(), 5);
+        QVERIFY(!l.lists->unreadFloor());
+        rooms << room("u20", { { "unread", 20 }, { "unread_floor", true } });
+        l.all(rooms);
+        QCOMPARE(l.lists->unreadTotal(), 25);
+        QVERIFY(l.lists->unreadFloor());
+        rooms.last() = room("u20", { { "unread", 97 } });
+        l.all(rooms);
+        QCOMPARE(l.lists->unreadTotal(), 102);
+        QVERIFY(!l.lists->unreadFloor());
+        rooms << room("n4", { { "notifications", 4 }, { "unread", 4 }, { "unread_floor", true }, { "notifications_floor", true } });
+        l.all(rooms);
+        QVERIFY(l.lists->unreadFloor());
     }
 
     // Planted-bug: the name comparison is turned round (> 0).

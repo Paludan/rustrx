@@ -33,6 +33,7 @@
 #include "Voip.h"
 #include "CallRoute.h"
 #include "CallState.h"
+#include "CameraSizes.h"
 #include "OtherPlayers.h"
 #include "Keys.h"
 #include "Perf.h"
@@ -42,6 +43,7 @@
 #include "rustrx_core.h"
 #include <sailfishapp.h>
 
+#include <QCamera>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDateTime>
@@ -53,6 +55,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLibrary>
+#include <QMediaRecorder>
 #include <QMetaObject>
 #include <QMutex>
 #include <QMutexLocker>
@@ -899,6 +902,22 @@ void Rustrx::setColourAccounts(bool on)
 
 int Rustrx::unreadTotal() const { return shownLists()->unreadTotal(); }
 int Rustrx::unreadChats() const { return shownLists()->unreadChats(); }
+bool Rustrx::unreadFloor() const { return shownLists()->unreadFloor(); }
+
+QVariantMap Rustrx::wideSizes(QObject *camera, int screenWidth) const
+{
+    QVariantMap out;
+    // the Camera item's QCamera (a property QML does not see)
+    QCamera *cam = camera ? qobject_cast<QCamera *>(camera->property("mediaObject").value<QObject *>()) : nullptr;
+    if (!cam)
+        return out;
+    // a recorder of our own on the page's camera only asks what the
+    // encoder takes; it records nothing and lets go when it goes
+    QMediaRecorder recorder(cam);
+    out.insert(QStringLiteral("video"), CameraSizes::largestWide(recorder.supportedResolutions()));
+    out.insert(QStringLiteral("viewfinder"), CameraSizes::viewfinderWide(cam->supportedViewfinderResolutions(), screenWidth));
+    return out;
+}
 RoomModel *Rustrx::rooms() const { return shownLists()->rooms(); }
 RoomModel *Rustrx::people() const { return shownLists()->people(); }
 RoomModel *Rustrx::favourites() const { return shownLists()->favourites(); }
@@ -1178,7 +1197,7 @@ QString Rustrx::dev(const QString &json)
         const QHash<QString, QVariantMap> &byId = m_cur->lists->roomsById();
         for (auto it = byId.cbegin(); it != byId.cend(); ++it) {
             QJsonObject r;
-            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "marked_unread", "notifications", "state" })
+            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "unread_floor", "marked_unread", "notifications", "notifications_floor", "state" })
                 r[key] = QJsonValue::fromVariant(it.value().value(key));
             rooms.append(r);
         }

@@ -82,7 +82,9 @@ and a message's long-press menu can be put in your own order.
   Spaces tabs.
   Invitations sit on top; their long-press menu has Decline and "Decline
   and block", which also ignores the person who sent it. Rows show the avatar with the unread count as a
-  badge that grows to the full count, with an "@" at its end while a
+  badge that grows to the full count ("20+" while only that many are
+  known: the last message you read is further back than Rustrx has
+  loaded), with an "@" at its end while a
   mention is unread, one to three lines of the last
   message, its age, a star for favourites, and in front of the message a
   stop sign for muted rooms, a lock for encrypted ones and a check when
@@ -109,7 +111,8 @@ and a message's long-press menu can be put in your own order.
   server.
 - Conversations with text in markdown, replies that quote what they answer,
   spoilers (covered until tapped; `||text||` sends one), reactions (on
-  joins and other state rows too), images, videos, audio, files, stickers,
+  joins and other state rows too), images, videos (full screen, a tap
+  pauses, a swipe up or down leaves), audio, files, stickers,
   polls (made on the room's page with "Create a poll": a question, two to
   twenty answers, one or several choices, votes shown while open or only
   at the end; a tap votes, and on a multiple-choice poll adds or takes
@@ -187,7 +190,8 @@ and a message's long-press menu can be put in your own order.
   ban; asking to join yourself; a preview before joining by address or
   link. Joining by part of a name searches the public directories of your
   server and matrix.org, or another server you name.
-- Classic 1:1 calls in direct chats, the ones Element Web and Android and
+- Classic 1:1 calls in direct chats ("Direct call (Matrix VoIP)" in the
+  pulley of the chat's page), the ones Element Web and Android and
   nheko make (`m.call.*`): end-to-end encrypted in an encrypted chat, audio
   through GStreamer's WebRTC with Opus and an echo canceller, on the
   earpiece like a phone call (the speaker button for the loudspeaker), the
@@ -207,7 +211,8 @@ and a message's long-press menu can be put in your own order.
   runs and play again after it (Settings > App > Behaviour > "Pause music
   during calls", on by default; Element Call too). How the
   earpiece works on Sailfish OS: docs/CALLS.md.
-- Calls through Element Call in a WebView, with the SDK's widget driver
+- Calls through Element Call in a WebView ("Group call (Element Call)"
+  in the pulley of a room's page), with the SDK's widget driver
   behind it: incoming calls ring (VoIP ringtone, Answer, Decline), a
   running call shows in the room and the list. Unencrypted rooms only
   for now: Sailfish OS 5.2's Gecko 115 cannot do Element Call's
@@ -254,7 +259,9 @@ and a message's long-press menu can be put in your own order.
 - A push-up menu with three entries: "Send media or file" (pictures,
   videos, a file or your location, with its accuracy, no map, on one
   page), "Take a photo or video" (autofocus, a photo/video switch beside
-  the shutter, a preview before sending), and "Record a voice message"
+  the shutter that is remembered, videos in the largest 16:9 size the
+  camera offers with the camera's start and stop sounds, up to 10
+  minutes, a preview before sending), and "Record a voice message"
   (Ogg/Opus): recording
   starts as soon as the recorder opens, which has Pause, Discard and Send,
   and a pause leaves no gap in the file. Pictures go out upright and scaled
@@ -293,7 +300,8 @@ and a message's long-press menu can be put in your own order.
   messages" (off, or after 1 day, 1 week or 1 month: your own messages
   there once they are that old, while Rustrx runs). People you invite can
   read the room's earlier encrypted messages where its history is shared.
-  Its pulley starts with Call; leaving the room or space is
+  Its pulley starts with "Direct call (Matrix VoIP)" in a direct chat,
+  then "Group call (Element Call)"; leaving the room or space is
   a button at the end of the page. Moderation as the room's power levels
   allow: roles, muting, removing, banning (from a whole space too),
   revoking invitations, removing someone's recent messages, who may do

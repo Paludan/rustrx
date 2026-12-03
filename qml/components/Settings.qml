@@ -69,6 +69,9 @@ QtObject {
     property alias sendKey: look.sendKey
     // the kind of tab the main page was left on
     property alias lastTabKind: look.lastTabKind
+    // the camera page opens a room's camera in the mode it was left in
+    // (photo or video, 0.8.9)
+    property alias cameraVideo: look.cameraVideo
 
     // privacy
     property alias sendReceipts: own.sendReceipts
@@ -164,6 +167,7 @@ QtObject {
         property string messageMenuOrder: ""
         property string sendKey: ""
         property string lastTabKind: "rooms"
+        property bool cameraVideo: false
         property bool notifyReply: true
         property bool notifyReactions: true
         property bool notifyJoins: true

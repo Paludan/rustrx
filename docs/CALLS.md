@@ -313,7 +313,8 @@ the WebView route is the realistic one.
   `call_message {data}` passes a page message to the driver; the driver's
   messages come back as `call_message` events. `call_end` stops it; logout
   stops it too.
-- **UI**: "Call (test)" in the room page's pulley (swipe left from a chat).
+- **UI**: "Call (test)" in the room page's pulley (swipe left from a chat);
+  since 0.8.9 "Group call (Element Call)", above "Direct call (Matrix VoIP)".
   `qml/pages/CallPage.qml` is a `WebViewPage` with the URL;
   `qml/call-bridge.js` is a frame script that forwards the page's widget
   API requests and answers to the app and posts the driver's into the page

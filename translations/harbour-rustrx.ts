@@ -3153,16 +3153,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-call-element">
-        <source>Call with Element Call</source>
+        <source>Group call (Element Call)</source>
+        <extracomment>a call with everyone in the room through Element Call</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-voip-call">
-        <source>Call</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-me-voip-video-call">
-        <source>Video call</source>
-        <extracomment>pulley entry beside the classic call: the same call with the camera on</extracomment>
+        <source>Direct call (Matrix VoIP)</source>
+        <extracomment>a classic Matrix call with the one other person of a direct chat</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-swipe-hint">

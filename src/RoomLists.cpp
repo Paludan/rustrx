@@ -40,6 +40,15 @@ static int badgeCount(const QVariantMap &room)
     return c > 0 ? c : (room.value("marked_unread").toBool() ? 1 : 0);
 }
 
+// the badge's number is only a floor (the core counted short of our
+// receipt): shown as "20+" (0.8.9); the notifications where it shows them
+static bool badgeFloor(const QVariantMap &room)
+{
+    if (room.value("notifications").toInt() > 0)
+        return room.value("notifications_floor").toBool();
+    return room.value("unread").toInt() > 0 && room.value("unread_floor").toBool();
+}
+
 RoomLists::RoomLists(QSettings *settings, const QString &prefix, QObject *parent)
     : QObject(parent)
     , m_settings(settings)
@@ -278,6 +287,7 @@ void RoomLists::readRow(Row &r) const
     r.notifications = m.value(QStringLiteral("notifications")).toInt();
     // the same number the row badge shows
     r.badge = badgeCount(m);
+    r.badgeFloor = badgeFloor(m);
     r.highlights = m.value(QStringLiteral("highlights")).toInt();
     r.name = m.value(QStringLiteral("name")).toString();
     // the search in the filter menu: only rooms whose name or address
@@ -743,7 +753,7 @@ void RoomLists::distributeRooms()
         m_order[t] = tabOrder(QLatin1String(kinds[t]));
     }
     QVector<int> members[TabCount];
-    int unread = 0, chats = 0;
+    int unread = 0, chats = 0, floors = 0;
     m_roomsById.clear();
     for (int i = 0; i < m_lastKeys.size(); ++i) {
         Row &r = m_rows[m_lastKeys.at(i)];
@@ -761,6 +771,7 @@ void RoomLists::distributeRooms()
         if (!r.invited && r.badge > 0) {
             unread += r.badge;
             ++chats;
+            floors += r.badgeFloor;
         }
         if (m_displayOnly)
             continue;
@@ -806,9 +817,10 @@ void RoomLists::distributeRooms()
     }
     m_placed = true;
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats) {
+    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors) {
         m_unreadTotal = unread;
         m_unreadChats = chats;
+        m_unreadFloors = floors;
         m_pendingSignals.append([this]() { emit unreadChanged(); });
     }
     flushSignals();
@@ -822,11 +834,12 @@ void RoomLists::distributeRooms()
 void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row> &old, const QVector<Row> &gone)
 {
     bool invites = false;
-    int unread = m_unreadTotal, chats = m_unreadChats;
+    int unread = m_unreadTotal, chats = m_unreadChats, floors = m_unreadFloors;
     const auto uncount = [&](const Row &r) {
         if (!r.space && !r.invited && r.badge > 0) {
             unread -= r.badge;
             --chats;
+            floors -= r.badgeFloor;
         }
     };
     QVector<QString> goneKeys;
@@ -859,6 +872,7 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         if (!r.invited && r.badge > 0) {
             unread += r.badge;
             ++chats;
+            floors += r.badgeFloor;
         }
         if (m_displayOnly)
             continue;
@@ -937,9 +951,10 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         tabModel(t)->setTouchedRows(tab.keys, inTab);
     }
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats) {
+    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors) {
         m_unreadTotal = unread;
         m_unreadChats = chats;
+        m_unreadFloors = floors;
         m_pendingSignals.append([this]() { emit unreadChanged(); });
     }
     flushSignals();
@@ -1073,8 +1088,8 @@ void RoomLists::clearUnread()
 {
     // the totals are kept by row from here on: the next update counts anew
     m_placed = false;
-    if (m_unreadTotal || m_unreadChats) {
-        m_unreadTotal = m_unreadChats = 0;
+    if (m_unreadTotal || m_unreadChats || m_unreadFloors) {
+        m_unreadTotal = m_unreadChats = m_unreadFloors = 0;
         emit unreadChanged();
     }
 }

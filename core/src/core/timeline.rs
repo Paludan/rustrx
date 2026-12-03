@@ -587,7 +587,7 @@ impl Core {
         // (up to 3 s in the SDK) and then the server: "first_page" says
         // when it is done, so an empty list means an empty room only then;
         // the count that does not fall back to the last chunk's (unread.rs)
-        let first = first_page(super::unread::counts(&room).await.unread);
+        let first = first_page(super::unread::counts(&room).await.counts.unread);
         let tl = timeline.clone();
         self.spawn_timeline_work(async move {
             let ok = match tl.paginate_backwards(first).await {

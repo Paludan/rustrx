@@ -168,8 +168,8 @@ Page {
         anchors.fill: parent
         contentHeight: column.height
 
-        // the entry nearest the finger first (Call, then Element Call),
-        // Invite farthest; leaving is a button at the page's end, since
+        // the entry nearest the finger first (Direct call in a direct chat,
+        // then Group call), Invite farthest; leaving is a button at the page's end, since
         // as the nearest entry it was taken in error (dodoradio)
         PullDownMenu {
             MenuItem {
@@ -204,31 +204,23 @@ Page {
                 // the gallery, as before; a tap on the picture also offers a photo
                 onClicked: roomPictureChoice.pickPicture()
             }
+            // every room: a call through Element Call (the author's name, 0.8.9)
             MenuItem {
                 visible: !page.isSpace && rustrx.voip.state === "idle"
-                //: a call through Element Call, the other way to call (in an encrypted room it needs the Gecko 153 add-on)
-                //% "Call with Element Call"
+                //: a call with everyone in the room through Element Call (in an encrypted room it needs the Gecko 153 add-on)
+                //% "Group call (Element Call)"
                 text: qsTrId("rustrx-me-call-element")
                 onClicked: app.startElementCall(roomId)
             }
-            // a direct chat: a classic call, end-to-end encrypted like its messages
+            // a direct chat: a classic call, end-to-end encrypted like its
+            // messages; the last entry, nearest the finger
             MenuItem {
                 visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
-                //% "Call"
+                //: a classic Matrix call with the one other person of a direct chat
+                //% "Direct call (Matrix VoIP)"
                 text: qsTrId("rustrx-me-voip-call")
                 onClicked: {
                     rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user)
-                    app.showVoip()
-                }
-            }
-            // the same call with video, our camera on from the start (0.8.9)
-            MenuItem {
-                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
-                //: pulley entry beside the classic call: the same call with the camera on
-                //% "Video call"
-                text: qsTrId("rustrx-me-voip-video-call")
-                onClicked: {
-                    rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user, true)
                     app.showVoip()
                 }
             }

@@ -17,6 +17,8 @@ Requires:   sailfish-components-pickers-qt5
 Requires:   nemo-qml-plugin-notifications-qt5
 Requires:   qt5-qtdeclarative-import-multimedia
 Requires:   qt5-qtdeclarative-import-sensors
+# Nemo.Ngf: the camera's start and stop sounds, as Jolla's camera plays them
+Requires:   libngf-qt5-declarative
 # QtPositioning: sending where one is (LocationPage)
 Requires:   qt5-qtdeclarative-import-positioning
 Requires:   gstreamer1.0-tools

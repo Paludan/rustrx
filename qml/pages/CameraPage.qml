@@ -20,6 +20,7 @@ import Sailfish.Silica 1.0
 import QtMultimedia 5.6
 import QtSensors 5.2
 import Nemo.KeepAlive 1.2
+import Nemo.Ngf 1.0
 import "../components"
 
 // Take one photo: continuous autofocus in the viewfinder, a tap focuses on
@@ -29,6 +30,9 @@ import "../components"
 // camera (the author's wish, 0.8), with a switch to the other side.
 // For a room it records a video too (0.8.7): a mode switch left of the
 // shutter, as in Jolla's camera; the shutter starts and stops the recording.
+// As stock (0.8.9): in the largest 16:9 size the camera offers, with its
+// start and stop sounds; it opens in the mode it was left in, and a
+// recording stops by itself after Tunables.videoMaxSecs.
 Page {
     id: page
     // the viewfinder is laid out for portrait
@@ -43,14 +47,20 @@ Page {
 
     property string shotPath
     property bool shotPending
-    // video instead of a photo; only for a room (a picture is a photo)
-    property bool recordVideo
+    // video instead of a photo; only for a room (a picture is a photo),
+    // the mode of the last opening
+    property bool recordVideo: mode === "send" && app.settings.cameraVideo === true
     readonly property bool recording: camera.videoRecorder.recorderState === CameraRecorder.RecordingState
     // a recording started and its file not yet closed
     property bool recordPending
     property bool shotIsVideo
     property double recordStart
     property int recordSecs
+    // the longest recording, in seconds
+    readonly property int maxSecs: debugVideoMax.value > 0 ? debugVideoMax.value : Tunables.videoMaxSecs
+    // the 16:9 sizes for video (Rustrx::wideSizes), asked of the loaded
+    // camera; it starts only after that, as stock waits for its sizes
+    property var wideSizes: null
     readonly property bool cameraReady: recordVideo
                                         ? camera.videoRecorder.recorderStatus >= CameraRecorder.LoadedStatus
                                         : camera.imageCapture.ready
@@ -112,7 +122,8 @@ Page {
         camera.imageCapture.captureToLocation(StandardPaths.pictures)
     }
 
-    // into Videos, named as Jolla's camera names its videos
+    // into Videos, named as Jolla's camera names its videos; the start
+    // sound first, the recording after it (stock's order)
     function startRecording() {
         if (recordPending || !cameraReady) return
         camera.videoRecorder.outputLocation = StandardPaths.videos + "/"
@@ -122,9 +133,35 @@ Page {
         // standing in landscape recorded with turn 0, portrait; the reading
         // tells whether the sensor said nothing or something else)
         console.log("camera: recording, held", heldTurn, "sensor", orientationSensor.reading ? orientationSensor.reading.orientation : -1,
-                    "mount", camera.orientation, "tag", camera.metaData.orientation)
-        camera.videoRecorder.record()
+                    "mount", camera.orientation, "tag", camera.metaData.orientation,
+                    "size", camera.videoRecorder.resolution, "limit", maxSecs)
+        recordStartSound.play()
+        recordDelay.restart()
     }
+
+    // a recording not started yet when the page or the app is left
+    function cancelStart() {
+        if (!recordDelay.running) return
+        recordDelay.stop()
+        recordPending = false
+    }
+
+    // stock's camera sounds: ngfd plays them as the profile and the system
+    // sound volume say, as for Jolla's camera
+    NonGraphicalFeedback {
+        id: recordStartSound
+        event: "video_record_start"
+    }
+    NonGraphicalFeedback {
+        id: recordStopSound
+        event: "video_record_stop"
+    }
+    Timer {
+        id: recordDelay
+        interval: Tunables.recordStartDelayMs
+        onTriggered: camera.videoRecorder.record()
+    }
+    DebugValue { id: debugVideoMax; name: "debugVideoMaxSecs"; defaultValue: 0 }
 
     function switchMode() {
         if (recordPending) return
@@ -132,14 +169,23 @@ Page {
         shotPending = false
         viewfinderFocus.reset()
         recordVideo = !recordVideo
+        app.settings.cameraVideo = recordVideo
     }
 
     // a recording stops when the page or the app is left (stock does too);
     // the file stays in Videos
-    onStatusChanged: if (status === PageStatus.Deactivating && recording) camera.videoRecorder.stop()
+    onStatusChanged: {
+        if (status !== PageStatus.Deactivating) return
+        cancelStart()
+        if (recording) camera.videoRecorder.stop()
+    }
     Connections {
         target: Qt.application
-        onStateChanged: if (Qt.application.state !== Qt.ApplicationActive && page.recording) camera.videoRecorder.stop()
+        onStateChanged: {
+            if (Qt.application.state === Qt.ApplicationActive) return
+            page.cancelStart()
+            if (page.recording) camera.videoRecorder.stop()
+        }
     }
     // the screen stays on while recording, as in Jolla's camera
     DisplayBlanking { preventBlanking: page.recording }
@@ -148,7 +194,11 @@ Page {
         running: page.recording
         interval: 1000
         repeat: true
-        onTriggered: page.recordSecs = Math.floor((Date.now() - page.recordStart) / 1000)
+        onTriggered: {
+            page.recordSecs = Math.floor((Date.now() - page.recordStart) / 1000)
+            // the length limit: stopped as the shutter stops it
+            if (page.recordSecs >= page.maxSecs) camera.videoRecorder.stop()
+        }
     }
 
     function switchCamera() {
@@ -167,9 +217,18 @@ Page {
     Camera {
         id: camera
         captureMode: page.recordVideo ? Camera.CaptureVideo : Camera.CaptureStillImage
-        // off while a recorded video plays in the preview
-        cameraState: page.shotIsVideo && page.shotPath.length ? Camera.UnloadedState : Camera.ActiveState
+        // off while a recorded video plays in the preview; loaded only
+        // until its sizes are known
+        cameraState: page.shotIsVideo && page.shotPath.length ? Camera.UnloadedState
+                     : page.wideSizes ? Camera.ActiveState : Camera.LoadedState
         deviceId: page.front && page.frontId.length ? page.frontId : page.backId
+        // another camera: its own sizes
+        onDeviceIdChanged: page.wideSizes = null
+
+        // stock's 16:9 viewfinder for video (the screen's width high where
+        // offered), so it shows what is recorded; a photo keeps the default
+        viewfinder.resolution: page.recordVideo && page.wideSizes && page.wideSizes.viewfinder
+                               ? page.wideSizes.viewfinder : Qt.size(-1, -1)
 
         focus {
             focusMode: viewfinderFocus.focusMode
@@ -205,6 +264,9 @@ Page {
         // follows (Media.cpp): metadata stripped, made smaller when the
         // setting asks for it
         videoRecorder {
+            // the largest 16:9 size, as stock records (else the camera's
+            // own choice: 1600x1200, 4:3, on the C2)
+            resolution: page.wideSizes && page.wideSizes.video ? page.wideSizes.video : Qt.size(-1, -1)
             videoCodec: "video/x-h264"
             mediaContainer: "video/quicktime, variant=(string)iso"
             audioCodec: "audio/mpeg, mpegversion=(int)4"
@@ -217,6 +279,7 @@ Page {
                 if (!path.length) path = camera.videoRecorder.outputLocation.toString().replace(/^file:\/\//, "")
                 page.shotIsVideo = true
                 page.shotPath = path
+                recordStopSound.play()
             }
             onErrorCodeChanged: {
                 if (camera.videoRecorder.errorCode === CameraRecorder.NoError) return
@@ -226,7 +289,13 @@ Page {
             }
         }
 
-        onCameraStatusChanged: if (cameraStatus === Camera.UnloadedStatus && page.shotIsVideo && page.shotPath.length) recordedClip.play()
+        onCameraStatusChanged: {
+            if (cameraStatus === Camera.LoadedStatus && !page.wideSizes) {
+                page.wideSizes = rustrx.wideSizes(camera, Screen.width)
+                console.log("camera: 16:9 sizes", deviceId, page.wideSizes.video, page.wideSizes.viewfinder, "screen", Screen.width)
+            }
+            if (cameraStatus === Camera.UnloadedStatus && page.shotIsVideo && page.shotPath.length) recordedClip.play()
+        }
 
         // the shutter asked for a focus lock; the shot follows once it settled
         onLockStatusChanged: {
