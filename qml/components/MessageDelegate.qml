@@ -514,7 +514,10 @@ ListItem {
             // a swipe there goes through this list's other pictures
             pageStack.push(Qt.resolvedUrl("../pages/ImagePage.qml"), { roomId: roomId, eventId: eventId, mime: model.mime || "",
                            source: full || model.thumb_path || "", fullLoaded: !!(model.media_path && model.media_path.length),
-                           rows: msg.ListView.view ? msg.ListView.view.model : null })
+                           // the chat opens only this picture: a back swipe is the
+                           // way back to the chat (the author, 12-03); swiping
+                           // through pictures is Media and files' (rows there)
+                           rows: null })
         } else if (isMedia || isFile) {
             openMedia()
         } else if (!plainLine) {

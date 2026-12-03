@@ -29,7 +29,8 @@ Item {
     property color color
     property real size
     // the bars' thickness
-    readonly property real stroke: Math.max(1, Math.round(size / 7))
+    // thinner than first built (the author, 12-03: a bit too fat)
+    readonly property real stroke: Math.max(1, Math.round(size / 10))
     width: state_ === "room" || state_ === "read" ? Math.round(size * 1.52) : size
     height: size
 

@@ -274,8 +274,9 @@ and a message's long-press menu can be put in your own order.
   sending" asks for that, with a note. Videos can go smaller, as WebM (Settings >
   App > Behaviour > "Send smaller videos", Original by default). A file the
   server refuses as too large says so and holds back nothing after it. Pictures open in a viewer
-  with pinch zoom, a swipe to the next picture, a swipe down to leave and
-  Save in its push-up menu.
+  with pinch zoom, a swipe down (or back) to leave and Save in its
+  push-up menu; in Media and files it swipes on to the room's other
+  pictures.
 - Received media saved by itself, opt in: Settings > App > Behaviour >
   "Save received media", or a room's own choice on its page (Default,
   Save, Do not save).
