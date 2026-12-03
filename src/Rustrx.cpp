@@ -301,8 +301,11 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // the CPU stays up from ringing or calling to the end, the window-less ring too
     m_voip->setKeepAlive(m_callState);
     connect(m_voip, &Voip::changed, m_callState, [this]() {
-        if (!m_handover.standIn() && !m_handover.pushWake())
+        if (!m_handover.standIn() && !m_handover.pushWake()) {
             m_callState->follow(m_voip->state());
+            // held in front during video: never dark at the "ear"
+            m_callState->setVideo(m_voip->videoActive());
+        }
     });
     connect(m_voip, &Voip::speakerChanged, m_callState, &CallState::setSpeaker);
     connect(m_callState, &CallState::blankedChanged, this, &Rustrx::callDarkChanged);

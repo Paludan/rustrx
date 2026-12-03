@@ -224,6 +224,13 @@ Voip::Voip(QObject *parent) : QObject(parent)
 {
     m_remoteFrames = new VideoFrames(this);
     m_localFrames = new VideoFrames(this);
+    connect(m_remoteFrames, &VideoFrames::activeChanged, this, [this]() {
+        if (m_remoteFrames->active() && !m_remoteSeen && m_state != QLatin1String("idle")) {
+            m_remoteSeen = true;
+            emit changed();
+        }
+    });
+    connect(this, &Voip::changed, this, &Voip::rethinkVideoRoute);
     m_candidateTimer.setSingleShot(true);
     m_candidateTimer.setInterval(Keys::kVoipCandidateBatchMs);
     connect(&m_candidateTimer, &QTimer::timeout, this, &Voip::flushCandidates);
@@ -326,13 +333,60 @@ void Voip::setMuted(bool on)
     emit changed();
 }
 
+// the user's choice (the speaker button, the dev hook): while video has
+// the loudspeaker, its end then leaves the route as the user set it
 void Voip::setSpeaker(bool on)
+{
+    if (m_videoRoute)
+        m_routeTouched = true;
+    applySpeaker(on);
+}
+
+void Voip::applySpeaker(bool on)
 {
     if (on == m_speaker)
         return;
     m_speaker = on;
+    // another route is another echo (the loudspeaker's is far louder and
+    // longer than the earpiece's): the canceller learns it afresh instead
+    // of starting from the old path while the far end hears itself
+    {
+        QMutexLocker lock(&m_aecLock);
+        if (m_echo) {
+            speex_echo_state_reset(m_echo);
+            ++m_aecResets;
+            qInfo() << "voip: echo canceller reset for the" << (on ? "loudspeaker" : "earpiece");
+        }
+    }
     emit speakerChanged(on);
     emit changed();
+}
+
+bool Voip::videoActive() const
+{
+    if (m_state != QLatin1String("connecting") && m_state != QLatin1String("connected"))
+        return false;
+    return m_camera || (m_remoteSeen && !m_remoteVideoMuted);
+}
+
+// Video showing puts the sound on the loudspeaker, as a phone held in front
+// needs (the author, 12-03); when it stops (both cameras off) the route
+// before it comes back, unless the user changed it meanwhile.
+void Voip::rethinkVideoRoute()
+{
+    const bool active = videoActive();
+    if (active == m_videoRoute)
+        return;
+    m_videoRoute = active;
+    if (active) {
+        m_speakerBefore = m_speaker;
+        m_routeTouched = false;
+        qInfo() << "voip: video shows, the loudspeaker";
+        applySpeaker(true);
+    } else if (!m_routeTouched) {
+        qInfo() << "voip: video stopped, the route before it";
+        applySpeaker(m_speakerBefore);
+    }
 }
 
 QVariantMap Voip::status() const
@@ -345,7 +399,8 @@ QVariantMap Voip::status() const
              { "turn", m_turnUris.size() },
              { "video", m_video }, { "camera", m_camera }, { "front_camera", m_frontCamera },
              { "sends_video", m_sendsVideo }, { "negotiating", m_makingOffer },
-             { "remote_video_muted", m_remoteVideoMuted },
+             { "remote_video_muted", m_remoteVideoMuted }, { "speaker", m_speaker },
+             { "video_active", videoActive() }, { "aec_resets", m_aecResets },
              { "remote_frames", m_remoteFrames->frames() }, { "local_frames", m_localFrames->frames() },
              // the next call's test settings (tests: they last one call)
              { "test_tone", m_testTone }, { "aec", m_aec } };
@@ -563,7 +618,8 @@ void Voip::reset()
     m_remoteTypes.clear();
     m_pairTypes.clear();
     m_pairLogged = false;
-    m_video = m_camera = m_remoteVideoMuted = false;
+    m_video = m_camera = m_remoteVideoMuted = m_remoteSeen = false;
+    m_videoRoute = m_routeTouched = m_speakerBefore = false;
     m_frontCamera = true;
     m_sendsVideo = m_makingOffer = m_answerSent = false;
     m_offerAsked.store(0);
@@ -1297,8 +1353,25 @@ void Voip::addVideoReceiver()
 // answer without our camera) adds it: a renegotiation, m.call.negotiate.
 void Voip::setCamera(bool on)
 {
-    if (on == m_camera || !m_video)
+    if (on == m_camera)
         return;
+    if (!m_video) {
+        // an audio call gets video (every direct call starts as one call,
+        // the author 12-03): a video m-line of our own, offered in a
+        // renegotiation, as Element upgrades a call
+        if (!on || !m_pipe || m_state != QLatin1String("connected") || m_makingOffer)
+            return;
+        m_videoPt = m_opusPt == Keys::kVoipVideoPt ? Keys::kVoipVideoPt + 1 : Keys::kVoipVideoPt;
+        m_video = m_camera = true;
+        if (!addVideoSender()) {
+            m_video = m_camera = false;
+            return;
+        }
+        qInfo() << "voip: video added to the call, renegotiating";
+        offerAgain();
+        emit changed();
+        return;
+    }
     if (!m_pipe) {
         m_camera = on;
         emit changed();

@@ -91,6 +91,12 @@ void CallState::setSpeaker(bool on)
     rethinkBlank();
 }
 
+void CallState::setVideo(bool on)
+{
+    m_video = on;
+    rethinkBlank();
+}
+
 void CallState::setNear(bool near)
 {
     m_near = near;
@@ -99,7 +105,7 @@ void CallState::setNear(bool near)
 
 void CallState::rethinkBlank()
 {
-    const bool blank = m_sent == QLatin1String("active") && m_near && !m_speaker;
+    const bool blank = m_sent == QLatin1String("active") && m_near && !m_speaker && !m_video;
     if (blank == m_blanked)
         return;
     m_blanked = blank;

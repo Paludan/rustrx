@@ -65,6 +65,9 @@ public slots:
     // the call's state from Voip: idle, incoming, outgoing, connecting, connected
     void follow(const QString &voipState);
     void setSpeaker(bool on);
+    // a video call shows its pictures (ours or the far end's): the phone is
+    // held in front, never dark (0.8.9)
+    void setVideo(bool on);
     // the proximity sensor (QML) is covered
     void setNear(bool near);
     // MCE's tklock mode ("locked", "silent-locked-dim", "unlocked", ...)
@@ -76,6 +79,7 @@ private:
     void rethinkBlank();
     QString m_sent = QStringLiteral("none");
     bool m_speaker = false;
+    bool m_video = false;
     bool m_near = false;
     bool m_blanked = false;
     bool m_cpuHeld = false;

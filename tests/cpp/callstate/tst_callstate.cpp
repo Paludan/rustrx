@@ -39,6 +39,20 @@ private slots:
         s.setSpeaker(false);
         QVERIFY(s.blanked());
     }
+    // a video call is held in front: never dark, even on the earpiece
+    // (the user may move the sound back there during video).
+    // Planted-bug: rethinkBlank ignores m_video.
+    void neverDuringVideo()
+    {
+        CallState s;
+        s.follow(QStringLiteral("connected"));
+        s.setNear(true);
+        QVERIFY(s.blanked());
+        s.setVideo(true);
+        QVERIFY(!s.blanked());
+        s.setVideo(false);
+        QVERIFY(s.blanked());
+    }
     void onAgainWhenTheCallEnds()
     {
         CallState s;

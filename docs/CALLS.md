@@ -170,9 +170,16 @@ answer on another device is not seen here). The cover shows the call: who (or on
 chat names stay inside Rustrx), its state or length, and Answer, Hang up
 or Unmute.
 
-**Video (0.8.9).** "Video call" beside "Call" in a direct chat's pulley
-places the same call with a video m-line and our front camera on. The
-offer is what nheko and Element offer: Opus beside VP8 (payload type 96,
+**Video (0.8.9).** Every direct call starts as one call; video is a
+switch on the call page (the author, 12-03: as the camera page's photo
+or video switch, it shows the mode the call is in, the call's mark or
+the camera page's video mode). Turned on in a call without video, it
+adds a video m-line of ours and offers it in a renegotiation
+(`m.call.negotiate`), as Element upgrades a call; the far end receives,
+and its own switch then sends over the transceiver that came with it.
+"Call again" places the call with the switch as it last was (then the
+invite already has video and our front camera on). The offer is what
+nheko and Element offer: Opus beside VP8 (payload type 96,
 `rtcp-fb` nack pli and ccm fir), max-bundle; the answerer takes the
 offer's payload types (Firefox's VP8 is 120, its Opus 109). A video
 call is known by its offer's video m-line (as nheko and matrix-js-sdk
@@ -246,9 +253,24 @@ call page. The far end's picture comes either way.
   camera is also dropped at any time (tests/cpp/voip plants one; a
   planted flush did not reproduce on the host, so the phones' check is
   the proof for that part).
-- *The screen* stays on during a video call (`DisplayBlanking`); MCE's
-  CPU keepalive is held as for every call. The sound starts on the
-  earpiece as in every call, and the proximity blanking is the same.
+- *Sound and screen* (the author, 12-03). While video shows (our camera
+  on, or the far end's picture came and it has not said its camera is
+  off), the sound goes to the loudspeaker; when both cameras are off it
+  goes back to where it was before, unless the user moved it meanwhile
+  (`Voip::rethinkVideoRoute`). A call without video stays on the
+  earpiece with the screen dark at the ear; during video the screen is
+  never darkened (`CallState::setVideo`), and it stays on
+  (`DisplayBlanking`). A far end that stops sending without saying so
+  (nheko) still counts as showing until its camera-off event.
+  The echo canceller (Speex, on in every call) starts afresh at each
+  change of route, the video's own switch included: the loudspeaker's
+  echo is far louder and longer than the earpiece's, and the filter
+  learned for one would let the other through while it re-learns. The
+  far end plays at the stream's unity volume (`pulsesink volume=1.0`,
+  no boost; the phone's volume keys set the rest). Two phones on the
+  loudspeaker in one room still howl (each one's microphone hears the
+  other's loudspeaker, louder than a linear canceller follows): test
+  with one on the earpiece or at low volume.
 
 **Tests.** `tests/cpp/voip` runs two engines calling each other over a
 wire with real WebRTC, a different tone on each side and the far end's

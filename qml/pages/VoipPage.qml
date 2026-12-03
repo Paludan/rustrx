@@ -84,13 +84,13 @@ Page {
     property bool placedHere: false
     Component.onCompleted: placedHere = callState === "outgoing"
     onCallStateChanged: {
-        if (callState === "outgoing") { placedHere = true; placedVideo = call.video }
+        if (callState === "outgoing") placedHere = true
         else if (callState === "incoming") placedHere = false
     }
     readonly property bool failed: callState === "idle" && placedHere && !inCallWindow
         && ["invite_timeout", "ice_failed", "send_failed", "user_media_failed"].indexOf(call.endReason) >= 0
-    // a video call placed here is called again as one
-    property bool placedVideo: false
+    // "Call again" keeps the last state of the call's video switch
+    property bool lastCamera: false
     // a classic video call: the far end's picture and our camera's
     readonly property bool videoCall: !ring && call.video
     readonly property bool farVideo: videoCall && running && call.remoteVideo.active && !call.remoteVideoMuted
@@ -101,13 +101,16 @@ Page {
     // answering a video call with our camera on, unless turned off here first
     property bool answerCamera: true
     // the screen stays on through a video call, as while a video plays
-    DisplayBlanking { preventBlanking: page.videoCall && page.running && Qt.application.active }
+    DisplayBlanking { preventBlanking: page.call.videoActive && page.running && Qt.application.active }
     // whom to call again: the direct chat's other person
     property string lastRoomId
     property string lastPeerName
     Connections {
         target: page.call
-        onChanged: if (page.call.roomId.length) { page.lastRoomId = page.call.roomId; page.lastPeerName = page.call.peerName }
+        onChanged: {
+            if (page.call.roomId.length) { page.lastRoomId = page.call.roomId; page.lastPeerName = page.call.peerName }
+            if (page.running) page.lastCamera = page.call.camera
+        }
     }
     onStatusChanged: if (status === PageStatus.Active && callState === "idle" && !closer.running) closer.restart()
     // the Element Call ring is over (declined, expired, answered elsewhere):
@@ -265,7 +268,7 @@ Page {
             id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
             // four buttons in a video call: as wide apart as the width allows
-            readonly property int count: page.videoCall ? (switchButton.visible ? 4 : 3) : 2
+            readonly property int count: switchButton.visible ? 4 : 3
             spacing: Math.min(Theme.paddingLarge * 3,
                               (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
@@ -285,15 +288,17 @@ Page {
                 highlighted: page.call.speaker
                 onClicked: page.call.speaker = !page.call.speaker
             }
-            // our camera, lit while on; it waits while a renegotiation of
-            // ours is out
+            // voice or video, the call's switch as the camera page's photo
+            // or video switch: it shows the mode the call is in (the call's
+            // mark, or the camera page's video mode). Every direct call
+            // starts as one call; video joins once it is answered (a
+            // renegotiation), and the switch waits while ours is out.
             IconButton {
-                visible: page.videoCall
-                enabled: !page.call.negotiating
+                visible: !page.ring
+                enabled: !page.call.negotiating && (page.call.video || page.callState === "connected")
                 width: Theme.itemSizeLarge
                 height: width
-                icon.source: "image://theme/icon-m-video"
-                highlighted: page.call.camera
+                icon.source: page.call.camera ? "image://theme/icon-camera-video" : "image://theme/icon-m-call"
                 onClicked: page.call.camera = !page.call.camera
             }
             // front or back, the camera page's button
@@ -340,7 +345,7 @@ Page {
             text: qsTrId("rustrx-bt-voip-again")
             onClicked: {
                 var info = rustrx.roomInfo(page.lastRoomId)
-                if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user, page.placedVideo)
+                if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user, page.lastCamera)
             }
         }
         PageButton {

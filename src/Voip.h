@@ -83,6 +83,9 @@ class Voip : public QObject
     Q_PROPERTY(bool canSwitchCamera READ canSwitchCamera CONSTANT)
     // the far end said its camera is off (sdp_stream_metadata)
     Q_PROPERTY(bool remoteVideoMuted READ remoteVideoMuted NOTIFY changed)
+    // video shows (our camera, or the far end's while it has not said it is
+    // off): the sound is on the loudspeaker meanwhile, the screen never dark
+    Q_PROPERTY(bool videoActive READ videoActive NOTIFY changed)
     // a renegotiation of ours waits for its answer: the camera button waits too
     Q_PROPERTY(bool negotiating READ negotiating NOTIFY changed)
     // VideoOutput sources: the far end's video and our own camera
@@ -110,6 +113,7 @@ public:
     bool canSwitchCamera() const;
     bool remoteVideoMuted() const { return m_remoteVideoMuted; }
     bool negotiating() const { return m_makingOffer; }
+    bool videoActive() const;
     QObject *remoteVideo() const;
     QObject *localVideo() const;
     VideoFrames *remoteFrames() const { return m_remoteFrames; }
@@ -223,9 +227,12 @@ private slots:
     void onStats(int packetsIn, int packetsOut, const QString &pair, int gen);
     void onMediaError(const QString &what, int gen);
     void onNegotiateCreated(const QString &sdp, int gen);
+    // the loudspeaker while video shows, back to the earlier route after
+    void rethinkVideoRoute();
 
 private:
     void send(const QString &type, QVariantMap content);
+    void applySpeaker(bool on);
     void setState(const QString &state);
     bool startPipeline();
     void stopPipeline();
@@ -298,6 +305,11 @@ private:
     bool m_camera = false;
     bool m_frontCamera = true;
     bool m_remoteVideoMuted = false;
+    bool m_remoteSeen = false;      // the far end's picture came this call
+    bool m_videoRoute = false;      // the loudspeaker is video's now
+    bool m_speakerBefore = false;   // the route before it
+    bool m_routeTouched = false;    // the user changed the route meanwhile
+    int m_aecResets = 0;            // the echo canceller started afresh (a new route)
     bool m_testVideo = false;
     bool m_sendsVideo = false;      // our video sender exists (a pad on webrtcbin)
     bool m_makingOffer = false;     // a renegotiation offer of ours is out

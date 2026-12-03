@@ -1140,6 +1140,102 @@ private slots:
         w.a.hangup();
     }
 
+    // The echo canceller learns afresh when the route changes (the
+    // loudspeaker's echo is another than the earpiece's), mid-call and by
+    // video's own switch alike; a call without it has no canceller to reset.
+    // Planted-bug: no reset in applySpeaker.
+    void theEchoCancellerFollowsTheRoute()
+    {
+        Wire w;
+        w.a.setTestVideo(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        // the Wire's engines play tones with their cancellers on
+        QCOMPARE(w.a.status().value("aec").toBool(), true);
+        QCOMPARE(w.a.status().value("aec_resets").toInt(), 0);
+        w.a.setSpeaker(true);
+        QCOMPARE(w.a.status().value("aec_resets").toInt(), 1);
+        w.a.setSpeaker(false);
+        QCOMPARE(w.a.status().value("aec_resets").toInt(), 2);
+        // video's loudspeaker
+        w.a.setCamera(true);
+        QVERIFY(w.a.speaker());
+        QCOMPARE(w.a.status().value("aec_resets").toInt(), 3);
+        w.a.hangup();
+    }
+
+    // Every direct call starts as one call (the author, 12-03): video is
+    // switched on during it. The answerer's camera adds a video m-line by
+    // renegotiation; the caller then turns its own on over the transceiver
+    // that came with it. The loudspeaker follows video: on while it shows,
+    // the route before it when both cameras are off, unless the user
+    // changed it meanwhile.
+    // Planted-bug: setCamera refuses a call without video (no negotiate).
+    // Planted-bug: the route not restored (b stays on the loudspeaker).
+    // Planted-bug: the restore ignores the user's change (a back to the
+    // earpiece though the user chose the loudspeaker during video).
+    // Planted-bug: the far end's picture does not count as video (a stays
+    // on the earpiece while it sees b).
+    void anAudioCallGetsVideoAndTheLoudspeakerFollows()
+    {
+        Wire w;
+        w.a.setTestVideo(true);
+        w.b.setTestVideo(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        QVERIFY(!w.b.video());
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QVERIFY(!w.a.speaker());
+        QVERIFY(!w.b.speaker());
+        QVERIFY(!w.b.videoActive());
+        w.b.setCamera(true);
+        QVERIFY(w.b.video());
+        QVERIFY(w.b.camera());
+        QVERIFY(w.b.videoActive());
+        QVERIFY(w.b.speaker());
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("b:m.call.negotiate")), 5000);
+        const QVariantMap offer = lastSent(w, QStringLiteral("b:m.call.negotiate"));
+        QVERIFY(offer.value("description").toMap().value("sdp").toString().contains(QStringLiteral("m=video")));
+        QCOMPARE(Voip::metadataVideoMuted(offer), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
+        QVERIFY(w.a.video());
+        QVERIFY(!w.a.camera());
+        // a sees b: video for a too, on its loudspeaker
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.speaker(), 3000);
+        QVERIFY(w.a.videoActive());
+        // a's own camera over the transceiver the renegotiation brought
+        w.a.setCamera(true);
+        QVERIFY(w.a.camera());
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 15000);
+        // the user moves a's sound during video: off the loudspeaker and on again
+        w.a.setSpeaker(false);
+        w.a.setSpeaker(true);
+        // both cameras off: video stops
+        w.a.setCamera(false);
+        w.b.setCamera(false);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.remoteVideoMuted(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.remoteVideoMuted(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!w.b.videoActive(), 3000);
+        QVERIFY(!w.a.videoActive());
+        // b back where it was, a where the user put it
+        QVERIFY(!w.b.speaker());
+        QVERIFY(w.a.speaker());
+        // and on again for b: the loudspeaker again, no new renegotiation
+        const int negotiations = w.sent.count(QStringLiteral("b:m.call.negotiate"));
+        w.b.setCamera(true);
+        QVERIFY(w.b.speaker());
+        QTest::qWait(500);
+        QCOMPARE(w.sent.count(QStringLiteral("b:m.call.negotiate")), negotiations);
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+        QVERIFY(!w.b.speaker());
+    }
+
     // An audio call stays an audio call: no video m-line, no metadata.
     // Planted-bug: place() defaults to video.
     void anAudioCallHasNoVideo()
@@ -1151,7 +1247,7 @@ private slots:
         QVERIFY(!invite.value("offer").toMap().value("sdp").toString().contains(QStringLiteral("m=video")));
         QVERIFY(!invite.contains("sdp_stream_metadata"));
         QVERIFY(!w.b.video());
-        // the camera cannot be turned on in it
+        // the camera does not turn on while it rings (only in a call that runs)
         w.b.setCamera(true);
         QVERIFY(!w.b.camera());
         w.a.hangup();
