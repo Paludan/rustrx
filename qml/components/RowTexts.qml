@@ -30,6 +30,9 @@ Column {
     property bool highlighted
     // a title in the row's accent (the shown account, a joined room)
     property bool accent
+    // a title in a person's colour (the member list's names); "" keeps
+    // the default, a pressed row lights it as any
+    property string titleColour
     // styled text (a name with its emoji as pictures, escaped by the
     // caller) in the title and in the second line
     property bool richText
@@ -56,7 +59,7 @@ Column {
         truncationMode: TruncationMode.Fade
         font.pixelSize: texts.titleSize
         font.bold: texts.titleBold
-        color: texts.highlighted || texts.accent ? Theme.highlightColor : Theme.primaryColor
+        color: texts.highlighted || texts.accent ? Theme.highlightColor : texts.titleColour || Theme.primaryColor
     }
     Item {
         width: parent.width

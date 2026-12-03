@@ -108,6 +108,12 @@ ListItem {
     // picture, on the first message of each run of theirs only
     readonly property bool senderCues: chatKind === "group" && isEvent && !plainLine
     readonly property string senderColour: senderCues ? SenderColours.colourOf(model.sender || "", app.senderColours) : ""
+    // the sender's colour wherever their name shows, in every room (the
+    // author, 12-03: one colour per person everywhere)
+    readonly property string personColour: app.personColour(model.sender || "")
+    // the read by names in their people's colours (time line, details)
+    readonly property bool readByText: ReadMarkers.showsText(app.showReadBy, app.settings.readMarkers) && !!model.read_by && model.read_by.length > 0
+    readonly property string readByNames: model.read_by ? SenderColours.styledNames(model.read_by, model.read_by_ids, app.senderColours) : ""
     // a run: one sender's messages one after another, no day, state line
     // or unread line between them, none more than SenderColours.runGapMs
     // after the one before (rows newest first: index + 1 is the older).
@@ -754,14 +760,18 @@ ListItem {
                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint / 2)
                 }
 
-                // the sender's picture at the bubble's outer side, level with
-                // its top: the run's first message only, one's own too
+                // the sender's picture at the bubble's outer side, its centre
+                // level with the name line's (the author, 12-03): the name's
+                // line box (senderName, laid out in its font and size even
+                // where it is hidden, so one's own sits as high), never above
+                // the bubble's top; the run's first message only, one's own too
                 Loader {
                     id: senderAvatar
                     readonly property real size: bubble.parent.avatarSize
                     active: senderCues && runFirst
                     visible: active
                     x: own ? parent.width + bubble.parent.avatarGap : -bubble.parent.avatarGap - size
+                    y: Math.max(0, Math.round(bubble.edge + (senderName.implicitHeight - size) / 2))
                     width: size
                     height: size
                     sourceComponent: senderPicture
@@ -801,6 +811,7 @@ ListItem {
                     Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : msgType === "file" ? bodyRow : null }
 
                     Label {
+                        id: senderName
                         // none in a direct chat; in a group on a run's first only
                         visible: !own && chatKind !== "direct" && runFirst
                         width: Math.min(implicitWidth, innerMax)
@@ -815,7 +826,7 @@ ListItem {
                         // font has no bold) in the person's colour, a size up
                         font.pixelSize: senderCues ? fontSmall : fontExtraSmall
                         font.family: senderCues ? app.semiboldFontFamily : Theme.fontFamily
-                        color: nameTap.pressed ? Theme.highlightColor : senderCues ? senderColour : Theme.secondaryHighlightColor
+                        color: nameTap.pressed ? Theme.highlightColor : personColour || Theme.secondaryHighlightColor
                         // a tap mentions the sender in the text field (as
                         // Fractal); a long press opens the menu as anywhere
                         // on the row; a double tap mentions once
@@ -875,7 +886,7 @@ ListItem {
                                         var quoted
                                         // a leading paragraph or break would leave an empty line under the name
                                         if (r.html === "<rustrx-too-long>") quoted = "<i>" + qsTrId("rustrx-la-too-long") + "</i>"
-                                        else if (r.html && r.html.length) quoted = r.html.replace(/^(\s|<p[^>]*>|<br\s*\/?>)+/i, "")
+                                        else if (r.html && r.html.length) quoted = SenderColours.colourMentions(r.html.replace(/^(\s|<p[^>]*>|<br\s*\/?>)+/i, ""), app.senderColours)
                                         else if (r.body !== undefined) quoted = rustrx.emojify(Markup.escaped(r.body).replace(/\n/g, "<br>"),
                                                                                                Math.round(fontExtraSmall * Tunables.emojiScale))
                                         //: the quoted message of a reply while it is fetched
@@ -887,7 +898,9 @@ ListItem {
                                         var who = Markup.escaped(r.sender_name || r.sender)
                                         var id = r.sender_ambiguous && r.sender ? " <font color=\"" + Theme.secondaryColor + "\">"
                                                                                   + Markup.escaped(r.sender) + "</font>" : ""
-                                        return (who.length ? "<font color=\"" + Theme.secondaryHighlightColor + "\">" + who + "</font>" + id + "<br>" : "") + quoted
+                                        // the quoted person in their colour, oneself too
+                                        var whoColour = app.personColour(r.sender || "") || Theme.secondaryHighlightColor
+                                        return (who.length ? "<font color=\"" + whoColour + "\">" + who + "</font>" + id + "<br>" : "") + quoted
                                     }
                                 }
                             }
@@ -984,7 +997,8 @@ ListItem {
                                 //% "Message too long to show"
                                 if (tooLongToShow) return qsTrId("rustrx-la-too-long")
                                 if (msgType === "emote") return model.body_html
-                                if (htmlText.length) return spoilersShown.length ? spoilersShown : htmlText
+                                // mention pills in their people's colours
+                                if (htmlText.length) return SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours)
                                 if (msgType === "text" || msgType === "notice") return model.body_html
                                 return model.body || ""
                             }
@@ -1432,7 +1446,8 @@ ListItem {
                                             //% "new replies"
                                             if (threadUnread) t += " · <b><font color=\"" + Theme.highlightColor + "\">" + qsTrId("rustrx-la-thread-unread") + "</font></b>"
                                             // "sender: text", rendered by the model
-                                            if (threadSummary.latest_sender_name) t += " · " + model.thread_html
+                                            if (threadSummary.latest_sender_name) t += " · " + SenderColours.colourLead(model.thread_html || "", threadSummary.latest_sender_name,
+                                                                                                                       threadSummary.latest_sender, app.senderColours)
                                             return t
                                         }
                                     }
@@ -1553,6 +1568,7 @@ ListItem {
                                 truncationMode: TruncationMode.Fade
                                 font.pixelSize: fontTiny
                                 color: dimColor
+                                textFormat: readByText ? Text.StyledText : Text.PlainText
                                 text: {
                                     var t = rustrx.formatTime(model.ts)
                                     if (uploading)
@@ -1575,10 +1591,11 @@ ListItem {
                                         //: authenticity cannot be checked (e.g. a key from backup)
                                         //% "not verifiable"
                                         t += " · " + qsTrId("rustrx-la-shield-grey")
-                                    if (ReadMarkers.showsText(app.showReadBy, app.settings.readMarkers) && model.read_by && model.read_by.length)
+                                    // the names in their colours: the line is styled text then, all of it escaped
+                                    if (readByText)
                                         //: %1 the names of the people whose read receipt sits on this message
                                         //% "read by %1"
-                                        t += " · " + qsTrId("rustrx-la-read-by").arg(model.read_by.join(", "))
+                                        return Markup.escaped(t) + " · " + Markup.escaped(qsTrId("rustrx-la-read-by")).arg(readByNames)
                                     return t
                                 }
                             }
@@ -1771,7 +1788,8 @@ ListItem {
                 wrapMode: Text.WrapAnywhere
                 horizontalAlignment: Text.AlignRight
                 font.pixelSize: fontExtraSmall
-                color: dimColor
+                // the sender's Matrix ID in their colour, one's own too
+                color: personColour || dimColor
                 text: model.sender || ""
             }
             Label {
@@ -1845,7 +1863,8 @@ ListItem {
                 horizontalAlignment: Text.AlignRight
                 font.pixelSize: fontExtraSmall
                 color: dimColor
-                text: qsTrId("rustrx-la-read-by").arg(detailsColumn.readers.join(", "))
+                textFormat: Text.StyledText
+                text: Markup.escaped(qsTrId("rustrx-la-read-by")).arg(readByNames)
             }
         }
     }

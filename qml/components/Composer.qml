@@ -730,7 +730,8 @@ Column {
                     opacity: suggestionPicture.visible ? 0 : 1
                     width: suggestionPicture.visible ? suggestionPicture.width : Math.min(implicitWidth, parent.width / 2)
                     truncationMode: TruncationMode.Fade
-                    color: highlighted ? Theme.highlightColor : Theme.primaryColor
+                    // a person in their colour, as in the chat
+                    color: highlighted ? Theme.highlightColor : app.personColour(modelData.user_id || "") || Theme.primaryColor
                     text: modelData.name
                 }
                 Label {

@@ -773,6 +773,8 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                 if let TimelineDetails::Ready(latest) = &summary.latest_event {
                     let who = profile_name(&latest.sender_profile, &latest.sender);
                     put(&mut t, "latest_sender_name", who);
+                    // the name in its person's colour
+                    put(&mut t, "latest_sender", latest.sender.as_str());
                     // for the read check (timeline.rs, thread_unread)
                     if let matrix_sdk_ui::timeline::TimelineEventItemId::EventId(id) = &latest.identifier {
                         put(&mut t, "latest_id", id.as_str());
@@ -881,14 +883,14 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
             put(&mut o, "is_own", e.is_own());
             put(&mut o, "ts", ms(e.timestamp()));
             // who has read up to here (a receipt sits on the last event read)
-            let readers: Vec<&str> = e
-                .read_receipts()
-                .keys()
-                .filter(|u| is_other_reader(u, own, e.sender()))
-                .map(|u| names.get(u).map_or_else(|| u.localpart(), |r| r.name.as_str()))
-                .collect();
-            if !readers.is_empty() {
+            let reader_ids: Vec<&UserId> =
+                e.read_receipts().keys().map(|u| &**u).filter(|u| is_other_reader(u, own, e.sender())).collect();
+            if !reader_ids.is_empty() {
+                let readers: Vec<&str> =
+                    reader_ids.iter().map(|u| names.get(*u).map_or_else(|| u.localpart(), |r| r.name.as_str())).collect();
                 put(&mut o, "read_by", readers);
+                // their ids in the same order: each name in its person's colour
+                put(&mut o, "read_by_ids", reader_ids.iter().map(|u| u.as_str()).collect::<Vec<_>>());
             }
             let receipts: Vec<(&UserId, u64)> =
                 e.read_receipts().iter().map(|(u, r)| (&**u, r.ts.map(ms).unwrap_or(0))).collect();

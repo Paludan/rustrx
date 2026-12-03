@@ -201,8 +201,16 @@ Page {
             spacing: Theme.paddingMedium
 
             PageHeader {
+                id: userHeader
                 title: page.info.name || page.name || page.userId
                 description: page.userId
+                // the name in the person's colour, as in the chat
+                Binding {
+                    target: userHeader
+                    property: "titleColor"
+                    when: app.personColour(page.userId).length > 0
+                    value: app.personColour(page.userId)
+                }
             }
 
             // the status message they set, as written (plain text)

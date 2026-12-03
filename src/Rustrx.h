@@ -743,8 +743,9 @@ signals:
     // a notification or a logout wants that account shown: the window
     // closes the other account's pages first, then calls switchAccount
     void showAccountRequested(int key);
-    // who is typing in the open room, the own user left out
-    void typing(const QString &roomId, const QStringList &names);
+    // who is typing in the open room, the own user left out; userIds
+    // theirs in the same order (each name in its person's colour)
+    void typing(const QString &roomId, const QStringList &names, const QStringList &userIds);
     // "all", "mentions", "mute" or "default" (the account's rule)
     void notificationMode(const QString &roomId, const QString &mode);
     // the room's "Ring me in this room" (the core's room_ring)

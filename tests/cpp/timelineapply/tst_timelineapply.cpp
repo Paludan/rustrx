@@ -156,6 +156,21 @@ private slots:
         QVERIFY(m.runRow(-1).isEmpty());
     }
 
+    // the readers' ids reach the delegate beside their names, so each name
+    // takes its person's colour. Planted-bug: "read_by_ids" missing from
+    // the role names (every reader's name in the default colour)
+    void readByIdsHaveTheirRole()
+    {
+        TimelineModel m;
+        QVariantMap a = msg("a");
+        a.insert("read_by", QStringList({ "Anna", "Ben" }));
+        a.insert("read_by_ids", QStringList({ "@anna:example.org", "@ben:example.org" }));
+        m.applyTimeline(ev(1, 1, true, { "a" }, { a }));
+        QVERIFY(m.roleNames().values().contains("read_by_ids"));
+        QCOMPARE(m.data(m.index(0), m.roleNames().key("read_by_ids")).toStringList(),
+                 QStringList({ "@anna:example.org", "@ben:example.org" }));
+    }
+
     // a poll's kind reaches the delegate, which hides an undisclosed one's
     // counts until it ends (0.8.6). Planted-bug: drop "disclosed" from the
     // role names (every poll would show its counts).

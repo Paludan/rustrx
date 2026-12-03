@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../markup.js" as Markup
+import "../sender-colours.js" as SenderColours
 
 // All threads of a room, the latest activity first: who started each and
 // with what, how many replies, the latest, and how many are new here.
@@ -76,7 +77,10 @@ Page {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
                     color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: row.t.root.sender_name + " · " + Format.formatDate(new Date(row.t.root.ts), Formatter.TimepointRelative)
+                    // the name in the person's colour, as in the chat
+                    textFormat: Text.StyledText
+                    text: SenderColours.styledName(row.t.root.sender_name, row.t.root.sender, app.senderColours)
+                          + " · " + Markup.escaped(Format.formatDate(new Date(row.t.root.ts), Formatter.TimepointRelative))
                 }
                 // what it is about
                 Label {
@@ -101,7 +105,7 @@ Page {
                         if (row.fresh)
                             s += " · <b><font color=\"" + Theme.highlightColor + "\">" + qsTrId("rustrx-la-thread-unread") + "</font></b>"
                         if (row.t.latest && row.t.latest.body)
-                            s += " · " + page.escapeText(row.t.latest.sender_name) + ": "
+                            s += " · " + SenderColours.styledName(String(row.t.latest.sender_name || "").replace(/\s+/g, " "), row.t.latest.sender, app.senderColours) + ": "
                                  + rustrx.emojify(page.escapeText(row.t.latest.body), Math.round(font.pixelSize * Tunables.emojiScale))
                         return s
                     }

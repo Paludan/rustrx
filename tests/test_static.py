@@ -1737,3 +1737,106 @@ def test_sender_cues_only_in_groups():
         assert 'chatKind: page.roomInfo && page.roomInfo.is_dm === true ? "direct" : "group"' in p, page
     # the neighbours again on each count change (an older page loading)
     assert d.count("if (v) v.count") == 2
+
+
+def test_names_take_their_persons_colour_everywhere():
+    """One colour per person wherever a name shows (the author, 12-03),
+    in every room, not only on a group's run. Planted-bugs: the sender's
+    name coloured only with the group cues (a quote, the More… page or a
+    thread shows it plain); the quoted person in the old fixed colour;
+    the details' Matrix ID left dim; the read by names joined plain (or
+    from the names, which carry no ID); the mention pills of the body or
+    the quote not coloured; the thread line's sender plain."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    assert 'readonly property string personColour: app.personColour(model.sender || "")' in d
+    assert "color: nameTap.pressed ? Theme.highlightColor : personColour || Theme.secondaryHighlightColor" in d
+    assert 'var whoColour = app.personColour(r.sender || "") || Theme.secondaryHighlightColor' in d
+    assert '"<font color=\\"" + whoColour + "\\">" + who + "</font>"' in d
+    assert "color: personColour || dimColor" in d
+    assert "SenderColours.styledNames(model.read_by, model.read_by_ids, app.senderColours)" in d
+    assert d.count(".arg(readByNames)") == 2 and "read_by.join" not in d
+    # the time line switches to styled text only with names in it
+    assert "textFormat: readByText ? Text.StyledText : Text.PlainText" in d
+    assert "SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours)" in d
+    assert "quoted = SenderColours.colourMentions(" in d
+    assert "SenderColours.colourLead(model.thread_html" in d and "threadSummary.latest_sender, app.senderColours" in d
+    assert "function personColour(userId) { return SenderColours.colourOf(userId, senderColours) }" in code(ROOT / "qml/harbour-rustrx.qml")
+    # the lists of people
+    assert "titleColour: app.personColour(modelData.user_id)" in code(ROOT / "qml/pages/MembersPage.qml")
+    assert "texts.titleColour || Theme.primaryColor" in code(ROOT / "qml/components/RowTexts.qml")
+    assert "app.personColour(modelData.user_id) || Theme.primaryColor" in code(ROOT / "qml/pages/ReactionsPage.qml")
+    assert 'app.personColour(modelData.user_id || "") || Theme.primaryColor' in code(ROOT / "qml/components/Composer.qml")
+    u = code(ROOT / "qml/pages/UserPage.qml")
+    assert 'property: "titleColor"' in u and "value: app.personColour(page.userId)" in u
+    assert "SenderColours.styledName(row.t.root.sender_name, row.t.root.sender" in code(ROOT / "qml/pages/ThreadsPage.qml")
+    assert "SenderColours.styledName(row.m.sender_name || row.m.sender, row.m.sender" in code(ROOT / "qml/pages/RoomSearchPage.qml")
+
+
+def test_the_ids_beside_the_names_come_from_the_core():
+    """The core sends each name's ID beside it. Planted-bugs: typing
+    without its ids (the typing line plain), the signal not passing them
+    on; read by without read_by_ids, or the role missing (read by plain);
+    the thread summary without the latest sender's ID."""
+    t = read("core/src/core/timeline.rs")
+    assert '"names": who, "user_ids": ids' in t
+    s = read("core/src/serialize.rs")
+    assert 'put(&mut o, "read_by_ids"' in s and 'put(&mut t, "latest_sender", latest.sender.as_str())' in s
+    assert 'ev.value("user_ids").toStringList()' in read("src/Rustrx.cpp")
+    assert "void typing(const QString &roomId, const QStringList &names, const QStringList &userIds);" in read("src/Rustrx.h")
+    assert '"read_by_ids"' in read("src/TimelineModel.cpp")
+    p = read("docs/PROTOCOL.md")
+    assert "`user_ids` (theirs, in the same order)" in p and "`read_by_ids`" in p and "`latest_sender`" in p
+    r = code(ROOT / "qml/pages/RoomPage.qml")
+    assert "page.typingIds = userIds" in r
+    assert 'SenderColours.styledName(typingNames[i], typingIds[i] || "", app.senderColours)' in r
+    # the typing line above the field is styled text, as the header's
+    line = r[r.index("id: typingLine"):]
+    line = line[:line.index("wrapMode")]
+    assert "textFormat: Text.StyledText" in line
+
+
+def test_room_header_is_mirrored_and_coloured_in_direct_chats_only():
+    """The room page's header mirrored (the author, 12-03): the picture
+    left-most, the name beside it, the line under it left-aligned, in
+    every room; a direct chat's name in the partner's colour, a group's in
+    Silica's. Planted-bugs: the picture still at the right; the title
+    still anchored right (it stays at the right edge); the description
+    left right-aligned or plain text (the coloured typing names show as
+    tags); the colour bound for every room (groups coloured by the empty
+    ID or always) or without the pressed light; a description string not
+    escaped now that the line is styled text."""
+    r = code(ROOT / "qml/pages/RoomPage.qml")
+    h = r[r.index("PageHeader {\n        id: header"):]
+    h = h[:h.index("MouseArea { anchors.fill: parent; onClicked: pageStack.navigateForward() }")]
+    assert "rightMargin" not in h.replace("leftMargin", "")
+    assert "_titleItem.anchors.right = undefined" in h and "_titleItem.anchors.left = header.left" in h
+    assert "_descriptionLabel.anchors.right = undefined" in h and "_descriptionLabel.anchors.left = header.left" in h
+    assert "_descriptionLabel.horizontalAlignment = Text.AlignLeft" in h
+    assert "_descriptionLabel.textFormat = Text.StyledText" in h
+    assert "leftMargin: textStart" in h
+    pic = h[h.index("Image {"):]
+    assert "left: parent.left" in pic and "leftMargin: Theme.horizontalPageMargin" in pic and "right:" not in pic
+    assert ("readonly property string partnerColour: page.roomInfo && page.roomInfo.is_dm === true"
+            ' ? app.personColour(page.roomInfo.dm_user || "") : ""') in h
+    assert "when: header.partnerColour.length > 0" in h
+    assert "value: header.highlighted ? Theme.highlightColor : header.partnerColour" in h
+    assert "titleColor:" not in h
+    for tid in ("rustrx-la-left-room-read-only", "rustrx-la-cover-connecting", "rustrx-la-cover-offline", "rustrx-la-video-shrinking"):
+        assert 'Markup.escaped(qsTrId("%s"' % tid in h, tid
+
+
+def test_sender_picture_centres_on_the_name_line():
+    """The sender's picture beside a run's first bubble: its centre level
+    with the name line's (the author, 12-03), one's own as high though it
+    shows no name. Planted-bugs: the picture at the bubble's top (y 0, it
+    sits above the name); centred on the label's height only while it is
+    visible (one's own a line higher than the others'); the bubble's
+    padding left out (the picture half a padding too high); no floor (a
+    small text size pulls it above the bubble)."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    av = d[d.index("id: senderAvatar"):]
+    av = av[:av.index("sourceComponent: senderPicture")]
+    assert "y: Math.max(0, Math.round(bubble.edge + (senderName.implicitHeight - size) / 2))" in av
+    name = d[d.index("id: senderName"):]
+    name = name[:name.index("MouseArea")]
+    assert "font.pixelSize: senderCues ? fontSmall : fontExtraSmall" in name

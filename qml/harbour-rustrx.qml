@@ -82,6 +82,9 @@ ApplicationWindow {
     // the ambience's highlight, again by itself when the ambience changes
     readonly property var senderColours: SenderColours.palette(Theme.highlightColor.r, Theme.highlightColor.g, Theme.highlightColor.b,
                                                                Theme.colorScheme === Theme.DarkOnLight)
+    // a person's colour wherever their name shows ("" without an ID: the
+    // place's own colour stays)
+    function personColour(userId) { return SenderColours.colourOf(userId, senderColours) }
     property alias showReadBy: cfg.showReadBy
     // Read by markers (MessageDelegate, read-markers.js): oneself as the
     // pictures show one, the shown account's picture, set only when it

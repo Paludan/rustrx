@@ -1983,7 +1983,7 @@ void Rustrx::handleEvent(const QVariantMap &ev)
     } else if (type == QLatin1String("alias_added")) {
         emit aliasAdded(ev.value("room_id").toString(), ev.value("alias").toString());
     } else if (type == QLatin1String("typing")) {
-        emit typing(ev.value("room_id").toString(), ev.value("names").toStringList());
+        emit typing(ev.value("room_id").toString(), ev.value("names").toStringList(), ev.value("user_ids").toStringList());
     } else if (type == QLatin1String("notification_mode")) {
         emit notificationMode(ev.value("room_id").toString(), ev.value("mode").toString());
     } else if (type == QLatin1String("room_ring")) {

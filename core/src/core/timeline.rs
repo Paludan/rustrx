@@ -473,10 +473,13 @@ impl Core {
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => std::future::pending().await,
                 };
                 let mut who = Vec::new();
+                let mut ids = Vec::new();
                 for u in users.iter().filter(|u| **u != own) {
                     who.push(member_name(&room, u).await);
+                    ids.push(u.to_string());
                 }
-                self.emit(json!({"ev": "typing", "room_id": room_id.as_str(), "names": who}));
+                // the ids beside the names: each name in its person's colour
+                self.emit(json!({"ev": "typing", "room_id": room_id.as_str(), "names": who, "user_ids": ids}));
             }
         };
         // who of the members changed identity (trust.rs): a warning above

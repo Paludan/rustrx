@@ -20,6 +20,8 @@ import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import "../components"
 import "../effects.js" as Effects
+import "../markup.js" as Markup
+import "../sender-colours.js" as SenderColours
 
 // The conversation. The list runs bottom to top, so its header, the text
 // field, sits at the bottom, and the push-up menu with the attachments
@@ -31,20 +33,24 @@ Page {
 
     property string roomId
     property string roomName
-    // who else is typing here, for the header
+    // who else is typing here, for the header; their ids in the same
+    // order, for each name in its person's colour
     property var typingNames: []
+    property var typingIds: []
+    // styled text: the names in their colours, the rest escaped
     readonly property string typingDescription: typingNames.length === 1
                                                 //: %1 a name
                                                 //% "%1 is typing…"
-                                                ? qsTrId("rustrx-la-typing-one").arg(typingNames[0])
+                                                ? Markup.escaped(qsTrId("rustrx-la-typing-one")).arg(typingName(0))
                                                 : typingNames.length === 2
                                                 //: %1 and %2 names
                                                 //% "%1 and %2 are typing…"
-                                                ? qsTrId("rustrx-la-typing-two").arg(typingNames[0]).arg(typingNames[1])
+                                                ? Markup.escaped(qsTrId("rustrx-la-typing-two")).arg(typingName(0)).arg(typingName(1))
                                                 : typingNames.length > 2
                                                 //% "Several people are typing…"
-                                                ? qsTrId("rustrx-la-typing-many")
+                                                ? Markup.escaped(qsTrId("rustrx-la-typing-many"))
                                                 : ""
+    function typingName(i) { return SenderColours.styledName(typingNames[i], typingIds[i] || "", app.senderColours) }
     property bool paginating
     // the oldest message is in: no more pages to ask for
     property bool atStart
@@ -457,7 +463,10 @@ Page {
             // no network while looking for the unread line: open where it is
             if (!page.positioned) { page.seekPages = Tunables.readSeekPages; page.position() }
         }
-        onTyping: if (roomId === page.roomId) page.typingNames = names
+        onTyping: if (roomId === page.roomId) {
+            page.typingIds = userIds
+            page.typingNames = names
+        }
         onIdentityWarnings: if (roomId === page.roomId) page.identityWarnings = warnings
         onImagePacks: if (roomId === page.roomId) page.packs = packs
         // (its notice is the app's, harbour-rustrx.qml: one may come from Settings)
@@ -480,19 +489,70 @@ Page {
     // for measuring a bare picture's layer (MessageDelegate.pictureRounding)
     DebugValue { id: debugPictureRounding; name: "debugPictureRounding"; defaultValue: "" }
 
-    // the header stays put; the list runs underneath it
+    // the header stays put; the list runs underneath it. Mirrored (the
+    // author, 12-03: we are the right side of the screen, the room speaks
+    // to us from the left): the room's picture left-most, the name beside
+    // it and the line under the name left-aligned, in every room. Silica's
+    // own title and description labels, only anchored at the left instead
     PageHeader {
         id: header
         title: roomName
-        // room for the picture right of the name, as tall as the name's letters
+        // the picture as tall as the name's letters
         readonly property real pictureSize: Math.round(_titleItem.font.pixelSize * Tunables.avatarScale)
-        rightMargin: Theme.horizontalPageMargin + (page.hasPicture ? pictureSize + Theme.paddingMedium : 0)
+        // where the name and the line under it start: after the picture
+        readonly property real textStart: Theme.horizontalPageMargin + (page.hasPicture ? pictureSize + Theme.paddingMedium : 0)
+        leftMargin: textStart
+        // a direct chat's name in the person's colour, so one learns it;
+        // a group's keeps Silica's
+        readonly property string partnerColour: page.roomInfo && page.roomInfo.is_dm === true ? app.personColour(page.roomInfo.dm_user || "") : ""
+        description: page.readOnly
+                     //: under a left room's name, its history opened from Left rooms
+                     //% "Left room, read only"
+                     ? Markup.escaped(qsTrId("rustrx-la-left-room-read-only"))
+                     : rustrx.syncState === "idle"
+                     ? Markup.escaped(qsTrId("rustrx-la-cover-connecting"))
+                     // one word with the cover's for the same state (0.8 audit, T5)
+                     : rustrx.syncState !== "running"
+                     //% "Offline"
+                     ? Markup.escaped(qsTrId("rustrx-la-cover-offline"))
+                     // styled: the names in their colours
+                     : typingDescription.length && !app.typingIndicatorAboveInput
+                     ? typingDescription
+                     // a video re-encoded before it goes (Settings, App)
+                     : rustrx.shrinkingVideos[page.roomId] === undefined
+                     ? ""
+                     : rustrx.shrinkingVideos[page.roomId] >= 0
+                     //: %1 how much is done, in percent
+                     //% "Making the video smaller: %1 %"
+                     ? Markup.escaped(qsTrId("rustrx-la-video-shrinking-pct").arg(rustrx.shrinkingVideos[page.roomId]))
+                     //% "Making the video smaller…"
+                     : Markup.escaped(qsTrId("rustrx-la-video-shrinking"))
+
+        Component.onCompleted: {
+            _titleItem.anchors.right = undefined
+            _titleItem.anchors.left = header.left
+            _titleItem.anchors.leftMargin = Qt.binding(function () { return header.textStart })
+        }
+        // Silica makes the line under the name when it first has text
+        on_DescriptionLabelChanged: if (_descriptionLabel) {
+            _descriptionLabel.anchors.right = undefined
+            _descriptionLabel.anchors.left = header.left
+            _descriptionLabel.anchors.leftMargin = Qt.binding(function () { return header.textStart })
+            _descriptionLabel.horizontalAlignment = Text.AlignLeft
+            _descriptionLabel.textFormat = Text.StyledText
+        }
+        Binding {
+            target: header._titleItem
+            property: "color"
+            when: header.partnerColour.length > 0
+            value: header.highlighted ? Theme.highlightColor : header.partnerColour
+        }
 
         Image {
             visible: page.hasPicture && status === Image.Ready
             anchors {
-                right: parent.right
-                rightMargin: Theme.horizontalPageMargin
+                left: parent.left
+                leftMargin: Theme.horizontalPageMargin
                 verticalCenter: header._titleItem.verticalCenter
             }
             width: header.pictureSize
@@ -505,27 +565,6 @@ Page {
             layer.enabled: app.avatarRadius > 0
             layer.effect: RoundMask { radius: app.avatarRadius }
         }
-        description: page.readOnly
-                     //: under a left room's name, its history opened from Left rooms
-                     //% "Left room, read only"
-                     ? qsTrId("rustrx-la-left-room-read-only")
-                     : rustrx.syncState === "idle"
-                     ? qsTrId("rustrx-la-cover-connecting")
-                     // one word with the cover's for the same state (0.8 audit, T5)
-                     : rustrx.syncState !== "running"
-                     //% "Offline"
-                     ? qsTrId("rustrx-la-cover-offline")
-                     : typingDescription.length && !app.typingIndicatorAboveInput
-                     ? typingDescription
-                     // a video re-encoded before it goes (Settings, App)
-                     : rustrx.shrinkingVideos[page.roomId] === undefined
-                     ? ""
-                     : rustrx.shrinkingVideos[page.roomId] >= 0
-                     //: %1 how much is done, in percent
-                     //% "Making the video smaller: %1 %"
-                     ? qsTrId("rustrx-la-video-shrinking-pct").arg(rustrx.shrinkingVideos[page.roomId])
-                     //% "Making the video smaller…"
-                     : qsTrId("rustrx-la-video-shrinking")
         MouseArea { anchors.fill: parent; onClicked: pageStack.navigateForward() }
     }
 
@@ -932,6 +971,7 @@ Page {
                         rightMargin: Theme.horizontalPageMargin
                     }
                     opacity: page.typingDescription.length > 0 ? 1 : 0
+                    textFormat: Text.StyledText
                     text: page.typingDescription
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor

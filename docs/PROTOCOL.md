@@ -261,7 +261,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `forwarded` | `room_id`, `event_id` (the message forwarded), `to_room` (where it went: in its send queue) |
 | `reply_sent` | `room_id` (a `notification_reply` the server took) |
 | `reply_failed` | `room_id`, `kept` (its text was added to the room's draft), `message` |
-| `typing` | `room_id`, `names` (others typing) |
+| `typing` | `room_id`, `names` (others typing), `user_ids` (theirs, in the same order) |
 | `media` | `room_id`, `event_id`, `thumb`, `exported`, `voice` (a voice message), `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned, and is staged for `place_saved`) |
 | `emote` | `mxc`, `path` |
 | `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
@@ -312,7 +312,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
 | `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`); from the send queue, not answering a command: `send_too_large` (a send refused as too large, dropped), `send_encryption` with `room_id` (a send's key requests got no answer; once per room until a send there goes out) |
-| `thread_timeline` | `room_id`, `thread_root`, `stream`, `seq`, `full`, `order`, `items` (as `timeline`; a thread root carries `thread`: `count`, `latest_sender_name`, `latest_body`, `latest_id`, `latest_ts`, `latest_own`, `unread` (no read receipt of ours, threaded or not, reaches the latest reply)) |
+| `thread_timeline` | `room_id`, `thread_root`, `stream`, `seq`, `full`, `order`, `items` (as `timeline`; a thread root carries `thread`: `count`, `latest_sender_name`, `latest_sender` (its user ID), `latest_body`, `latest_id`, `latest_ts`, `latest_own`, `unread` (no read receipt of ours, threaded or not, reaches the latest reply)) |
 | `thread_list` | `room_id`, `threads` (`root`, `latest`: `event_id`, `sender`, `sender_name`, `is_own`, `ts`, `body`; `count`, `unread`), `loading` |
 | `space_rooms` | `space_id`, `loading`, `rooms` (`room_id`, `name`, `topic`, `alias`, `avatar_mxc`, `is_space`, `member_count`, `children`, `join_rule`, `state`, `suggested`, `via`) |
 | `room_preview` | `room_or_alias`, `ok`, and when ok: `room_id`, `name`, `topic`, `alias`, `avatar_mxc`, `member_count`, `is_space`, `join_rule`, `state`; else `error` |
@@ -394,7 +394,7 @@ carries them. `own_read` is in the first already (the room opens there).
 Every item: `id` (unique, stable), `kind` (`event`, `date`, `readmarker`, `start`).
 Date dividers carry `ts`. Events carry `event_id` (absent for a local echo),
 `txn_id`, `sender`, `sender_name`, `sender_ambiguous` (only when true: another member
-has this display name, so the UI adds the user ID), `sender_avatar` (the sender's picture as an mxc address, where they have one: the picture beside a group's run of messages), `is_own`, `ts`, `read_by` (the names of those whose read receipt sits here, neither ours nor the sender's), `read_markers` (`{user_id, name, avatar?}`, `avatar` the picture's mxc address: every receipt here but ours, the sender's too, the newest first; the pictures beside the bubble), `own_read` (true on the
+has this display name, so the UI adds the user ID), `sender_avatar` (the sender's picture as an mxc address, where they have one: the picture beside a group's run of messages), `is_own`, `ts`, `read_by` (the names of those whose read receipt sits here, neither ours nor the sender's), `read_by_ids` (their user IDs, in the same order: each name in its person's colour), `read_markers` (`{user_id, name, avatar?}`, `avatar` the picture's mxc address: every receipt here but ours, the sender's too, the newest first; the pictures beside the bubble), `own_read` (true on the
 message our own read receipt is on: the unread count runs from it), `editable`,
 `highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),

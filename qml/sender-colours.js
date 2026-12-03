@@ -15,10 +15,12 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 .pragma library
+.import "markup.js" as Markup
 
 // The sender cues of group rooms (MessageDelegate): each person's colour,
 // from their Matrix ID and the ambience, and where a run of one sender's
-// messages starts. Plain ES5 functions (Qt 5.6), so tests/ can run them
+// messages starts. The colour is the person's wherever their name shows
+// (quotes, read by, typing, mentions, members, the direct chat's header). Plain ES5 functions (Qt 5.6), so tests/ can run them
 // under node.
 
 // how many colours there are; a person keeps theirs everywhere
@@ -115,9 +117,67 @@ function palette(r, g, b, light, n) {
     return out
 }
 
-// the colour of a person: their slot in the palette
+// the colour of a person: their slot in the palette; none without an ID
 function colourOf(userId, colours) {
-    return colours && colours.length ? colours[slotOf(userId, colours.length)] : ""
+    return userId && colours && colours.length ? colours[slotOf(userId, colours.length)] : ""
+}
+
+// a name as StyledText in its person's colour, escaped; without an ID (or
+// colours) escaped only, in the label's own colour
+function styledName(name, userId, colours) {
+    var c = colourOf(userId, colours)
+    return c ? "<font color=\"" + c + "\">" + Markup.escaped(name) + "</font>" : Markup.escaped(name)
+}
+
+// names[i] in the colour of ids[i], joined by ", " (read by): a name
+// without its ID stays in the label's colour
+function styledNames(names, ids, colours) {
+    var out = []
+    for (var i = 0; names && i < names.length; i++)
+        out.push(styledName(names[i], ids ? ids[i] : "", colours))
+    return out.join(", ")
+}
+
+// the person a link names: "@user:server" from a matrix.to link
+// (https://matrix.to/#/@user:server, its "@" and ":" percent-encoded or
+// not, "?via=" after it) or a matrix: URI (matrix:u/user:server); "" for
+// any other link (a room, an alias, an event, a web page)
+function linkedUser(href) {
+    var h = String(href || "").replace(/&amp;/g, "&")
+    var m = /^https?:\/\/matrix\.to\/#\/([^?\/]+)(?:[?].*)?$/i.exec(h)
+    var id
+    if (m) {
+        try { id = decodeURIComponent(m[1]) } catch (e) { return "" }
+    } else {
+        m = /^matrix:u\/([^?\/]+)(?:[?].*)?$/i.exec(h)
+        if (!m) return ""
+        try { id = "@" + decodeURIComponent(m[1]) } catch (e) { return "" }
+    }
+    return /^@[^:\s]+:\S+$/.test(id) ? id : ""
+}
+
+// styled text that starts with a name (escaped, as TimelineModel's thread
+// line "name: text"): that name in its person's colour; as it was when it
+// does not start so
+function colourLead(html, name, userId, colours) {
+    var s = String(html || ""), lead = Markup.escaped(name), c = colourOf(userId, colours)
+    if (!c || !lead.length || s.indexOf(lead) !== 0) return s
+    return "<font color=\"" + c + "\">" + lead + "</font>" + s.slice(lead.length)
+}
+
+var mentionLink = /<a href="([^"]*)">([\s\S]*?)<\/a>/g
+
+// a message's rendered HTML (TimelineModel renderHtml: every link as
+// <a href="...">) with each link to a person (a mention pill) in their
+// colour: the text inside the link wrapped in <font>, so StyledText draws
+// it in that colour and the link stays one to tap
+function colourMentions(html, colours) {
+    var s = String(html || "")
+    if (!colours || !colours.length || (s.indexOf("matrix.to/#/") < 0 && s.indexOf("matrix:u/") < 0)) return s
+    return s.replace(mentionLink, function (whole, href, inner) {
+        var c = colourOf(linkedUser(href), colours)
+        return c ? "<a href=\"" + href + "\"><font color=\"" + c + "\">" + inner + "</font></a>" : whole
+    })
 }
 
 // whether newer continues older's run: both messages (kind "event", not a

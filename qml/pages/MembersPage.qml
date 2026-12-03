@@ -153,6 +153,8 @@ Page {
                     text: rustrx.emojify(Markup.escaped(modelData.name || modelData.user_id),
                                          Math.round(Theme.fontSizeMedium * Tunables.emojiScaleList))
                     description: modelData.user_id
+                    // the name in the person's colour, as in the chat
+                    titleColour: app.personColour(modelData.user_id)
                     highlighted: row.highlighted
                 }
                 // the role at the row's end, as the room's permissions page

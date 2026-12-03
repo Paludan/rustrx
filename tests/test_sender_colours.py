@@ -20,7 +20,10 @@ needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
 
 
 def js(expr):
-    src = SRC.read_text(encoding="utf-8").replace(".pragma library", "")
+    # its .import of markup.js as Qt does it: that file's functions as Markup
+    markup = (ROOT / "qml/markup.js").read_text(encoding="utf-8").replace(".pragma library", "")
+    src = SRC.read_text(encoding="utf-8").replace(".pragma library", "").replace('.import "markup.js" as Markup', "")
+    src = "var Markup = (function () {\n" + markup + "\nreturn { escaped: escaped } })()\n" + src
     out = subprocess.run([NODE, "-e", src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr],
                          capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
@@ -194,3 +197,97 @@ def test_an_older_page_takes_the_run_over():
     first = row(ts=100_000)
     assert continues(None, first) is False
     assert continues(row(ts=90_000), first) is True
+
+
+# Names everywhere in their person's colour (the author's spec of 12-03):
+# quotes, read by, typing, mention pills, members, the direct chat's header.
+
+COLOURS = ["#00000%d" % i for i in range(10)]
+
+
+def colour(user_id):
+    return js("colourOf(%s, %s)" % (json.dumps(user_id), json.dumps(COLOURS)))
+
+
+@needs_node
+def test_no_id_no_colour():
+    """Planted-bug: colourOf("") gives the slot of the empty string: every
+    name without an ID (an old core's typing line, a read by without ids)
+    takes one and the same colour as if it were a person."""
+    assert js('[colourOf("", %s), colourOf(undefined, %s)]' % (json.dumps(COLOURS), json.dumps(COLOURS))) == ["", ""]
+
+
+@needs_node
+def test_styled_name_is_escaped_and_coloured():
+    """Planted-bugs: the name not escaped (a display name "<b>x" adds a
+    tag to the line); the colour from the name, not the ID."""
+    got = js('styledName("A<b>&", "@anna:example.org", %s)' % json.dumps(COLOURS))
+    assert got == '<font color="%s">A&lt;b&gt;&amp;</font>' % colour("@anna:example.org")
+    assert js('styledName("A<b>", "", %s)' % json.dumps(COLOURS)) == "A&lt;b&gt;"
+
+
+@needs_node
+def test_styled_names_pair_by_position():
+    """Planted-bugs: the ids not taken by position (every reader in the
+    first reader's colour); a missing ids list throws and the time line
+    goes empty."""
+    got = js('styledNames(["Anna", "Ben"], ["@anna:x", "@ben:x"], %s)' % json.dumps(COLOURS))
+    assert got == '<font color="%s">Anna</font>, <font color="%s">Ben</font>' % (colour("@anna:x"), colour("@ben:x"))
+    assert js('styledNames(["Anna", "Ben"], undefined, %s)' % json.dumps(COLOURS)) == "Anna, Ben"
+    assert js('styledNames(["Anna", "Ben"], ["@anna:x"], %s)' % json.dumps(COLOURS)) == \
+        '<font color="%s">Anna</font>, Ben' % colour("@anna:x")
+
+
+@needs_node
+def test_linked_user_reads_the_forms_clients_send():
+    """Planted-bugs: only the bare form read (Element's percent-encoded
+    "@" or a "?via=" leaves the pill uncoloured); a room, alias or event
+    link taken as a person (a room link in someone's colour)."""
+    got = js('["https://matrix.to/#/@anna:example.org", "https://matrix.to/#/%40anna%3Aexample.org",'
+             ' "https://matrix.to/#/@anna:example.org?via=x&amp;via=y", "matrix:u/anna:example.org?action=chat",'
+             ' "https://matrix.to/#/#room:example.org", "https://matrix.to/#/!id:example.org/$ev",'
+             ' "https://example.org/#/@anna:example.org", "https://matrix.to/#/%E0%A4%A", "matrix:r/room:x"]'
+             '.map(linkedUser)')
+    assert got[:4] == ["@anna:example.org"] * 4
+    assert got[4:] == [""] * 5
+
+
+@needs_node
+def test_mention_pills_take_their_colour_inside_the_link():
+    """Planted-bugs: the <font> outside the <a> (StyledText's link colour
+    wins and every pill stays the link colour); the href changed (the tap
+    opens another address); a web link or room link coloured."""
+    html = ('Hi <a href="https://matrix.to/#/@anna:example.org">Anna</a>, see '
+            '<a href="https://example.org/a?b=1&amp;c=2">this</a> in '
+            '<a href="https://matrix.to/#/#room:example.org">#room</a>')
+    got = js('colourMentions(%s, %s)' % (json.dumps(html), json.dumps(COLOURS)))
+    assert got == ('Hi <a href="https://matrix.to/#/@anna:example.org"><font color="%s">Anna</font></a>, see '
+                   '<a href="https://example.org/a?b=1&amp;c=2">this</a> in '
+                   '<a href="https://matrix.to/#/#room:example.org">#room</a>') % colour("@anna:example.org")
+
+
+@needs_node
+def test_mention_pills_each_their_own_and_html_otherwise_untouched():
+    """Planted-bugs: a greedy match (two pills become one link, the text
+    between them inside it); no colours (before the palette is made) or
+    no pill changes the text."""
+    html = ('<a href="https://matrix.to/#/@a:x">A</a> and <b>bold</b> '
+            '<a href="https://matrix.to/#/@b:x"><i>B</i></a>')
+    got = js('colourMentions(%s, %s)' % (json.dumps(html), json.dumps(COLOURS)))
+    assert got == ('<a href="https://matrix.to/#/@a:x"><font color="%s">A</font></a> and <b>bold</b> '
+                   '<a href="https://matrix.to/#/@b:x"><font color="%s"><i>B</i></font></a>') % (colour("@a:x"), colour("@b:x"))
+    assert js('colourMentions(%s, [])' % json.dumps(html)) == html
+    plain = 'no <a href="https://example.org">pill</a> here'
+    assert js('colourMentions(%s, %s)' % (json.dumps(plain), json.dumps(COLOURS))) == plain
+
+
+@needs_node
+def test_colour_lead_colours_the_thread_line_sender_only():
+    """Planted-bugs: the name compared unescaped ("A&B" never matches the
+    model's "A&amp;B"); the whole line coloured; a line not starting with
+    the name changed."""
+    html = "A&amp;B: hello"
+    got = js('colourLead(%s, "A&B", "@ab:x", %s)' % (json.dumps(html), json.dumps(COLOURS)))
+    assert got == '<font color="%s">A&amp;B</font>: hello' % colour("@ab:x")
+    assert js('colourLead("Other: hi", "A&B", "@ab:x", %s)' % json.dumps(COLOURS)) == "Other: hi"
+    assert js('colourLead(%s, "A&B", "", %s)' % (json.dumps(html), json.dumps(COLOURS))) == html

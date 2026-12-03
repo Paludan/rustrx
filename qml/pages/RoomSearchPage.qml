@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 import "../markup.js" as Markup
+import "../sender-colours.js" as SenderColours
 
 // Search in the room, as nheko does it: the loaded messages filtered by
 // text, sender name or user ID (TimelineModel::search), so encrypted rooms
@@ -142,7 +143,10 @@ Page {
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
                     color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: (row.m.sender_name || row.m.sender) + " · " + Format.formatDate(new Date(row.m.ts), Formatter.TimepointRelative)
+                    // the name in the person's colour, as in the chat
+                    textFormat: Text.StyledText
+                    text: SenderColours.styledName(row.m.sender_name || row.m.sender, row.m.sender, app.senderColours)
+                          + " · " + Markup.escaped(Format.formatDate(new Date(row.m.ts), Formatter.TimepointRelative))
                 }
                 Label {
                     width: parent.width

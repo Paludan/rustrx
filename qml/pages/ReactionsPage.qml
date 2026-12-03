@@ -109,7 +109,8 @@ Page {
                         textFormat: Text.StyledText
                         text: person.visible ? rustrx.emojify(Markup.escaped(person.name || modelData.user_id),
                                                               Math.round(font.pixelSize * Tunables.emojiScaleList)) : ""
-                        color: person.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        // the name in the person's colour, as in the chat
+                        color: person.highlighted ? Theme.highlightColor : app.personColour(modelData.user_id) || Theme.primaryColor
                     }
                     Label {
                         width: parent.width
