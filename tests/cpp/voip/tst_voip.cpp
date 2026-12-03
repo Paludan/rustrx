@@ -1074,7 +1074,9 @@ private slots:
                  QStringLiteral("answer"));
         QTRY_VERIFY_WITH_TIMEOUT(!w.b.negotiating(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
-        QVERIFY(!w.a.remoteVideoMuted());
+        // the unmuted metadata can come after the first frames on a slow
+        // machine (the GitHub runner): wait for it, as for the frames
+        QTRY_VERIFY_WITH_TIMEOUT(!w.a.remoteVideoMuted(), 5000);
         // and the caller's picture goes on meanwhile
         const int before = frames(w.b);
         QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > before + 5, 5000);
