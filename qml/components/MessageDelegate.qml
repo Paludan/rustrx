@@ -22,6 +22,7 @@ import "../linkpreview.js" as LinkPreview
 import "../markup.js" as Markup
 import "../message-details.js" as Details
 import "../menu-order.js" as MenuOrder
+import "../read-markers.js" as ReadMarkers
 import "../selection.js" as Selection
 
 // One timeline row: a date divider, a read marker, or an event. An event is
@@ -683,6 +684,24 @@ ListItem {
                     radius: Theme.paddingLarge / 2
                     color: own ? Theme.rgba(Theme.highlightBackgroundColor, Theme.opacityFaint)
                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint / 2)
+                }
+
+                // who has read up to here as pictures beside the bubble's
+                // bottom corner, in the free space (Read by markers, Element's):
+                // oneself first, then the newest; as many as fit, five at
+                // most, the rest "+N". No taps of their own: the row's
+                Loader {
+                    id: readMarkers
+                    readonly property var people: ReadMarkers.showsAvatars(app.showReadBy, app.settings.readMarkers)
+                                                  ? ReadMarkers.people(model.read_markers, model.own_read, app.ownReader) : []
+                    readonly property real gap: Theme.paddingSmall
+                    // up to the screen's edge but a small padding
+                    readonly property real room: (own ? bubble.x : msg.width - bubble.x - bubble.width) - 2 * gap
+                    active: people.length > 0
+                    visible: active
+                    anchors.bottom: parent.bottom
+                    x: own ? -width - gap : parent.width + gap
+                    sourceComponent: readMarkerRow
                 }
 
                 Column {
@@ -1455,7 +1474,7 @@ ListItem {
                                         //: authenticity cannot be checked (e.g. a key from backup)
                                         //% "not verifiable"
                                         t += " · " + qsTrId("rustrx-la-shield-grey")
-                                    if (app.showReadBy && model.read_by && model.read_by.length)
+                                    if (ReadMarkers.showsText(app.showReadBy, app.settings.readMarkers) && model.read_by && model.read_by.length)
                                         //: %1 the names of the people whose read receipt sits on this message
                                         //% "read by %1"
                                         t += " · " + qsTrId("rustrx-la-read-by").arg(model.read_by.join(", "))
@@ -1465,6 +1484,90 @@ ListItem {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // the readers' pictures (readMarkers above): round as the avatar
+    // corners setting, the name's first letter until a picture is there;
+    // the first is nearest the bubble and on top of the next
+    Component {
+        id: readMarkerRow
+        Item {
+            id: cluster
+            readonly property var people: parent ? parent.people : []
+            readonly property real size: Math.round(Theme.fontSizeExtraSmall)
+            readonly property real step: size - Math.round(size / 4)
+            readonly property real gap: parent ? parent.gap : 0
+            // "+N" measured at its widest, so the count fitting does not
+            // depend on itself
+            readonly property int shown: ReadMarkers.fit(people.length, parent ? parent.room : 0, size, step,
+                                                         widestMore.width, gap, 5)
+            readonly property bool more: shown < people.length
+            readonly property real picturesWidth: size + (shown - 1) * step
+            width: picturesWidth + (more ? gap + moreLabel.width : 0)
+            height: size
+            function moreText(n) {
+                //: beside the readers' pictures at a message: %1 how many more people read up to it
+                //% "+%1"
+                return qsTrId("rustrx-la-read-markers-more").arg(n)
+            }
+            TextMetrics {
+                id: widestMore
+                font.pixelSize: Theme.fontSizeTiny
+                text: cluster.moreText(cluster.people.length)
+            }
+
+            Repeater {
+                model: cluster.shown
+                Item {
+                    readonly property var person: cluster.people[index]
+                    // the pictures from the bubble outwards
+                    x: own ? cluster.width - cluster.size - index * cluster.step : index * cluster.step
+                    z: cluster.shown - index
+                    width: cluster.size
+                    height: width
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width * app.avatarRadius
+                        visible: !picture.ready
+                        color: Theme.rgba(Theme.primaryColor, Theme.opacityFaint)
+                        Label {
+                            anchors.centerIn: parent
+                            text: String(person.name || String(person.user_id || "").slice(1) || "?").charAt(0).toUpperCase()
+                            font.pixelSize: Math.round(cluster.size * 0.6)
+                            color: Theme.primaryColor
+                        }
+                    }
+                    Image {
+                        id: picture
+                        readonly property bool ready: status === Image.Ready
+                        readonly property string file: {
+                            app.markerPictures
+                            return ReadMarkers.file(person, function (mxc) { return app.markerFile(mxc) })
+                        }
+                        anchors.fill: parent
+                        visible: ready
+                        asynchronous: true
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize.width: cluster.size
+                        sourceSize.height: cluster.size
+                        // rounded once in the provider, as the room list's
+                        source: !file ? ""
+                                : app.avatarRadius > 0
+                                  ? "image://rxavatar/" + file + "?v=" + (person.v || 0) + "&r=" + Math.round(app.avatarRadius * 1000)
+                                  : rustrx.picture(file)
+                    }
+                }
+            }
+            Label {
+                id: moreLabel
+                visible: cluster.more
+                x: own ? 0 : cluster.picturesWidth + cluster.gap
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: Theme.fontSizeTiny
+                color: Theme.secondaryColor
+                text: cluster.moreText(cluster.people.length - cluster.shown)
             }
         }
     }
@@ -1487,9 +1590,22 @@ ListItem {
             // read as they open; the read state again as rows come in
             readonly property string trust: Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted)
             readonly property bool read: {
+                // again when a receipt comes or moves: on this row (its
+                // roles) or on a newer one (the model's changes, below)
+                model.read_by; model.own_read; detailsColumn.changes
                 if (!own || model.send_state !== "sent") return false
                 var timeline = msg.ListView.view ? msg.ListView.view.model : null
                 return !!timeline && Details.ownRead(index, function (j) { return timeline.get(j) })
+            }
+            // only while the details are open (this block is made then)
+            property int changes
+            Connections {
+                target: msg.ListView.view ? msg.ListView.view.model : null
+                onDataChanged: detailsColumn.changes++
+                onRowsInserted: detailsColumn.changes++
+                onRowsRemoved: detailsColumn.changes++
+                onRowsMoved: detailsColumn.changes++
+                onModelReset: detailsColumn.changes++
             }
             Label {
                 x: parent.width - width

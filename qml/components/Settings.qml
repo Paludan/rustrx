@@ -30,6 +30,9 @@ QtObject {
     property alias avatarCorners: look.avatarCorners
     property alias roundAvatars: look.roundAvatars
     property alias showReadBy: look.showReadBy
+    // how the readers show where showReadBy is on: "text" (the time line's
+    // names), "avatars" (pictures beside the bubble) or "both"
+    property alias readMarkers: look.readMarkers
     property alias highlightFavs: look.highlightFavs
     // full-screen effects for /confetti and the like (RoomPage, ChatEffect)
     property alias chatEffects: look.chatEffects
@@ -142,6 +145,7 @@ QtObject {
         property int avatarCorners: 50
         property bool roundAvatars: true
         property bool showReadBy: true
+        property string readMarkers: "both"
         property bool highlightFavs: true
         property bool chatEffects: true
         property int previewLines: 1

@@ -5,7 +5,7 @@
 use super::*;
 use matrix_sdk::room::Receipts;
 use matrix_sdk::send_queue::LocalEchoContent;
-use crate::serialize::{has_other_readers, item_json, thread_latest, Extras, TimelineDiff};
+use crate::serialize::{has_readers, item_json, thread_latest, Extras, Reader, TimelineDiff};
 use matrix_sdk::attachment::BaseFileInfo;
 use matrix_sdk::ruma::events::sticker::{StickerEventContent, StickerMediaSource};
 use matrix_sdk_ui::timeline::{AttachmentSource, TimelineEventFocusThreadMode};
@@ -168,13 +168,13 @@ impl Core {
         too_large
     }
 
-    /// Display names for the people whose read receipts sit on these items;
-    /// unknown members fall back to the localpart in the UI. True when a
-    /// name was looked up.
+    /// Display names and pictures (mxc) for the people whose read receipts
+    /// sit on these items; unknown members fall back to the localpart in
+    /// the UI. True when one was looked up.
     pub(crate) async fn receipt_names<'a>(
         room: &Room,
         items: impl IntoIterator<Item = &'a Arc<TimelineItem>>,
-        names: &mut HashMap<OwnedUserId, String>,
+        names: &mut HashMap<OwnedUserId, Reader>,
     ) -> bool {
         let mut learned = false;
         for item in items {
@@ -183,7 +183,7 @@ impl Core {
                 if names.contains_key(user) {
                     continue;
                 }
-                names.insert(user.clone(), member_name(room, user).await);
+                names.insert(user.clone(), crate::serialize::member_reader(room, user).await);
                 learned = true;
             }
         }
@@ -291,7 +291,7 @@ impl Core {
                         if v["reply_to"]["sender"].is_string() {
                             fetched.push(v["reply_to"].clone());
                         }
-                        (v, has_other_readers(i, own))
+                        (v, has_readers(i, own))
                     },
                     |_, v| {
                         let event_id = v["event_id"].as_str();

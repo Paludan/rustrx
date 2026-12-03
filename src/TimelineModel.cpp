@@ -210,7 +210,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
                             "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
-                            "sender_ambiguous", "blurhash", "blur_url", "voice" };
+                            "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));

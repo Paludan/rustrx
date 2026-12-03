@@ -664,6 +664,11 @@
         <extracomment>%1 the names of the people whose read receipt sits on this message</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-read-markers-more">
+        <source>+%1</source>
+        <extracomment>beside the readers&apos; pictures at a message: %1 how many more people read up to it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-me-add">
         <source>Add room or contact</source>
         <translation type="unfinished"></translation>
@@ -721,7 +726,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-show-read-by-hint">
-        <source>Names appear under the last message each person has read.</source>
+        <source>Each person shows at the last message they have read: as names, pictures or both (Settings &gt; App &gt; Behaviour, Read by markers).</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-session-expired">
@@ -3515,6 +3520,31 @@
     </message>
     <message id="rustrx-la-hide-changes-hint">
         <source>Joins, leaves, invitations, new names and pictures of members, and changes of a room&apos;s name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-read-markers">
+        <source>Read by markers</source>
+        <extracomment>settings choice: how the people who have read a message are shown</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-read-markers-hint">
+        <source>Names in the message&apos;s time line, small round pictures beside the message, or both. Shown only while Show who has read a message is on.</source>
+        <extracomment>under the choice; the switch named is in Settings &gt; Privacy</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-read-markers-text">
+        <source>Text</source>
+        <extracomment>the read by markers choice: the names in the time line</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-read-markers-avatars">
+        <source>Avatars</source>
+        <extracomment>the read by markers choice: the round pictures beside the message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-read-markers-both">
+        <source>Text &amp; avatars</source>
+        <extracomment>the read by markers choice: both</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-force-call-ui">

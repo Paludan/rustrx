@@ -582,6 +582,31 @@ SilicaFlickable {
             onClicked: app.settings.hideChanges = !app.settings.hideChanges
         }
 
+        // how the readers show (read-markers.js); whether they show at all
+        // is Privacy's "Show who has read a message" (the author's spec, 12-02)
+        ChoiceBox {
+            objectName: "read-markers"
+            //: settings choice: how the people who have read a message are shown
+            //% "Read by markers"
+            label: qsTrId("rustrx-la-read-markers")
+            //: under the choice; the switch named is in Settings > Privacy
+            //% "Names in the message's time line, small round pictures beside the message, or both. Shown only while Show who has read a message is on."
+            description: qsTrId("rustrx-la-read-markers-hint")
+            value: app.settings.readMarkers === "text" || app.settings.readMarkers === "avatars" ? app.settings.readMarkers : "both"
+            choices: [
+                //: the read by markers choice: the names in the time line
+                //% "Text"
+                { value: "text", text: qsTrId("rustrx-me-read-markers-text") },
+                //: the read by markers choice: the round pictures beside the message
+                //% "Avatars"
+                { value: "avatars", text: qsTrId("rustrx-me-read-markers-avatars") },
+                //: the read by markers choice: both
+                //% "Text & avatars"
+                { value: "both", text: qsTrId("rustrx-me-read-markers-both") }
+            ]
+            onChosen: app.settings.readMarkers = value
+        }
+
         // off: a ring is its notification only, Rustrx stays where it is
         // (the author's opt-out of the full-screen ring)
         TextSwitch {

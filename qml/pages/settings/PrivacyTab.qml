@@ -82,7 +82,7 @@ SilicaFlickable {
             objectName: "show-read-by"
             //% "Show who has read a message"
             text: qsTrId("rustrx-la-show-read-by")
-            //% "Names appear under the last message each person has read."
+            //% "Each person shows at the last message they have read: as names, pictures or both (Settings > App > Behaviour, Read by markers)."
             description: qsTrId("rustrx-la-show-read-by-hint")
             checked: app.showReadBy
             automaticCheck: false

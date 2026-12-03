@@ -72,6 +72,30 @@ ApplicationWindow {
     // the avatars' corner radius as a share of the side (RoundMask)
     readonly property real avatarRadius: cfg.avatarCorners / 100
     property alias showReadBy: cfg.showReadBy
+    // Read by markers (MessageDelegate, read-markers.js): oneself as the
+    // pictures show one, the shown account's picture, set only when it
+    // changes (accounts changes with every unread count)
+    property var ownReader: ({ user_id: "", name: "", file: "", v: 0 })
+    function updateOwnReader() {
+        var all = rustrx.accounts
+        var me = { user_id: rustrx.userId, name: "", file: "", v: 0 }
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].shown !== true) continue
+            me = { user_id: all[i].user_id || rustrx.userId, name: all[i].name || "", file: all[i].avatar || "", v: all[i].avatar_v || 0 }
+            break
+        }
+        if (JSON.stringify(me) !== JSON.stringify(ownReader)) ownReader = me
+    }
+    // the others' pictures come from the emote cache by their mxc address:
+    // one asked and not there yet is noted, and its arrival counts up here
+    // (the rows' pictures look again; other emotes arriving do not)
+    property int markerPictures
+    property var markerAsked: ({})
+    function markerFile(mxc) {
+        var f = rustrx.emotePath(mxc)
+        if (!f) markerAsked[mxc] = true
+        return f
+    }
     property alias highlightFavs: cfg.highlightFavs
     property alias chatEffects: cfg.chatEffects
     property alias previewLines: cfg.previewLines
@@ -1247,6 +1271,13 @@ ApplicationWindow {
     }
     Connections {
         target: rustrx
+        onAccountsChanged: app.updateOwnReader()
+        onStateChanged: app.updateOwnReader()
+        onEmoteReady: {
+            if (!app.markerAsked[mxc]) return
+            delete app.markerAsked[mxc]
+            app.markerPictures++
+        }
         onEmoteAdded: {
             if (roomId.length) {
                 //: %1 the shortcode an image got in a room's pack (the pack editor)
@@ -1426,6 +1457,7 @@ ApplicationWindow {
 
     Component.onCompleted: {
         rustrx.perf("qml_completed")
+        updateOwnReader()
         mainBeforeLogin = rustrx.sessionSaved
         pageStack.push(rustrx.sessionSaved ? Qt.resolvedUrl("pages/MainPage.qml") : startPage, {}, PageStackAction.Immediate)
         // the old "Round avatars" switch, off: square corners, once

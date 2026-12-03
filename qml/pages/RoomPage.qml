@@ -753,6 +753,7 @@ Page {
         onContentYChanged: { trace.logY(); page.checkMarker(); page.readSoon(); page.maybePaginate(false); page.maybeForward() }
         onOriginYChanged: trace.log("oy")
         onContentHeightChanged: { trace.logContentHeight(); page.feedDeficit() }
+        onCountChanged: page.feedDeficit()
         onHeightChanged: { trace.log("h"); page.feedDeficit() }
         Component.onCompleted: page.feedDeficit()
         onMovementStarted: { page.autoPages = 0; page.touched(); page.forwardTouched = true }
@@ -807,13 +808,16 @@ Page {
 
         // in a bottom-to-top list the footer is drawn at the top: a line while
         // older messages load (also while the room looks for its unread
-        // line), nothing once the beginning is reached
+        // line), nothing once the beginning is reached; above it the room
+        // the messages leave free (chatFiller), so the message field, the
+        // header, stays at the bottom while they are few or still loading
         footer: Item {
             width: list.width
-            height: paginating || page.seeking ? Theme.itemSizeSmall : Theme.paddingLarge
+            height: page.footerLine + page.chatFiller
             BusyIndicator {
                 visible: running
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: page.chatFiller + (page.footerLine - height) / 2
                 size: BusyIndicatorSize.Small
                 running: paginating || page.seeking
             }
@@ -1352,8 +1356,16 @@ Page {
     // changes inside it and the binding was re-entered (the binding loop on
     // every room open). Same formula, fed from the list instead: a change
     // arriving during the write is applied right after it.
+    // The deficit as bottom margin puts short content at the list's top, in
+    // this bottom-to-top list the message field too (under the page's header
+    // while a room's first rows load, the author's find, 12-02): the free
+    // room goes into the footer instead (chatFiller, at the top), out of the
+    // content height without it, so the field stays at the bottom and the
+    // deficit is 0 whenever the filler takes it.
     property bool deficitBusy
     property bool deficitAgain
+    readonly property real footerLine: paginating || page.seeking ? Theme.itemSizeSmall : Theme.paddingLarge
+    property real chatFiller
     function feedDeficit() {
         if (!pushUp.hasOwnProperty("_contentDeficit")) return
         if (deficitBusy) { deficitAgain = true; return }
@@ -1362,7 +1374,17 @@ Page {
         do {
             deficitAgain = false
             // no pull-down menu here and the menu's spacing is 0: the two terms stay fixed
-            pushUp._contentDeficit = Math.max(list.height - (list.contentHeight + pushUp._pdmHeight + pushUp.spacing), 0)
+            var free = list.height - pushUp._pdmHeight - pushUp.spacing
+            var natural = list.contentHeight - chatFiller
+            // with no rows (a room's first open) the list lays the field
+            // out below its content's end (Qt 5.6's empty bottom-to-top
+            // extents): that much less filler and no deficit leave the list
+            // one place only, the field at the bottom, and the push-up menu
+            // below it, not over it (C2, 12-03)
+            var header = list.count === 0 && list.headerItem ? list.headerItem.height : 0
+            var filler = Math.max(free - natural - header, 0)
+            if (filler !== chatFiller) chatFiller = filler
+            pushUp._contentDeficit = Math.max(free - (natural + filler + header), 0)
         } while (deficitAgain && ++rounds < 4)
         deficitBusy = false
     }

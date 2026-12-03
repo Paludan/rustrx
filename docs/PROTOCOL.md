@@ -387,14 +387,14 @@ does not have, is not applied, and the UI sends `timeline_resync`.
 
 The first event of a room goes out before the readers' display names and
 the threads' `unread` are looked up (store reads): `read_by` has
-localparts and `unread` is false there for a moment; the next event
+localparts (`read_markers` no `avatar`) and `unread` is false there for a moment; the next event
 carries them. `own_read` is in the first already (the room opens there).
 
 ### Timeline item
 Every item: `id` (unique, stable), `kind` (`event`, `date`, `readmarker`, `start`).
 Date dividers carry `ts`. Events carry `event_id` (absent for a local echo),
 `txn_id`, `sender`, `sender_name`, `sender_ambiguous` (only when true: another member
-has this display name, so the UI adds the user ID), `is_own`, `ts`, `read_by`, `own_read` (true on the
+has this display name, so the UI adds the user ID), `is_own`, `ts`, `read_by` (the names of those whose read receipt sits here, neither ours nor the sender's), `read_markers` (`{user_id, name, avatar?}`, `avatar` the picture's mxc address: every receipt here but ours, the sender's too, the newest first; the pictures beside the bubble), `own_read` (true on the
 message our own read receipt is on: the unread count runs from it), `editable`,
 `highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),

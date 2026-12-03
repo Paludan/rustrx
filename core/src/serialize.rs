@@ -28,6 +28,22 @@ fn ms(t: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch) -> u64 {
     u64::from(t.0)
 }
 
+/// Someone whose read receipt the open room shows: the display name in
+/// the room (else the localpart) and the picture's mxc address, looked
+/// up once per open room (timeline.rs, receipt_names).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Reader {
+    pub(crate) name: String,
+    pub(crate) avatar: Option<String>,
+}
+
+pub(crate) async fn member_reader(room: &Room, user: &UserId) -> Reader {
+    match room.get_member_no_sync(user).await {
+        Ok(Some(m)) => Reader { name: m.name().to_owned(), avatar: m.avatar_url().map(|u| u.to_string()) },
+        _ => Reader { name: user.localpart().to_owned(), avatar: None },
+    }
+}
+
 /// A room member's display name, else the localpart of their id.
 pub(crate) async fn member_name(room: &Room, user: &UserId) -> String {
     match room.get_member_no_sync(user).await {
@@ -826,7 +842,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
     }
 }
 
-pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<OwnedUserId, String>) -> Value {
+pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<OwnedUserId, Reader>) -> Value {
     let mut o = Map::new();
     put(&mut o, "id", item.unique_id().0.as_str());
     match item.kind() {
@@ -857,10 +873,16 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 .read_receipts()
                 .keys()
                 .filter(|u| is_other_reader(u, own, e.sender()))
-                .map(|u| names.get(u).map(String::as_str).unwrap_or_else(|| u.localpart()))
+                .map(|u| names.get(u).map_or_else(|| u.localpart(), |r| r.name.as_str()))
                 .collect();
             if !readers.is_empty() {
                 put(&mut o, "read_by", readers);
+            }
+            let receipts: Vec<(&UserId, u64)> =
+                e.read_receipts().iter().map(|(u, r)| (&**u, r.ts.map(ms).unwrap_or(0))).collect();
+            let markers = read_markers(&receipts, own, names);
+            if !markers.is_empty() {
+                put(&mut o, "read_markers", markers);
             }
             put(&mut o, "editable", e.is_editable());
             // a warning on messages from unverified or unknown devices
@@ -924,9 +946,33 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
     Value::Object(o)
 }
 
-/// Whether an item has a receipt worth showing (neither ours nor the sender's).
-pub(crate) fn has_other_readers(item: &TimelineItem, own: &UserId) -> bool {
-    item.as_event().map_or(false, |e| e.read_receipts().keys().any(|u| is_other_reader(u, own, e.sender())))
+/// Whether an item shows readers' names (read_by, read_markers): a receipt
+/// on it other than ours.
+pub(crate) fn has_readers(item: &TimelineItem, own: &UserId) -> bool {
+    item.as_event().map_or(false, |e| e.read_receipts().keys().any(|u| u != own))
+}
+
+/// The people whose read receipt sits on an item, for the pictures beside
+/// its bubble (Element's read markers): everyone but us (ours is
+/// `own_read`), the sender too (whose message is their receipt, and who
+/// would else show nowhere), the newest receipt first, the id breaking
+/// ties; each `{user_id, name, avatar}`, `avatar` the picture's mxc
+/// address where the member has one.
+fn read_markers(receipts: &[(&UserId, u64)], own: &UserId, names: &HashMap<OwnedUserId, Reader>) -> Vec<Value> {
+    let mut list: Vec<&(&UserId, u64)> = receipts.iter().filter(|(u, _)| *u != own).collect();
+    list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    list.into_iter()
+        .map(|(u, _)| {
+            let known = names.get(*u);
+            let mut m = Map::new();
+            put(&mut m, "user_id", u.as_str());
+            put(&mut m, "name", known.map_or_else(|| u.localpart(), |r| r.name.as_str()));
+            if let Some(a) = known.and_then(|r| r.avatar.as_deref()) {
+                put(&mut m, "avatar", a);
+            }
+            Value::Object(m)
+        })
+        .collect()
 }
 
 fn is_other_reader(reader: &UserId, own: &UserId, sender: &UserId) -> bool {
@@ -1106,6 +1152,33 @@ mod tests {
         assert!(!is_other_reader(sender, own, sender));
         assert!(!is_other_reader(own, own, sender));
         assert!(is_other_reader(reader, own, sender));
+    }
+
+    /// The pictures' list: everyone but us, the sender included, the
+    /// newest receipt first (the id breaking ties), with the name and the
+    /// picture where the member is known, the localpart where not.
+    /// Planted-bugs: filter with is_other_reader (the sender gone, who then
+    /// shows nowhere); leave our own in (twice beside `own_read`); sort
+    /// oldest first; drop the localpart fallback.
+    #[test]
+    fn read_markers_are_everyone_but_us_newest_first() {
+        let own = user_id!("@y:example.org");
+        let sender = user_id!("@x:example.org");
+        let anna = user_id!("@anna:example.org");
+        let bob = user_id!("@bob:example.org");
+        let mut names = HashMap::new();
+        names.insert(anna.to_owned(), Reader { name: "Anna".into(), avatar: Some("mxc://example.org/a".into()) });
+        names.insert(sender.to_owned(), Reader { name: "Xaver".into(), avatar: None });
+        let receipts = [(own, 50), (anna, 10), (sender, 30), (bob, 30)];
+        assert_eq!(
+            read_markers(&receipts, own, &names),
+            vec![
+                json!({"user_id": "@bob:example.org", "name": "bob"}),
+                json!({"user_id": "@x:example.org", "name": "Xaver"}),
+                json!({"user_id": "@anna:example.org", "name": "Anna", "avatar": "mxc://example.org/a"}),
+            ]
+        );
+        assert!(read_markers(&[(own, 1)], own, &names).is_empty());
     }
 
     fn raw_event(content: Value) -> matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent> {
