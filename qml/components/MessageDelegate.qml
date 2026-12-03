@@ -356,8 +356,12 @@ ListItem {
     // GIFs move (AnimatedImage; Image shows the first frame only). In the
     // chat only those in view play, by themselves if "Play GIFs" is on,
     // else after a tap; once, unless "Loop GIFs" is on. The thumbnail may be
-    // a still JPEG, so the moving one is the full file (the author, 0.8)
-    readonly property bool isGif: msgType === "image" && model.mime === "image/gif"
+    // a still JPEG, so the moving one is the full file (the author, 0.8).
+    // A sticker has no type from the core and its file is always the full
+    // one, named by its bytes (.gif for a GIF, timeline.rs get_media): a
+    // GIF sticker moves as a GIF picture does (dodoradio, 12-03)
+    readonly property bool isGif: msgType === "image" ? model.mime === "image/gif"
+                                  : msgType === "sticker" && /\.gif$/i.test(model.media_path || "")
     readonly property bool inView: {
         // first: other rows take no dependency on the scroll (audit T12)
         if (!isGif) return false
@@ -512,7 +516,7 @@ ListItem {
             // (a full file that is no picture drawn here leaves the thumbnail, UC2)
             var full = model.media_path && model.media_path.length && rustrx.isPicture(model.media_path) ? model.media_path : ""
             // a swipe there goes through this list's other pictures
-            pageStack.push(Qt.resolvedUrl("../pages/ImagePage.qml"), { roomId: roomId, eventId: eventId, mime: model.mime || "",
+            pageStack.push(Qt.resolvedUrl("../pages/ImagePage.qml"), { roomId: roomId, eventId: eventId, mime: isGif ? "image/gif" : model.mime || "",
                            source: full || model.thumb_path || "", fullLoaded: !!(model.media_path && model.media_path.length),
                            // the chat opens only this picture: a back swipe is the
                            // way back to the chat (the author, 12-03); swiping
