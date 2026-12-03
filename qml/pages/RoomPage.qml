@@ -85,7 +85,15 @@ Page {
         if (composer && !readOnly) composer.saveDraft()
         // the room is left: the unread line goes to where reading stopped
         if (!readOnly) moveLine()
-        if (rustrx.openRoomId === roomId) rustrx.closeRoom()
+        // the room stays open for its other page in front: the chat
+        // attached to a call page goes after the room's own page below the
+        // call is back in front
+        if (rustrx.openRoomId === roomId && !otherPageOfRoomInFront()) rustrx.closeRoom()
+    }
+    function otherPageOfRoomInFront() {
+        return !!pageStack.find(function (p) {
+            return p !== page && p.objectName === page.objectName && p.roomId === page.roomId && p.status === PageStatus.Active
+        })
     }
 
     // the size of Twemoji in the rows' small lines (reactions, a thread's
@@ -134,7 +142,7 @@ Page {
             }
             // opened by Answer on an incoming call: join it
             if (rustrx.takePendingCall() === roomId)
-                rustrx.command({ cmd: "call_start", room_id: roomId })
+                app.startElementCall(roomId)
             readOnArrival()
             // back from a search result: to that message, not to the old place
             if (searchJump.length) {
@@ -858,12 +866,14 @@ Page {
                 }
             }
 
-            // a call is running here: join it
+            // a call is running here: join it, or, from the chat attached to
+            // this room's open call page, back to it
             BackgroundItem {
-                visible: !!(page.roomInfo && page.roomInfo.in_call)
+                readonly property bool inIt: !!app.elementCallPage && app.elementCallPage.roomId === roomId
+                visible: inIt || !!(page.roomInfo && page.roomInfo.in_call)
                 width: parent.width
                 height: visible ? Theme.itemSizeSmall : 0
-                onClicked: rustrx.command({ cmd: "call_start", room_id: roomId })
+                onClicked: app.startElementCall(roomId)
                 Row {
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
@@ -875,8 +885,11 @@ Page {
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        //% "Call in progress, tap to join"
-                        text: qsTrId("rustrx-la-call-join")
+                        text: parent.parent.inIt
+                              //% "In this room's call. Tap to return to it."
+                              ? qsTrId("rustrx-la-call-element-return")
+                              //% "Call in progress, tap to join"
+                              : qsTrId("rustrx-la-call-join")
                         color: Theme.highlightColor
                     }
                 }

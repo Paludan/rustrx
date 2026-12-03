@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "pages"
+import "call-gate.js" as CallGate
 import "components"
 
 ApplicationWindow {
@@ -800,7 +801,7 @@ ApplicationWindow {
             // Answer on a call while its room is open already: join now
             // (a room opened anew starts it itself, RoomPage)
             if (rustrx.openRoomId === roomId && rustrx.takePendingCall() === roomId)
-                rustrx.command({ cmd: "call_start", room_id: roomId })
+                app.startElementCall(roomId)
         }
         //: a call was started where only moderators could take part; the starter could change that
         //% "Everyone in this room can now take part in calls"
@@ -1188,9 +1189,19 @@ ApplicationWindow {
     Connections {
         target: rustrx
         // the first call: where calls go, once (CallNotice), then the call
-        onCallUrl: cfg.callNoticeSeen
-                   ? pageStack.push(app.callPage(), { roomId: roomId, url: url })
-                   : pageStack.push(Qt.resolvedUrl("pages/CallNotice.qml"), { roomId: roomId, url: url, callPage: app.callPage() })
+        onCallUrl: {
+            // a start that did not come through startElementCall (the dev
+            // hook): the same gate, after the fact
+            if (CallGate.elementCallStep(rustrx.roomInfo(roomId), app.callEngineNext153(), "", roomId) === "addon") {
+                rustrx.command({ cmd: "call_end" })
+                pageStack.push(Qt.resolvedUrl("pages/CallAddonDialog.qml"))
+                return
+            }
+            if (cfg.callNoticeSeen)
+                pageStack.push(app.callPage(), { roomId: roomId, url: url })
+            else
+                pageStack.push(Qt.resolvedUrl("pages/CallNotice.qml"), { roomId: roomId, url: url, callPage: app.callPage() })
+        }
         onDevUi: {
             if (request.ui === "activate") {
                 app.activate()
@@ -1295,11 +1306,35 @@ ApplicationWindow {
     // (OpenRepos, sailfish-components-webview-qt5-next153): Gecko 115 can
     // not do encrypted calls. Otherwise the system's WebView.
     property string _callPage
+    property bool _callNext153
+    function callEngineNext153() {
+        callPage()
+        return _callNext153
+    }
+    // the open Element Call page (CallPage sets it), with the room's chat
+    // attached to it
+    property Item elementCallPage: null
+    // Every Element Call start from the UI goes through here (call-gate.js):
+    // back to this room's open call, the add-on's page for an encrypted
+    // room on Gecko 115, else the start
+    function startElementCall(roomId) {
+        var open = elementCallPage ? elementCallPage.roomId : ""
+        var step = CallGate.elementCallStep(rustrx.roomInfo(roomId), callEngineNext153(), open, roomId)
+        console.log("calls: start", step)
+        if (step === "return") {
+            // from the chat attached to the call page: back to it
+            if (pageStack.previousPage() === elementCallPage) pageStack.navigateBack()
+            else pageStack.pop(elementCallPage)
+        }
+        else if (step === "addon") pageStack.push(Qt.resolvedUrl("pages/CallAddonDialog.qml"))
+        else rustrx.command({ cmd: "call_start", room_id: roomId })
+    }
     function callPage() {
         if (!_callPage) {
             var next = Qt.resolvedUrl("pages/CallPageNext153.qml")
             var c = Qt.createComponent(next)
-            _callPage = c.status === Component.Ready ? next : Qt.resolvedUrl("pages/CallPage.qml")
+            _callNext153 = c.status === Component.Ready
+            _callPage = _callNext153 ? next : Qt.resolvedUrl("pages/CallPage.qml")
             console.log("calls: web engine", c.status === Component.Ready ? "Gecko 153 add-on" : "system")
         }
         return _callPage

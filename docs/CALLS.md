@@ -2,10 +2,11 @@
 
 Two kinds since 0.6: **classic calls** (1:1, `m.call.*`, the calls Element
 Web and Android and nheko make, end-to-end encrypted in an encrypted
-direct chat) and **Element Call** (MatrixRTC in a WebView, unencrypted
-rooms only until Sailfish OS ships a newer Gecko). The first part is the
-classic calls; from "Element Call: plan and spike" on is the history of
-the second.
+direct chat) and **Element Call** (MatrixRTC in a WebView; in an
+encrypted room it needs the community Gecko 153 add-on until Sailfish OS
+ships a newer Gecko, see "Element Call in encrypted rooms (0.8.9)"). The
+first part is the classic calls; from "Element Call: plan and spike" on is
+the history of the second.
 
 ## Classic calls (0.6)
 
@@ -440,3 +441,84 @@ core empties this device's on every end and start). Open: the Prawn's
 camera stays off in the call (the mainline Pro1-X camera in the
 WebView, a question for the memeline track); still unencrypted only
 (Gecko 115).
+
+## Element Call in encrypted rooms (0.8.9)
+
+The author's decision (2026-12-03): encrypted Element Call relies on the
+user installing Gecko ESR 153 (aviarus's sailfish-browser-next153 and its
+WebView packages, OpenRepos), and Rustrx makes that easy; no native
+MatrixRTC. Group calls and voice rooms come with it.
+
+**The way in.** Every start from the UI goes through
+`app.startElementCall` (`qml/call-gate.js`, `elementCallStep`):
+
+- this room's call page is open: back to it (never a second
+  `call_start`, which ends the running call first);
+- an encrypted room while the call page runs on the system WebView
+  (Gecko 115): `pages/CallAddonDialog.qml` says what is needed and why,
+  the steps, and links the add-on's OpenRepos page
+  (https://openrepos.net/content/aviarus/sailfish-browser-next153);
+  accepting opens it in the browser. Nothing is started, so the room's
+  permissions are not touched and nobody is rung;
+- everything else: `call_start`. Unencrypted rooms keep the system
+  WebView as before.
+
+`onCallUrl` applies the same gate to a start that did not come through
+the UI (the dev hook): `call_end`, then the same page. Which engine runs
+is decided once per process (`app.callPage()`), so after installing the
+add-on Rustrx is closed and opened again (step 2 on the page). On the
+jp26 the add-on loaded in a Rustrx that was already running when it was
+installed (2026-12-03), so the restart is needed only because of that
+cache.
+
+No Chum package exists for the add-on (searched 2026-12-03). Storeman has
+a D-Bus `openPage` (`harbour.storeman.service`), but Rustrx's sandbox may
+not call another app's bus name without a new permission, which was not
+added; nor does Storeman take openrepos.net links. So the page opens the
+OpenRepos page in the browser, where Storeman's own link is.
+
+**The chat during a call.** Element Call has no chat of its own: its
+widget asks for `m.room.message` only when an embedding app sets
+`sendRoomEvents` (not the hosted Element Call), and its UI has no chat
+panel (element-call, 2026-12-03). Granting message capabilities in
+`CallCapabilities` would therefore add nothing and reopen NET-1. Instead
+the call page attaches the room's own page (`pushAttached`, as the room
+page attaches its info page): a swipe to the left shows the chat while the
+call goes on, a swipe back is the call again, and the chat's "call in
+progress" row then reads "In this room's call. Tap to return to it." and
+returns to it. Element Call's minimise button calls the host's
+`window.controls.onBackButtonPressed` (what Element X answers with its
+picture-in-picture); `call-bridge.js` sets it on the object Element Call
+assigns and the page shows the attached chat. On the phone that corner is
+under Silica's back indicator, so a tap there goes back instead, which
+ends the call (as before 0.8.9). A call that ends while the chat is in
+front closes its page when it is shown again. The chat is a second page of
+the same room; the one that goes first keeps the room open while the other
+is in front (`RoomPage.otherPageOfRoomInFront`).
+
+**Two-phone test, 2026-12-03** (Jolla C2 and Jolla Phone 2026, SFOS
+5.2.0.22, Rustrx 0.8.8.2, both on Gecko 153.2.0 from the add-on, their
+encrypted direct chat): both load the add-on (`calls: web engine Gecko 153
+add-on`, the feature probe `RTCRtpScriptTransform=function`), Element Call
+runs with per-participant keys, the keys go both ways as to-device
+`io.element.call.encryption_keys`, and the C2's camera and microphone
+reached the jp26 decrypted (the picture on screen, the sound measured on
+its speaker's monitor). Memberships are the legacy room state
+`org.matrix.msc3401.call.member` (a state key), not sticky `m.rtc.member`
+events. Open: the jp26 never showed the microphone and camera dialogs, so
+it sent nothing (below); the add-on's WebView often draws nothing on the
+jp26 and garbage on the C2 while it is not in front; the sound plays on
+the loudspeaker (role `x-maemo`), not the earpiece. About 480 to 530 MB
+PSS for Rustrx in the call, 1.6 to 1.8 cores.
+
+**Microphone and camera off at the start (seen 2026-12-03).** The hosted
+Element Call joined with both off and greyed out on the add-on, without
+Jolla's dialog. Why is not known: Element Call enables a device button
+only when it may use that device, but on the C2 the devices were listed
+with their ids and the buttons stayed grey all the same. What helped: a
+`getUserMedia({audio})` from the frame script as the page starts (a test
+only, not in Rustrx); the C2 then showed Jolla's dialogs and Element Call
+published both. On the jp26 that request stayed pending and no dialog
+showed, also in the unencrypted control room (where Element Call shows its
+lobby). Not checked on the system WebView. Not fixed in Rustrx yet.
+

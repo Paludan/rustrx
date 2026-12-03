@@ -75,6 +75,22 @@ const POLYFILL = "(" + function () {
         + " sender.transform=" + (typeof RTCRtpSender !== "undefined" && "transform" in RTCRtpSender.prototype)
         + " createEncodedStreams=" + (typeof RTCRtpSender !== "undefined" && "createEncodedStreams" in RTCRtpSender.prototype)
         + " Worker=" + (typeof Worker));
+} + ")();"
+// Element Call's minimise button (and Escape) call the host app's
+// window.controls.onBackButtonPressed, which Element X answers with its
+// picture-in-picture and the room's chat. Element Call sets
+// window.controls itself as it starts; the hook goes onto it there.
++ "(" + function () {
+    var controls;
+    function minimise() { window.dispatchEvent(new CustomEvent("rustrx-minimise")); }
+    Object.defineProperty(window, "controls", {
+        configurable: true,
+        get: function () { return controls; },
+        set: function (c) {
+            controls = c;
+            if (c && typeof c === "object" && !c.onBackButtonPressed) c.onBackButtonPressed = minimise;
+        }
+    });
 } + ")();";
 
 // A line for the debug log, which a user shares: capped (a flood would push
@@ -95,6 +111,13 @@ addEventListener("rustrx-console", function (e) {
     var d = String(Components.utils.waiveXrays(e).detail || "");
     var i = d.indexOf("|");
     forward(d.slice(0, i), d.slice(i + 1));
+}, true, true);
+
+// the minimise button, from Element Call only
+addEventListener("rustrx-minimise", function (e) {
+    var t = e.target, win = t && (t.ownerGlobal || t.defaultView || t);
+    if (!win || !win.location || win.location.origin !== ORIGIN) return;
+    sendAsyncMessage("rustrx:minimise", {});
 }, true, true);
 
 addEventListener("DOMWindowCreated", function (e) {

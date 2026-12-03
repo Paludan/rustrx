@@ -206,10 +206,10 @@ Page {
             }
             MenuItem {
                 visible: !page.isSpace && rustrx.voip.state === "idle"
-                //: a call through Element Call, the other way to call (unencrypted rooms only for now)
+                //: a call through Element Call, the other way to call (in an encrypted room it needs the Gecko 153 add-on)
                 //% "Call with Element Call"
                 text: qsTrId("rustrx-me-call-element")
-                onClicked: rustrx.command({ cmd: "call_start", room_id: roomId })
+                onClicked: app.startElementCall(roomId)
             }
             // a direct chat: a classic call, end-to-end encrypted like its messages
             MenuItem {

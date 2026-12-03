@@ -21,8 +21,12 @@ import Sailfish.WebEngine 1.0
 
 // A call: Element Call (a web app) in a WebView, its Matrix requests
 // answered by the SDK's widget driver in the core (call-bridge.js carries
-// the messages). Spike: started from the room's page, ends when the page
-// closes or Element Call hangs up.
+// the messages). Started through app.startElementCall, ends when the page
+// closes or Element Call hangs up. The room's chat is attached to the
+// page: a swipe to the left shows it while the call goes on, a swipe back
+// returns to the call (Element X's minimise; Element Call's own minimise
+// button, which asks the host for it, does the same where it can be
+// reached: Silica's back indicator covers that corner).
 WebViewPage {
     id: page
 
@@ -39,13 +43,47 @@ WebViewPage {
         started = true
         web.url = page.url
     }
-    onStatusChanged: if (status === PageStatus.Active) startCall()
+    onStatusChanged: {
+        if (status !== PageStatus.Active) return
+        // the call ended while the chat was above it
+        if (ended) { popEnded.start(); return }
+        startCall()
+        if (!chatAttached) attachChat.start()
+    }
+    property bool chatAttached
+    // once the transition is over (inside it the stack reports a binding loop)
+    Timer {
+        id: attachChat
+        interval: 0
+        onTriggered: {
+            if (page.chatAttached || page.status !== PageStatus.Active) return
+            page.chatAttached = true
+            pageStack.pushAttached(Qt.resolvedUrl("RoomPage.qml"), { roomId: page.roomId, roomName: rustrx.roomInfo(page.roomId).name || "" })
+        }
+    }
+
+    // ended (Element Call hung up, the driver stopped) while the chat was
+    // above: the page goes when it is shown again
+    property bool ended
+    // after the transition (a pop inside it is refused)
+    Timer { id: popEnded; interval: 0; onTriggered: if (page.status === PageStatus.Active) pageStack.pop() }
+    function close() {
+        if (status === PageStatus.Active) pageStack.pop()
+        else ended = true
+    }
+    // the attached chat, from Element Call's minimise button (call-bridge.js)
+    function showChat() {
+        if (status !== PageStatus.Active || !chatAttached) return
+        console.log("call page: chat shown from the minimise button")
+        pageStack.navigateForward()
+    }
 
     allowedOrientations: Orientation.Portrait
 
     Component.onCompleted: {
         // other players pause from here to the page's end (harbour-rustrx.qml holdMusic)
         app.elementCallPages++
+        app.elementCallPage = page
         // per-participant encryption needs RTCRtpScriptTransform; Gecko 115 has it behind a pref
         WebEngineSettings.setPreference("media.peerconnection.scripttransform.enabled", true)
         // a call plays the others' audio without a tap first
@@ -54,6 +92,7 @@ WebViewPage {
     }
     Component.onDestruction: {
         app.elementCallPages--
+        if (app.elementCallPage === page) app.elementCallPage = null
         rustrx.command({ cmd: "call_end" })
     }
 
@@ -93,6 +132,7 @@ WebViewPage {
             web.addMessageListener("rustrx:fromWidget")
             web.addMessageListener("rustrx:close")
             web.addMessageListener("rustrx:console")
+            web.addMessageListener("rustrx:minimise")
             // only now: the frame script puts its polyfill into the page
             // before Element Call's scripts run
             page.viewReady = true
@@ -106,8 +146,10 @@ WebViewPage {
             }
             else if (message === "rustrx:console")
                 console.log("call page", data.level + ":", data.text)
-            else if (message === "rustrx:close" && page.status === PageStatus.Active)
-                pageStack.pop()
+            else if (message === "rustrx:close")
+                page.close()
+            else if (message === "rustrx:minimise")
+                page.showChat()
         }
     }
 
@@ -117,6 +159,6 @@ WebViewPage {
             page.trace("driver", data)
             web.sendAsyncMessage("rustrx:toWidget", { data: data })
         }
-        onCallEnded: if (roomId === page.roomId && page.status === PageStatus.Active) pageStack.pop()
+        onCallEnded: if (roomId === page.roomId) page.close()
     }
 }

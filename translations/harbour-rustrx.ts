@@ -1771,6 +1771,36 @@
         <source>Calls in Rustrx are Element Call: a web page that Rustrx loads from call.element.io for each call. The sound and picture go through a media server, your homeserver's or Element's. Rustrx says this once.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-call-element-return">
+        <source>In this room&apos;s call. Tap to return to it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-call-addon-open">
+        <source>Open in the browser</source>
+        <extracomment>accepting opens the add-on&apos;s page on OpenRepos</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-call-addon">
+        <source>Encrypted calls need Gecko 153</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-addon-why">
+        <source>This room is encrypted, so its calls are encrypted too. The web engine that comes with Sailfish OS, Gecko 115, cannot encrypt a call. Gecko 153 can: it comes as a community add-on from OpenRepos, not from Jolla, and installs beside the system&apos;s engine. The browser and the other apps stay as they are. Calls in unencrypted rooms work without it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-addon-step1">
+        <source>1. Install sailfish-browser-next153 by aviarus: in Storeman (enable aviarus&apos;s repository), or from its page on OpenRepos. About 75 MB to download, 260 MB on the phone.</source>
+        <extracomment>sailfish-browser-next153 and aviarus are names, not translated</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-addon-step2">
+        <source>2. Close Rustrx and open it again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-addon-step3">
+        <source>3. Start the call again.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-typing-to">
         <source>Typing to %1</source>
         <extracomment>%1 the room&apos;s name</extracomment>
