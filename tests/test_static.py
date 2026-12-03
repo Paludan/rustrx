@@ -1476,7 +1476,8 @@ def test_a_tap_shows_details_last_and_the_thread_wins():
     tap = s[s.index("function tapped()"):]
     tap = tap[:tap.index("\n    }\n")]
     assert tap.index("if (failed)") < tap.index("model.thread_root && !inThread") < tap.index("msg.turnDetails()")
-    assert tap.index("} else if (isMedia || isFile) {") < tap.index("} else if (!plainLine) {") < tap.index("msg.turnDetails()")
+    # the last one: the media rows' split (tapOnContent) has its own before it
+    assert tap.index("} else if (isMedia || isFile) {") < tap.index("} else if (!plainLine) {") < tap.rindex("msg.turnDetails()")
     assert "onTriggered: msg.tapped()" in s and "singleTap.stop()" in s
 
 
@@ -1547,7 +1548,7 @@ def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
     flick = s[s.index("SilicaFlickable {"):s.index("PushUpMenu {")]
     assert "topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0" in flick
     assert "transform" not in flick
-    assert "onContentYChanged: if (dragging && slide.leaveArmed) slide.follow(-contentY)" in flick
+    assert "if (dragging && slide.leaveArmed) slide.follow(-contentY)" in flick
     drag = flick[flick.index("onDraggingChanged:"):flick.index("onFlickStarted:")]
     assert "slide.leaveArmed = topMargin > 0" in drag
     assert "if (!slide.endDrop() || !page.leave()) springBack.start()" in drag
@@ -1578,6 +1579,68 @@ def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
     for name, value in (("imageLeaveShare", "0.25"), ("imageLeaveFlick", "1000"),
                         ("imageLeaveFade", "0.3"), ("imageSpringBackMs", "200")):
         assert re.search(r"property (real|int) %s: %s\n" % (name, re.escape(value)), t), name
+
+
+def test_picture_viewer_shows_the_picture_or_says_why_not():
+    """Every picture opened on the jp26 came up as an empty page (12-03):
+    the topMargin that leaves room for the swipe down arrived with the
+    slide's size, and the Flickable kept its view at the new beginning,
+    contentY = -topMargin, the picture a screen below. A whole picture at
+    rest is put back at the top; and the page is never empty: a spinner
+    while the picture decodes, a line where nothing can be drawn.
+    Planted-bug: drop the guard; let it also act while dragging, while
+    armed for the leave or zoomed (the swipe down and the pan stop
+    working); keep the spinner to the fetch only; drop the line."""
+    s = code(ROOT / "qml/pages/ImagePage.qml")
+    flick = s[s.index("SilicaFlickable {"):s.index("PushUpMenu {")]
+    handler = flick[flick.index("onContentYChanged:"):flick.index("onDraggingChanged:")]
+    assert "if (dragging && slide.leaveArmed) slide.follow(-contentY)" in handler
+    guard = handler[handler.index("else if"):]
+    for cond in ("contentY < 0", "!moving", "!slide.leaveArmed", "!slide.zoomed", "!slide.pinching",
+                 "!springBack.running", "!page.leaving"):
+        assert cond in guard, cond
+    assert "contentY = 0" in guard
+    assert "readonly property bool drawn: image.status === Image.Ready || gif.status === Image.Ready || deep.status === Image.Ready" in s
+    assert "readonly property bool decoding: image.status === Image.Loading || gif.status === Image.Loading" in s
+    assert "readonly property bool unshown: current && fullLoaded && !drawn && !decoding" in s
+    busy = s[s.index("BusyIndicator {"):]
+    busy = busy[:busy.index("visible: running")]
+    assert "(slide.decoding && !slide.drawn)" in busy
+    note = s[s.index("Note {", s.index("BusyIndicator {")):]
+    assert 'slide.unshown ? qsTrId("rustrx-la-picture-unshown")' in note
+    assert 'id="rustrx-la-picture-unshown"' in read("translations/harbour-rustrx.ts")
+
+
+def test_media_rows_open_on_their_content_and_show_details_below():
+    """On a picture, video, sticker or file only a tap on it opens it; a
+    tap on its time line shows the details as on a text message, and a
+    long "read by" never widens the message (the author, 12-03: his meme
+    stood off the right edge, and its details could not be reached).
+    Planted-bug: take the tap's place in tapped() (the timer's, no mouse
+    there) instead of at the click; ask before the failed resend; drop the
+    content target; size the time line or the details by innerMax again."""
+    s = code(ROOT / "qml/components/MessageDelegate.qml")
+    click = s[s.index("    onClicked: {"):]
+    click = click[:click.index("\n    }\n")]
+    assert click.index("tapOnContent = Details.inside(tapRect(), mouse.x, mouse.y)") < click.index("singleTap.restart()")
+    tapped = s[s.index("function tapped()"):]
+    tapped = tapped[:tapped.index("\n    }\n")]
+    split = tapped.index("if (Details.splitsTaps(msgType) && !tapOnContent)")
+    assert tapped.index("msg.resend(model.txn_id)") < split < tapped.index('if (msgType === "audio")')
+    branch = tapped[split:tapped.index("return", split)]
+    assert "msg.openThread(model.thread_root, false)" in branch and "msg.turnDetails()" in branch
+    assert "mouse." not in tapped
+    assert 'Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : msgType === "file" ? bodyRow : null }' in s
+    assert re.search(r"lineMax: Details\.lineMax\(msgType, innerMax,\s*\[mediaBox\.active \? mediaBox\.width : 0, "
+                     r'msgType === "file" \? bodyRow\.width : 0,\s*captionBox\.active \? captionBox\.width : 0, '
+                     r"quoteBox\.active \? quoteBox\.width : 0\]\)", s)
+    assert "readonly property real maxWidth: inner.lineMax" in s
+    state = s[s.index("id: stateRow"):]
+    label = state[state.index("Label {"):]
+    label = label[:label.index("truncationMode")]
+    assert "inner.lineMax - (busyMark.active" in label and "innerMax" not in label.replace("inner.lineMax", "")
+    for ident in ("mediaBox", "captionBox", "quoteBox"):
+        assert len(re.findall(r"id: %s\b" % ident, s)) == 1, ident
 
 
 def test_an_empty_room_says_so_only_after_its_first_page():

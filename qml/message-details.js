@@ -54,3 +54,26 @@ function trust(shield, roomEncrypted) {
 function withYear(ts, now) {
     return now - ts >= 365 * 24 * 3600 * 1000
 }
+
+// A picture, video, sticker or file opens (plays, loads) at a tap on it
+// only; a tap elsewhere on its row, its time line, shows the details as on
+// a text message (the author, 12-03). Sounds and places keep the whole row
+function splitsTaps(type) {
+    return type === "image" || type === "video" || type === "sticker" || type === "file"
+}
+
+// the tap at x, y (the row's coordinates) on the rectangle r: { x, y, w, h }
+function inside(r, x, y) {
+    return !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+// the widest the time line and the details get: on a row with a tap of
+// its own on its content, the widest of what it shows (the picture, the
+// file's line, a caption, a quote), so they never widen the message; on
+// the rest, and before anything is laid out, the bubble's innerMax
+function lineMax(type, innerMax, widths) {
+    if (!splitsTaps(type)) return innerMax
+    var w = 0
+    for (var i = 0; i < widths.length; i++) w = Math.max(w, widths[i] || 0)
+    return w > 0 ? Math.min(innerMax, w) : innerMax
+}

@@ -150,7 +150,9 @@ and a message's long-press menu can be put in your own order.
   Messages does: the full date and time, the sender's Matrix ID, sent or
   read for your own, the encryption, "edited" (a tap opens the edit
   history) and, on the last message each person has read, their names
-  (as "Show who has read a message" allows); a second tap hides them. A tap on a
+  (as "Show who has read a message" allows); a second tap hides them. On a
+  picture, video, sticker or file a tap on it opens it and a tap on its
+  time line shows the details. A tap on a
   sender's name mentions them in the text field. GIFs
   move while on screen (Settings > App > Behaviour: play, loop). Pictures
   and videos show a blurred preview (blurhash) while they load, where the

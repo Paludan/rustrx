@@ -84,3 +84,48 @@ def test_year_shown_from_a_year_back():
     day = 24 * 3600 * 1000
     assert run("withYear(0, %d)" % (364 * day)) is False
     assert run("withYear(0, %d)" % (366 * day)) is True
+
+
+@needs_node
+def test_only_pictures_videos_stickers_and_files_split_their_taps():
+    """The author's list (12-03); sounds and places keep the whole row as
+    their tap. Planted-bug: leave a kind out (its tap opens nothing or
+    everything), or take in audio or a text (a text would lose its
+    details tap's whole row)."""
+    for t in ("image", "video", "sticker", "file"):
+        assert run('splitsTaps("%s")' % t) is True, t
+    for t in ("audio", "location", "text", "notice", "emote", "", "poll"):
+        assert run('splitsTaps("%s")' % t) is False, t
+
+
+@needs_node
+def test_a_tap_counts_on_the_content_inside_its_rectangle_only():
+    """Planted-bug: <= at the far edges (a tap on the time line right
+    below the picture opens it), x and y swapped, or no rectangle counted
+    as a hit (a picture still loading opened at any tap)."""
+    r = {"x": 10, "y": 20, "w": 100, "h": 50}
+    assert run("inside(%s, 10, 20)" % json.dumps(r)) is True
+    assert run("inside(%s, 109, 69)" % json.dumps(r)) is True
+    assert run("inside(%s, 110, 40)" % json.dumps(r)) is False
+    assert run("inside(%s, 50, 70)" % json.dumps(r)) is False
+    assert run("inside(%s, 50, 19)" % json.dumps(r)) is False
+    assert run("inside(%s, 15, 60)" % json.dumps({"x": 10, "y": 20, "w": 10, "h": 100})) is True
+    assert run("inside(%s, 60, 15)" % json.dumps({"x": 10, "y": 20, "w": 10, "h": 100})) is False
+    assert run("inside(null, 5, 5)") is False
+
+
+@needs_node
+def test_the_time_line_is_no_wider_than_the_picture():
+    """The meme (12-03): its "read by" line was wider than the picture and
+    pushed it off the right edge. Planted-bug: the bubble's width for every
+    kind, the narrowest part instead of the widest (a caption cut the line
+    shorter than the bubble), no cap at innerMax, or 0 before the picture
+    is laid out (an empty time line)."""
+    assert run('lineMax("image", 600, [300, 0, 0, 0])') == 300
+    assert run('lineMax("video", 600, [300, 0, 450, 0])') == 450
+    assert run('lineMax("sticker", 600, [120, 0, 0, 200])') == 200
+    assert run('lineMax("file", 600, [0, 250, 0, 0])') == 250
+    assert run('lineMax("image", 600, [900, 0, 0, 0])') == 600
+    assert run('lineMax("image", 600, [0, 0, 0, 0])') == 600
+    assert run('lineMax("text", 600, [0, 0, 0, 0])') == 600
+    assert run('lineMax("audio", 600, [0, 100, 0, 0])') == 600

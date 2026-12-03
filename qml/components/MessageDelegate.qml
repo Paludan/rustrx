@@ -424,6 +424,7 @@ ListItem {
         msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
     }
     onClicked: {
+        tapOnContent = Details.inside(tapRect(), mouse.x, mouse.y)
         if (!tapsAtOnce) { singleTap.restart(); return }
         // the second tap of a double tap, or a tap while it still loads
         if (tapCalm.running || busy) return
@@ -437,10 +438,28 @@ ListItem {
     }
     Timer { id: tapCalm; interval: Qt.styleHints.mouseDoubleClickInterval }
 
+    // A picture's, video's, sticker's or file's own tap (open, play, load)
+    // is a tap on it (tapTarget: the picture, the file's line) only; a tap
+    // elsewhere on the row, its time line below, does what it does on a
+    // text message: the details, or a thread reply's thread (the author,
+    // 12-03). Taken where the tap landed, as the single tap acts later.
+    property Item tapTarget: null
+    property bool tapOnContent
+    function tapRect() {
+        if (!tapTarget || !tapTarget.visible) return null
+        var p = tapTarget.mapToItem(msg, 0, 0)
+        return { x: p.x, y: p.y, w: tapTarget.width, h: tapTarget.height }
+    }
+
     function tapped() {
         // not sent: a tap sends it again as it was (0.8 audit, item 6)
         if (failed) {
             if (model.txn_id && !tooLarge) msg.resend(model.txn_id)
+            return
+        }
+        if (Details.splitsTaps(msgType) && !tapOnContent) {
+            if (model.thread_root && !inThread) msg.openThread(model.thread_root, false)
+            else msg.turnDetails()
             return
         }
         // a reply in a thread, shown in the room's flow: on to its thread
@@ -771,6 +790,15 @@ ListItem {
                     x: bubble.edge
                     y: bubble.edge
                     spacing: padSmall / 2
+                    // the widest the time line and the details get: on a
+                    // picture, video, sticker or file the width of what it
+                    // shows (with its caption or quote), so a long "read by"
+                    // never widens the message and moves the picture off its
+                    // side (the author, 12-03); on the rest the bubble's
+                    readonly property real lineMax: Details.lineMax(msgType, innerMax,
+                        [mediaBox.active ? mediaBox.width : 0, msgType === "file" ? bodyRow.width : 0,
+                         captionBox.active ? captionBox.width : 0, quoteBox.active ? quoteBox.width : 0])
+                    Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : msgType === "file" ? bodyRow : null }
 
                     Label {
                         // none in a direct chat; in a group on a run's first only
@@ -806,6 +834,7 @@ ListItem {
                     // in a bubble of its own, a shade darker than the message's,
                     // the line its left edge
                     Loader {
+                        id: quoteBox
                         active: replyTo !== null
                         visible: active
                         sourceComponent: Component {
@@ -1061,6 +1090,7 @@ ListItem {
 
                     // image, video thumbnail or sticker
                     Loader {
+                        id: mediaBox
                         active: isMedia
                         visible: active
                         sourceComponent: Component {
@@ -1263,6 +1293,7 @@ ListItem {
 
                     // the text sent with a picture, a video or a file
                     Loader {
+                        id: captionBox
                         active: !!(model.caption && model.caption.length)
                         visible: active
                         sourceComponent: Component {
@@ -1473,7 +1504,7 @@ ListItem {
                         }
                         Loader {
                             id: detailsLoader
-                            readonly property real maxWidth: innerMax
+                            readonly property real maxWidth: inner.lineMax
                             active: msg.showDetails
                             sourceComponent: detailsBlock
                         }
@@ -1517,8 +1548,8 @@ ListItem {
                             }
                             Label {
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, innerMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
-                                                                        - (shieldMark.active ? shieldMark.width + parent.spacing : 0))
+                                width: Math.max(0, Math.min(implicitWidth, inner.lineMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
+                                                                                     - (shieldMark.active ? shieldMark.width + parent.spacing : 0)))
                                 truncationMode: TruncationMode.Fade
                                 font.pixelSize: fontTiny
                                 color: dimColor
