@@ -1498,8 +1498,9 @@ def test_details_turn_like_jolla_messages_and_only_then_animate():
     inside = s[s.index("id: timeSlot"):s.index("readonly property real markSize")]
     assert "x: parent.width - width" not in inside[inside.index("id: detailsLoader"):]
     block = s[s.index("id: detailsBlock"):s.index("id: reactionPills")]
-    sizes = set(re.findall(r"font\.pixelSize: (Theme\.\w+)", block))
-    assert sizes == {"Theme.fontSizeExtraSmall"}, sizes
+    # the chat's text size on Theme's (Settings > App > Appearance)
+    sizes = set(re.findall(r"font\.pixelSize: ([\w.]+)", block))
+    assert sizes == {"fontExtraSmall"}, sizes
     # the read-by names wrap, under the same setting as the time line
     assert "app.showReadBy && model.read_by" in block and "rustrx-la-read-by" in block
     # "edited" opens the history the menu's way, its long press the menu
@@ -1619,3 +1620,57 @@ def test_an_empty_room_says_so_only_after_its_first_page():
     cpp = read("src/Rustrx.cpp")
     assert 'type == QLatin1String("first_page")' in cpp and "emit firstPage(" in cpp
     assert "void firstPage(const QString &roomId, bool ok);" in read("src/Rustrx.h")
+
+
+def test_chat_text_size_is_one_factor_on_theme_sizes():
+    """The chat text size slider (the author's spec of 12-03): one factor,
+    app.chatScale, on Theme's sizes for the bubble's texts, its padding,
+    the emoji in the text and the composer's text. Planted-bugs: a text in
+    the bubble left at a Theme size (it does not follow the slider); the
+    scale applied twice (a size from an already scaled one); the emoji in
+    the text left at their size; the slider's steps not the author's."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    row = d[d.index("id: eventRow"):d.index("id: senderPicture")]
+    assert "Theme.fontSize" not in row
+    assert "readonly property real pad: Math.round(Theme.paddingMedium * app.chatScale)" in row
+    for name in ("fontTiny", "fontExtraSmall", "fontSmall", "fontMedium"):
+        m = re.search(r"readonly property int %s: Math\.round\(Theme\.fontSize\w+ \* app\.chatScale\)" % name, d)
+        assert m, name
+    assert "chatScale * app.chatScale" not in d
+    assert d.count("font.pixelSize: fontMedium") == 2  # the body and a caption
+    w = code(ROOT / "qml/harbour-rustrx.qml")
+    assert w.count("Theme.fontSizeMedium * app.chatScale * Tunables.emoteScale") == 2
+    assert "readonly property real chatScale: Math.max(40, Math.min(120, Math.round(cfg.chatTextSize / 10) * 10)) / 100" in w
+    c = code(ROOT / "qml/components/Composer.qml")
+    assert "font.pixelSize: Math.round(Theme.fontSizeMedium * app.chatScale)" in c
+    t = code(ROOT / "qml/pages/settings/AppTab.qml")
+    slider = t[t.index('objectName: "chat-text-size"'):]
+    slider = slider[:slider.index("TextSwitch")]
+    assert "minimumValue: 40" in slider and "maximumValue: 120" in slider and "stepSize: 10" in slider
+    assert re.findall(r"qsTrId\(\"rustrx-la-text-size-(\d+)\"\)", slider) == [str(n) for n in range(40, 121, 10)]
+    assert "property int chatTextSize: 100" in code(ROOT / "qml/components/Settings.qml")
+    # Planted-bug: the slider writes before it shows the setting: Silica
+    # pulls its first value up to the minimum, and opening the App tab set
+    # every chat to 40 %
+    assert "onValueChanged: if (loaded && " in slider
+    # Planted-bug: the body's Row sized from the text's implicit width
+    # while the text took the Row's width: a binding loop at each text size
+    # change (the C2 and the jp26, 12-03)
+    assert "width: Math.min(body.implicitWidth + lead, innerMax)" not in d
+    assert "width: Math.min(implicitWidth, innerMax - bodyRow.lead)" in d
+
+
+def test_sender_cues_only_in_groups():
+    """Group rooms only (the author, 12-03): direct chats show no names and
+    no pictures. Planted-bugs: the cues on in a direct chat; the name on
+    one's own messages; the name on every message of a run; the pages not
+    saying which kind of chat they show."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    assert 'readonly property bool senderCues: chatKind === "group" && isEvent && !plainLine' in d
+    assert 'visible: !own && chatKind !== "direct" && runFirst' in d
+    assert "active: senderCues && runFirst" in d
+    for page in ("RoomPage.qml", "ThreadPage.qml"):
+        p = code(ROOT / "qml/pages" / page)
+        assert 'chatKind: page.roomInfo && page.roomInfo.is_dm === true ? "direct" : "group"' in p, page
+    # the neighbours again on each count change (an older page loading)
+    assert d.count("if (v) v.count") == 2

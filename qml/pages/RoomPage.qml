@@ -980,6 +980,8 @@ Page {
         delegate: MessageDelegate {
             roomId: page.roomId
             roomName: page.roomName
+            // a group's sender cues, none in a direct chat
+            chatKind: page.roomInfo && page.roomInfo.is_dm === true ? "direct" : "group"
             mediaAutoload: page.mediaLoads
             linkPreviews: page.linkPreviews
             pictureRounding: debugPictureRounding.value.length ? debugPictureRounding.value : "layer"

@@ -810,6 +810,8 @@ Column {
         TextArea {
             id: input
             width: parent.width - emojiButton.width - sendButton.width
+            // the chat's text size (Settings > App > Appearance)
+            font.pixelSize: Math.round(Theme.fontSizeMedium * app.chatScale)
             // the emoji button holds the page margin
             textLeftMargin: Theme.paddingSmall
             // a tap on Send (or anywhere else) must not take the focus and

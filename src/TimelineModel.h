@@ -70,6 +70,9 @@ public:
     void setSmallEmojiSize(int size);
     void clear();
     Q_INVOKABLE QVariantMap get(int row) const;
+    // what a group's sender runs compare (sender-colours.js continues):
+    // kind, sender, type and ts, without get()'s copy of the whole row
+    Q_INVOKABLE QVariantMap runRow(int row) const;
     // the row of an event, or -1 while it is not loaded (a reply's original)
     Q_INVOKABLE int rowOfEvent(const QString &eventId) const;
     // the first row of a kind ("readmarker"), or -1; without get()'s copy

@@ -211,6 +211,8 @@ Page {
         delegate: MessageDelegate {
             roomId: page.roomId
             inThread: true
+            // a group's sender cues, none in a direct chat
+            chatKind: page.roomInfo && page.roomInfo.is_dm === true ? "direct" : "group"
             mediaAutoload: page.mediaLoads
             linkPreviews: page.linkPreviews
             // "+" in the message menu: the picker reacts to this message

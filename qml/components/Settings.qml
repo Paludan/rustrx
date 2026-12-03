@@ -29,6 +29,9 @@ QtObject {
     // circle. roundAvatars is the old switch, read once (off: square)
     property alias avatarCorners: look.avatarCorners
     property alias roundAvatars: look.roundAvatars
+    // the chat's text size in percent, 40 to 120 in steps of 10, 100 as
+    // Theme has it (App > Appearance; app.chatScale)
+    property alias chatTextSize: look.chatTextSize
     property alias showReadBy: look.showReadBy
     // how the readers show where showReadBy is on: "text" (the time line's
     // names), "avatars" (pictures beside the bubble) or "both"
@@ -143,6 +146,7 @@ QtObject {
         path: Names.dconfPath
 
         property int avatarCorners: 50
+        property int chatTextSize: 100
         property bool roundAvatars: true
         property bool showReadBy: true
         property string readMarkers: "both"

@@ -210,7 +210,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
                             "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
-                            "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers" };
+                            "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));
@@ -1048,6 +1048,19 @@ bool TimelineModel::spoilersOpen(int row) const
 QVariantMap TimelineModel::get(int row) const
 {
     return row >= 0 && row < m_items.size() ? withMedia(m_items.at(row).toMap()) : QVariantMap();
+}
+
+QVariantMap TimelineModel::runRow(int row) const
+{
+    if (row < 0 || row >= m_items.size())
+        return QVariantMap();
+    const QVariantMap item = m_items.at(row).toMap();
+    QVariantMap out;
+    for (const char *key : { "kind", "sender", "type", "ts" }) {
+        const QString k = QString::fromLatin1(key);
+        out.insert(k, item.value(k));
+    }
+    return out;
 }
 
 // The whole timeline, oldest first (the model holds it newest first);

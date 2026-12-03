@@ -709,6 +709,55 @@
         <source>Appearance</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-chat-text-size">
+        <source>Chat text size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-40">
+        <source>Microscopic</source>
+        <extracomment>a playful name for the smallest chat text size (40 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-50">
+        <source>Minuscule</source>
+        <extracomment>a playful name for a chat text size (50 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-60">
+        <source>Tiny</source>
+        <extracomment>a playful name for a chat text size (60 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-70">
+        <source>Little</source>
+        <extracomment>a playful name for a chat text size (70 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-80">
+        <source>Small</source>
+        <extracomment>a playful name for a chat text size (80 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-90">
+        <source>Normal</source>
+        <extracomment>a playful name for a chat text size (90 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-100">
+        <source>Large</source>
+        <extracomment>the name of the default chat text size (100 %), among playful ones</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-110">
+        <source>Huge</source>
+        <extracomment>a playful name for a chat text size (110 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-text-size-120">
+        <source>Gigantic</source>
+        <extracomment>a playful name for the largest chat text size (120 %)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-avatar-corners">
         <source>Avatar corners</source>
         <translation type="unfinished"></translation>

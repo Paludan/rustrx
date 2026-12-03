@@ -865,6 +865,11 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 if p.display_name_ambiguous {
                     put(&mut o, "sender_ambiguous", true);
                 }
+                // the picture beside a group's run of messages, fetched by
+                // the UI through the emote cache as the read markers' are
+                if let Some(a) = &p.avatar_url {
+                    put(&mut o, "sender_avatar", a.as_str());
+                }
             }
             put(&mut o, "is_own", e.is_own());
             put(&mut o, "ts", ms(e.timestamp()));

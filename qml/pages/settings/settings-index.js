@@ -53,6 +53,7 @@ var entries = [
     { key: "keywords", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-keywords", texts: ["rustrx-la-keywords-hint"], when: "" },
     { key: "typing-above-input", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-typing-above-input", texts: ["rustrx-la-typing-above-input-hint"], when: "" },
     { key: "avatar-corners", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-avatar-corners", texts: [], when: "" },
+    { key: "chat-text-size", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-chat-text-size", texts: [], when: "" },
     { key: "highlight-favs", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-highlight-favs", texts: ["rustrx-la-highlight-favs-hint"], when: "" },
     { key: "chat-effects", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-chat-effects", texts: ["rustrx-la-chat-effects-hint"], when: "" },
     { key: "preview-lines", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-preview-lines", texts: ["rustrx-la-preview-lines-hint", "rustrx-me-lines-1", "rustrx-me-lines-2", "rustrx-me-lines-3"], when: "" },

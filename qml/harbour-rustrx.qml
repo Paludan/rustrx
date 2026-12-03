@@ -20,6 +20,7 @@ import Sailfish.Silica 1.0
 import "pages"
 import "call-gate.js" as CallGate
 import "components"
+import "sender-colours.js" as SenderColours
 
 ApplicationWindow {
     id: app
@@ -72,6 +73,15 @@ ApplicationWindow {
     property alias avatarCorners: cfg.avatarCorners
     // the avatars' corner radius as a share of the side (RoundMask)
     readonly property real avatarRadius: cfg.avatarCorners / 100
+    // the chat's text size (Settings > App > Appearance): one factor on
+    // Theme's sizes for the messages' text, names, time lines, quotes,
+    // bubble padding and emoji, and the composer's text; a stored value
+    // outside the slider's steps is taken as the nearest
+    readonly property real chatScale: Math.max(40, Math.min(120, Math.round(cfg.chatTextSize / 10) * 10)) / 100
+    // the senders' colours in group rooms (sender-colours.js): made from
+    // the ambience's highlight, again by itself when the ambience changes
+    readonly property var senderColours: SenderColours.palette(Theme.highlightColor.r, Theme.highlightColor.g, Theme.highlightColor.b,
+                                                               Theme.colorScheme === Theme.DarkOnLight)
     property alias showReadBy: cfg.showReadBy
     // Read by markers (MessageDelegate, read-markers.js): oneself as the
     // pictures show one, the shown account's picture, set only when it
@@ -1505,6 +1515,6 @@ ApplicationWindow {
     }
 
     // custom emoji in messages: a little taller than the text, like an emoji
-    Binding { target: rustrx.timeline; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * Tunables.emoteScale) }
-    Binding { target: rustrx.thread; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * Tunables.emoteScale) }
+    Binding { target: rustrx.timeline; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.emoteScale) }
+    Binding { target: rustrx.thread; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.emoteScale) }
 }

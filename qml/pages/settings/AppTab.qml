@@ -339,6 +339,53 @@ SilicaFlickable {
             }
         }
 
+        // the chat's text size (app.chatScale), each step by its name
+        Slider {
+            objectName: "chat-text-size"
+            width: parent.width
+            //% "Chat text size"
+            label: qsTrId("rustrx-la-chat-text-size")
+            minimumValue: 40
+            maximumValue: 120
+            stepSize: 10
+            // the names from the smallest step to the largest, in one list
+            readonly property var names: [
+                //: a playful name for the smallest chat text size (40 %)
+                //% "Microscopic"
+                qsTrId("rustrx-la-text-size-40"),
+                //: a playful name for a chat text size (50 %)
+                //% "Minuscule"
+                qsTrId("rustrx-la-text-size-50"),
+                //: a playful name for a chat text size (60 %)
+                //% "Tiny"
+                qsTrId("rustrx-la-text-size-60"),
+                //: a playful name for a chat text size (70 %)
+                //% "Little"
+                qsTrId("rustrx-la-text-size-70"),
+                //: a playful name for a chat text size (80 %)
+                //% "Small"
+                qsTrId("rustrx-la-text-size-80"),
+                //: a playful name for a chat text size (90 %)
+                //% "Normal"
+                qsTrId("rustrx-la-text-size-90"),
+                //: the name of the default chat text size (100 %), among playful ones
+                //% "Large"
+                qsTrId("rustrx-la-text-size-100"),
+                //: a playful name for a chat text size (110 %)
+                //% "Huge"
+                qsTrId("rustrx-la-text-size-110"),
+                //: a playful name for the largest chat text size (120 %)
+                //% "Gigantic"
+                qsTrId("rustrx-la-text-size-120")
+            ]
+            valueText: names[Math.max(0, Math.min(names.length - 1, Math.round((value - minimumValue) / stepSize)))]
+            // written only once it shows the setting: before, the value
+            // is pulled up to the minimum, which is no choice of the user's
+            property bool loaded
+            Component.onCompleted: { value = app.settings.chatTextSize; loaded = true }
+            onValueChanged: if (loaded && Math.round(value) !== app.settings.chatTextSize) app.settings.chatTextSize = Math.round(value)
+        }
+
         TextSwitch {
             objectName: "highlight-favs"
             // one name for them, Favs (the author: the tab bar's width; 0.8 audit)

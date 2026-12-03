@@ -24,15 +24,20 @@ import "../message-details.js" as Details
 import "../menu-order.js" as MenuOrder
 import "../read-markers.js" as ReadMarkers
 import "../selection.js" as Selection
+import "../sender-colours.js" as SenderColours
 
 // One timeline row: a date divider, a read marker, or an event. An event is
 // a bubble, own messages at the right in the highlight colour, others at the
 // left under the sender's name; membership and state changes are a line.
+// In a group room each run of one sender's messages starts with their
+// picture and name in their colour (sender-colours.js); a direct chat
+// shows neither.
 ListItem {
     // not "item": inside a Loader's component that name is the Loader's own property
     id: msg
     width: ListView.view.width
-    contentHeight: loader.height + Theme.paddingSmall
+    // closer to the next message of the same run (the list's spacing only)
+    contentHeight: loader.height + (tightBelow ? 0 : Theme.paddingSmall)
     menu: isEvent && !selecting && !readOnly ? contextMenu : null
     enabled: isEvent
 
@@ -86,6 +91,44 @@ ListItem {
 
     readonly property bool isEvent: model.kind === "event"
     readonly property bool own: model.is_own === true
+
+    // the chat's text size (Settings > App > Appearance, app.chatScale) on
+    // Theme's sizes, for every text in the bubble and its details
+    readonly property int fontTiny: Math.round(Theme.fontSizeTiny * app.chatScale)
+    readonly property int fontExtraSmall: Math.round(Theme.fontSizeExtraSmall * app.chatScale)
+    readonly property int fontSmall: Math.round(Theme.fontSizeSmall * app.chatScale)
+    readonly property int fontMedium: Math.round(Theme.fontSizeMedium * app.chatScale)
+    readonly property real padSmall: Math.round(Theme.paddingSmall * app.chatScale)
+
+    // "group" (the room page of a room that is no direct chat), "direct",
+    // or "" where the page does not say (the More… page, SelectPage): the
+    // name as before, no pictures
+    property string chatKind
+    // a group's sender cues: the name in the person's colour and the
+    // picture, on the first message of each run of theirs only
+    readonly property bool senderCues: chatKind === "group" && isEvent && !plainLine
+    readonly property string senderColour: senderCues ? SenderColours.colourOf(model.sender || "", app.senderColours) : ""
+    // a run: one sender's messages one after another, no day, state line
+    // or unread line between them, none more than SenderColours.runGapMs
+    // after the one before (rows newest first: index + 1 is the older).
+    // The count: an older page or a new message changes the neighbours
+    function runNeighbour(row) {
+        var v = msg.ListView.view
+        return v && v.model && v.model.runRow && row >= 0 ? v.model.runRow(row) : null
+    }
+    readonly property var runSelf: ({ kind: model.kind, sender: model.sender, type: model.type, ts: model.ts })
+    readonly property bool runFirst: {
+        if (!senderCues) return true
+        var v = msg.ListView.view
+        if (v) v.count
+        return !SenderColours.continues(runNeighbour(index + 1), runSelf)
+    }
+    readonly property bool tightBelow: {
+        if (!senderCues) return false
+        var v = msg.ListView.view
+        if (v) v.count
+        return SenderColours.continues(runSelf, runNeighbour(index - 1))
+    }
     // a picture whose bytes are none Rustrx draws (JPEG, PNG, GIF, WebP)
     // is a file row (audit UC2)
     readonly property string shownPicture: model.thumb_path || model.media_path || ""
@@ -640,13 +683,19 @@ ListItem {
             width: parent.width
 
             readonly property real sideMargin: Theme.horizontalPageMargin
-            readonly property real bubbleWidth: width - sideMargin - Theme.itemSizeSmall
-            readonly property real pad: Theme.paddingMedium
+            // a group's picture beside the bubble, at its outer side; every
+            // bubble of the run keeps its place, so they line up
+            readonly property real avatarSize: Theme.iconSizeSmall
+            readonly property real avatarGap: Theme.paddingSmall
+            readonly property real avatarSlot: senderCues ? avatarSize + avatarGap : 0
+            readonly property real bubbleWidth: width - sideMargin - Theme.itemSizeSmall - avatarSlot
+            readonly property real pad: Math.round(Theme.paddingMedium * app.chatScale)
             // the widest the content of a bubble gets
             readonly property real innerMax: bubbleWidth - 2 * pad
 
             // the bubble: own messages at the right in the highlight colour,
-            // others at the left with the sender's name on top (no avatars).
+            // others at the left with the sender's name on top (in a group
+            // its picture beside the run's first, senderAvatar).
             // A picture or video sent on its own (no caption, no reply) has
             // no bubble: the picture itself, its corners rounded as one,
             // the name above and the time below it.
@@ -655,7 +704,7 @@ ListItem {
                 readonly property bool bare: isMedia && msgType !== "sticker" && replyTo === null
                                              && !(model.caption && model.caption.length)
                 readonly property real edge: bare ? 0 : pad
-                x: own ? parent.width - width - sideMargin : sideMargin
+                x: own ? parent.width - width - sideMargin - parent.avatarSlot : sideMargin + parent.avatarSlot
                 width: inner.width + 2 * edge
                 height: inner.height + 2 * edge
 
@@ -686,6 +735,19 @@ ListItem {
                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint / 2)
                 }
 
+                // the sender's picture at the bubble's outer side, level with
+                // its top: the run's first message only, one's own too
+                Loader {
+                    id: senderAvatar
+                    readonly property real size: bubble.parent.avatarSize
+                    active: senderCues && runFirst
+                    visible: active
+                    x: own ? parent.width + bubble.parent.avatarGap : -bubble.parent.avatarGap - size
+                    width: size
+                    height: size
+                    sourceComponent: senderPicture
+                }
+
                 // who has read up to here as pictures beside the bubble's
                 // bottom corner, in the free space (Read by markers, Element's):
                 // oneself first, then the newest; as many as fit, five at
@@ -708,10 +770,11 @@ ListItem {
                     id: inner
                     x: bubble.edge
                     y: bubble.edge
-                    spacing: Theme.paddingSmall / 2
+                    spacing: padSmall / 2
 
                     Label {
-                        visible: !own
+                        // none in a direct chat; in a group on a run's first only
+                        visible: !own && chatKind !== "direct" && runFirst
                         width: Math.min(implicitWidth, innerMax)
                         // a name another member has too: the user ID after it (audit UC7)
                         textFormat: model.sender_ambiguous ? Text.StyledText : Text.PlainText
@@ -720,8 +783,11 @@ ListItem {
                                 + Markup.escaped(model.sender || "") + "</font>"
                               : model.sender_name || model.sender || ""
                         truncationMode: TruncationMode.Fade
-                        font.pixelSize: Theme.fontSizeExtraSmall
-                        color: nameTap.pressed ? Theme.highlightColor : Theme.secondaryHighlightColor
+                        // a group's: bold (the shipped Semibold: the system
+                        // font has no bold) in the person's colour, a size up
+                        font.pixelSize: senderCues ? fontSmall : fontExtraSmall
+                        font.family: senderCues ? app.semiboldFontFamily : Theme.fontFamily
+                        color: nameTap.pressed ? Theme.highlightColor : senderCues ? senderColour : Theme.secondaryHighlightColor
                         // a tap mentions the sender in the text field (as
                         // Fractal); a long press opens the menu as anywhere
                         // on the row; a double tap mentions once
@@ -744,8 +810,8 @@ ListItem {
                         visible: active
                         sourceComponent: Component {
                             Item {
-                                width: Math.min(quote.implicitWidth + Tunables.barWidth + 2 * Theme.paddingSmall, innerMax)
-                                height: quote.height + 2 * Theme.paddingSmall
+                                width: Math.min(quote.implicitWidth + Tunables.barWidth + 2 * padSmall, innerMax)
+                                height: quote.height + 2 * padSmall
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: !!(replyTo && replyTo.event_id)
@@ -765,13 +831,13 @@ ListItem {
 
                                 Label {
                                     id: quote
-                                    x: Tunables.barWidth + Theme.paddingSmall
-                                    y: Theme.paddingSmall
-                                    width: parent.width - Tunables.barWidth - 2 * Theme.paddingSmall
+                                    x: Tunables.barWidth + padSmall
+                                    y: padSmall
+                                    width: parent.width - Tunables.barWidth - 2 * padSmall
                                     wrapMode: Text.Wrap
                                     maximumLineCount: Tunables.quoteLines
                                     elide: Text.ElideRight
-                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    font.pixelSize: fontExtraSmall
                                     color: Theme.secondaryColor
                                     textFormat: Text.StyledText
                                     text: {
@@ -782,7 +848,7 @@ ListItem {
                                         if (r.html === "<rustrx-too-long>") quoted = "<i>" + qsTrId("rustrx-la-too-long") + "</i>"
                                         else if (r.html && r.html.length) quoted = r.html.replace(/^(\s|<p[^>]*>|<br\s*\/?>)+/i, "")
                                         else if (r.body !== undefined) quoted = rustrx.emojify(Markup.escaped(r.body).replace(/\n/g, "<br>"),
-                                                                                               Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale))
+                                                                                               Math.round(fontExtraSmall * Tunables.emojiScale))
                                         //: the quoted message of a reply while it is fetched
                                         //% "Loading the original message"
                                         else if (r.pending) quoted = "<i>" + qsTrId("rustrx-la-reply-loading") + "</i>"
@@ -808,7 +874,9 @@ ListItem {
                                                      + (kindIcon.active ? spacing + kindIcon.width : 0)
                                                      + (speedToggle.active ? spacing + speedToggle.width : 0)
                         visible: !isMedia
-                        width: Math.min(body.implicitWidth + lead, innerMax)
+                        // as wide as its parts: the text's own width on the
+                        // text (a Row's width from it made a binding loop at
+                        // each text size change, 0.8.9)
                         spacing: Theme.paddingSmall
                         Rectangle { visible: mentionBar; width: Tunables.barWidth; height: body.height; color: Theme.highlightColor }
                         // the kind of file at a glance (the system's icon for
@@ -843,7 +911,8 @@ ListItem {
                         }
                         Label {
                             id: body
-                            width: parent.width - bodyRow.lead
+                            width: Math.min(implicitWidth, innerMax - bodyRow.lead)
+                            font.pixelSize: fontMedium
                             wrapMode: Text.Wrap
                             textFormat: msgType === "text" || msgType === "notice" || msgType === "emote" || htmlText.length > 0 ? Text.StyledText : Text.PlainText
                             color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : (mention ? Theme.highlightColor : mainColor)
@@ -907,7 +976,7 @@ ListItem {
                                     Label {
                                         id: speedLabel
                                         anchors.centerIn: parent
-                                        font.pixelSize: Theme.fontSizeSmall
+                                        font.pixelSize: fontSmall
                                         color: parent.pressed ? Theme.highlightColor : dimColor
                                         text: app.voiceRate + "×"
                                     }
@@ -926,9 +995,9 @@ ListItem {
                             Item {
                                 readonly property bool hasImage: !!msg.linkCard.image_path && cardImage.status !== Image.Error
                                 readonly property real imageSide: Theme.itemSizeSmall
-                                width: Math.min(Math.max(cardSite.implicitWidth, cardTitle.implicitWidth) + Tunables.barWidth + 3 * Theme.paddingSmall
-                                                + (hasImage ? imageSide + Theme.paddingSmall : 0), innerMax)
-                                height: Math.max(cardText.height, hasImage ? imageSide : 0) + 2 * Theme.paddingSmall
+                                width: Math.min(Math.max(cardSite.implicitWidth, cardTitle.implicitWidth) + Tunables.barWidth + 3 * padSmall
+                                                + (hasImage ? imageSide + padSmall : 0), innerMax)
+                                height: Math.max(cardText.height, hasImage ? imageSide : 0) + 2 * padSmall
                                 MouseArea {
                                     anchors.fill: parent
                                     onClicked: msg.linkTapped(msg.previewUrl)
@@ -947,9 +1016,9 @@ ListItem {
                                 }
                                 Column {
                                     id: cardText
-                                    x: Tunables.barWidth + Theme.paddingSmall
-                                    y: Theme.paddingSmall
-                                    width: parent.width - x - Theme.paddingSmall - (parent.hasImage ? parent.imageSide + Theme.paddingSmall : 0)
+                                    x: Tunables.barWidth + padSmall
+                                    y: padSmall
+                                    width: parent.width - x - padSmall - (parent.hasImage ? parent.imageSide + padSmall : 0)
                                     // the link's own host, not the page's word for itself
                                     Label {
                                         id: cardSite
@@ -957,7 +1026,7 @@ ListItem {
                                         width: parent.width
                                         text: msg.linkCard.site || ""
                                         truncationMode: TruncationMode.Fade
-                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        font.pixelSize: fontExtraSmall
                                         color: Theme.secondaryHighlightColor
                                     }
                                     Label {
@@ -969,14 +1038,14 @@ ListItem {
                                         wrapMode: Text.Wrap
                                         maximumLineCount: Tunables.quoteLines
                                         elide: Text.ElideRight
-                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        font.pixelSize: fontExtraSmall
                                         color: Theme.secondaryColor
                                     }
                                 }
                                 Image {
                                     id: cardImage
                                     visible: parent.hasImage
-                                    anchors { right: parent.right; rightMargin: Theme.paddingSmall; verticalCenter: parent.verticalCenter }
+                                    anchors { right: parent.right; rightMargin: padSmall; verticalCenter: parent.verticalCenter }
                                     width: parent.imageSide
                                     height: width
                                     asynchronous: true
@@ -1102,7 +1171,7 @@ ListItem {
                                         //: the mark on a GIF that is not moving; a tap plays it
                                         //% "GIF"
                                         text: qsTrId("rustrx-la-gif")
-                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        font.pixelSize: fontExtraSmall
                                         font.bold: true
                                         color: Theme.primaryColor
                                     }
@@ -1135,7 +1204,7 @@ ListItem {
                                           //% "Large file, tap to load"
                                           : msg.largeWaits ? qsTrId("rustrx-la-large-file") : (model.body || "")
                                     color: dimColor
-                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.pixelSize: fontSmall
                                 }
                             }
                         }
@@ -1170,14 +1239,14 @@ ListItem {
                                             truncationMode: TruncationMode.Fade
                                             text: (modelData.mine ? "✓ " : "") + modelData.text
                                             color: modelData.mine ? Theme.highlightColor : Theme.primaryColor
-                                            font.pixelSize: Theme.fontSizeSmall
+                                            font.pixelSize: fontSmall
                                         }
                                         Label {
                                             id: countLabel
                                             anchors { right: parent.right; rightMargin: Theme.paddingSmall; verticalCenter: parent.verticalCenter }
                                             text: msg.pollCountsShown ? modelData.count : ""
                                             color: Theme.secondaryColor
-                                            font.pixelSize: Theme.fontSizeSmall
+                                            font.pixelSize: fontSmall
                                         }
                                     }
                                 }
@@ -1185,7 +1254,7 @@ ListItem {
                                     visible: msg.pollEnded
                                     //% "The poll has ended"
                                     text: qsTrId("rustrx-la-poll-ended")
-                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    font.pixelSize: fontExtraSmall
                                     color: dimColor
                                 }
                             }
@@ -1199,6 +1268,7 @@ ListItem {
                         sourceComponent: Component {
                             Label {
                                 width: Math.min(implicitWidth, innerMax)
+                                font.pixelSize: fontMedium
                                 wrapMode: Text.Wrap
                                 textFormat: Text.StyledText
                                 text: model.caption_html
@@ -1280,7 +1350,7 @@ ListItem {
                                     }
                                     Label {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        font.pixelSize: fontExtraSmall
                                         color: inThreadLine.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor
                                         //% "in a thread"
                                         text: qsTrId("rustrx-la-in-thread")
@@ -1319,7 +1389,7 @@ ListItem {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: Math.min(implicitWidth, innerMax - Theme.iconSizeSmall - 3 * Theme.paddingSmall)
                                         truncationMode: TruncationMode.Fade
-                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        font.pixelSize: fontExtraSmall
                                         color: threadLine.highlighted ? Theme.highlightColor : Theme.secondaryHighlightColor
                                         textFormat: Text.StyledText
                                         text: {
@@ -1359,7 +1429,7 @@ ListItem {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Math.min(implicitWidth, innerMax - failedMark.width - parent.spacing)
                                     wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    font.pixelSize: fontExtraSmall
                                     color: Theme.errorColor
                                     text: msg.tooLarge
                                           //% "Not sent: larger than your server takes."
@@ -1415,7 +1485,7 @@ ListItem {
                             id: stateRow
                             visible: !msg.showDetails
                             spacing: Theme.paddingSmall
-                            readonly property real markSize: Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale)
+                            readonly property real markSize: Math.round(fontExtraSmall * Tunables.emojiScale)
                             // both made only when shown (audit T5)
                             Loader {
                                 id: busyMark
@@ -1450,7 +1520,7 @@ ListItem {
                                 width: Math.min(implicitWidth, innerMax - (busyMark.active ? busyMark.width + parent.spacing : 0)
                                                                         - (shieldMark.active ? shieldMark.width + parent.spacing : 0))
                                 truncationMode: TruncationMode.Fade
-                                font.pixelSize: Theme.fontSizeTiny
+                                font.pixelSize: fontTiny
                                 color: dimColor
                                 text: {
                                     var t = rustrx.formatTime(model.ts)
@@ -1484,6 +1554,48 @@ ListItem {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // a group's sender picture (senderAvatar above): round as the avatar
+    // corners setting; until a picture is there a circle in the person's
+    // colour with their name's first letter. One's own is the account's
+    // picture, another's comes by its mxc address through the emote cache
+    // as the read markers' do
+    Component {
+        id: senderPicture
+        Item {
+            Rectangle {
+                anchors.fill: parent
+                radius: width * app.avatarRadius
+                visible: !picture.ready
+                color: msg.senderColour
+                Label {
+                    anchors.centerIn: parent
+                    text: String(model.sender_name || String(model.sender || "").slice(1) || "?").charAt(0).toUpperCase()
+                    font.pixelSize: Math.round(parent.height * 0.6)
+                    color: Theme.colorScheme === Theme.DarkOnLight ? Theme.lightPrimaryColor : Theme.darkPrimaryColor
+                }
+            }
+            Image {
+                id: picture
+                readonly property bool ready: status === Image.Ready
+                readonly property var person: own ? app.ownReader : { file: "", avatar: model.sender_avatar || "" }
+                readonly property string file: {
+                    app.markerPictures
+                    return ReadMarkers.file(person, function (mxc) { return app.markerFile(mxc) })
+                }
+                anchors.fill: parent
+                visible: ready
+                asynchronous: true
+                fillMode: Image.PreserveAspectCrop
+                sourceSize.width: width
+                sourceSize.height: height
+                source: !file ? ""
+                        : app.avatarRadius > 0
+                          ? "image://rxavatar/" + file + "?v=" + (own ? (app.ownReader.v || 0) : 0) + "&r=" + Math.round(app.avatarRadius * 1000)
+                          : rustrx.picture(file)
             }
         }
     }
@@ -1612,7 +1724,7 @@ ListItem {
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.pixelSize: fontExtraSmall
                 color: dimColor
                 text: {
                     var d = new Date(model.ts)
@@ -1627,7 +1739,7 @@ ListItem {
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
                 wrapMode: Text.WrapAnywhere
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.pixelSize: fontExtraSmall
                 color: dimColor
                 text: model.sender || ""
             }
@@ -1636,7 +1748,7 @@ ListItem {
                 x: parent.width - width
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.pixelSize: fontExtraSmall
                 color: dimColor
                 text: model.send_state === "sending" ? qsTrId("rustrx-la-sending")
                       //: an own message's state in its details: another member has read it
@@ -1654,7 +1766,7 @@ ListItem {
                 Icon {
                     visible: detailsColumn.trust === "unverified"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.round(Theme.fontSizeExtraSmall * Tunables.emojiScale)
+                    width: Math.round(fontExtraSmall * Tunables.emojiScale)
                     height: width
                     sourceSize.width: width
                     sourceSize.height: height
@@ -1665,7 +1777,7 @@ ListItem {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, detailsColumn.maxWidth)
                     wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
+                    font.pixelSize: fontExtraSmall
                     color: dimColor
                     text: detailsColumn.trust === "unverified" ? qsTrId("rustrx-la-shield-red")
                           : detailsColumn.trust === "unverifiable" ? qsTrId("rustrx-la-shield-grey")
@@ -1683,7 +1795,7 @@ ListItem {
                 x: parent.width - width
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.pixelSize: fontExtraSmall
                 color: dimColor
                 linkColor: Theme.secondaryHighlightColor
                 textFormat: Text.StyledText
@@ -1700,7 +1812,7 @@ ListItem {
                 width: Math.min(implicitWidth, detailsColumn.maxWidth)
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: Theme.fontSizeExtraSmall
+                font.pixelSize: fontExtraSmall
                 color: dimColor
                 text: qsTrId("rustrx-la-read-by").arg(detailsColumn.readers.join(", "))
             }

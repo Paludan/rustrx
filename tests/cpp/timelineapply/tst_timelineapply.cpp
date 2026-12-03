@@ -132,6 +132,30 @@ private slots:
             QCOMPARE(args.at(2).value<QVector<int>>(), QVector<int>({ role }));
     }
 
+    // a group's sender runs: the sender's picture reaches the delegate, and
+    // runRow gives a neighbour's kind, sender, type and time, nothing else.
+    // Planted-bugs: "sender_avatar" missing from the role names (no picture
+    // beside any run); runRow without "ts" (no run ever breaks at a pause)
+    void senderRunFields()
+    {
+        TimelineModel m;
+        QVariantMap a = msg("a");
+        a.insert("sender", "@anna:example.org");
+        a.insert("sender_avatar", "mxc://example.org/anna");
+        a.insert("type", "text");
+        a.insert("ts", 1000);
+        m.applyTimeline(ev(1, 1, true, { "a" }, { a }));
+        QCOMPARE(m.data(m.index(0), m.roleNames().key("sender_avatar")).toString(), QStringLiteral("mxc://example.org/anna"));
+        const QVariantMap r = m.runRow(0);
+        QCOMPARE(r.value("kind").toString(), QStringLiteral("event"));
+        QCOMPARE(r.value("sender").toString(), QStringLiteral("@anna:example.org"));
+        QCOMPARE(r.value("type").toString(), QStringLiteral("text"));
+        QCOMPARE(r.value("ts").toLongLong(), 1000LL);
+        QVERIFY(!r.contains("body"));
+        QVERIFY(m.runRow(1).isEmpty());
+        QVERIFY(m.runRow(-1).isEmpty());
+    }
+
     // a poll's kind reaches the delegate, which hides an undisclosed one's
     // counts until it ends (0.8.6). Planted-bug: drop "disclosed" from the
     // role names (every poll would show its counts).
