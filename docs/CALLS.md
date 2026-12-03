@@ -170,12 +170,97 @@ answer on another device is not seen here). The cover shows the call: who (or on
 chat names stay inside Rustrx), its state or length, and Answer, Hang up
 or Unmute.
 
+**Video (0.8.9).** "Video call" beside "Call" in a direct chat's pulley
+places the same call with a video m-line and our front camera on. The
+offer is what nheko and Element offer: Opus beside VP8 (payload type 96,
+`rtcp-fb` nack pli and ccm fir), max-bundle; the answerer takes the
+offer's payload types (Firefox's VP8 is 120, its Opus 109). A video
+call is known by its offer's video m-line (as nheko and matrix-js-sdk
+tell it); the ring page then says "Video call" and has a camera button
+(lit: the answer takes our camera along, on at each ring). The
+notification's Answer, the cover and a hand-over from the stand-in
+answer without our camera: it is only ever turned on by a tap on the
+call page. The far end's picture comes either way.
+
+- *Camera.* `droidcamsrc` (gst-droid, what Jolla's camera uses on hybris
+  phones; its viewfinder gives 640x480 NV21 on the C2 and the jp26),
+  front or back by `camera-device`, the right one found by its
+  `sensor-direction`, turned upright by `videoflip` from its
+  `sensor-orientation`, at most 15 frames a second (`videorate`). Without
+  droidcamsrc (mainline ports) `v4l2src` as it comes, no switching. Our
+  own preview is the same picture through a second appsink, mirrored for
+  the front camera as the camera page shows it.
+- *Encoding.* `vp8enc` realtime (`deadline=1 cpu-used=8 lag-in-frames=0`,
+  CBR 500 kbit/s, a key frame every 45 frames and on the far end's
+  request) behind a leaky one-frame queue: a slow phone drops frames
+  instead of falling behind. H.264 is not sent: the phones' hardware
+  encoder (`droidvenc`) takes only the camera's own buffers
+  (`video/x-raw(memory:DroidVideoMetaData)`), not a picture turned upright
+  in memory (on the C2 `videoconvert` does not link to it), and nheko and
+  Element offer VP8. A far end that sends H.264 is decoded where
+  `avdec_h264` exists (untested).
+- *Showing it.* Sailfish OS has no `qmlglsink`. The far end's VP8 is
+  decoded (`vp8dec`, waiting for a key frame and asking for one after a
+  loss) to I420 at an appsink; `VideoFrames` hands the newest frame to a
+  QtMultimedia `VideoOutput` through its `videoSurface` (Qt 5.6 takes any
+  object with that property), on the GUI thread; the surface's own YUV
+  shader converts the colours on the GPU. A frame that comes while one
+  waits replaces it. The appsinks added to a running call are
+  `async=false`: one that wanted to preroll took the running pipeline
+  back to paused (found by the tests).
+- *Stream metadata.* Invite, answer and negotiate carry
+  `sdp_stream_metadata` (and MSC3077's older key) naming our stream
+  `m.usermedia` with `audio_muted` and `video_muted`. matrix-js-sdk looks
+  each incoming stream's id up in that metadata
+  (`remoteSDPStreamMetadata[stream.id].purpose`, matrix-js-sdk
+  `call.ts`); a stream id it lacks fails there, so the key must be the
+  stream id the far end's browser reads from our SDP. Both of our pads
+  get one `msid`; each sender's caps carry its SSRC, so webrtcbin writes
+  the `a=ssrc ... msid:` lines into an answer made before the first
+  buffer too (without the SSRC it wrote none); and as webrtcbin writes the
+  stream id only in those ssrc lines, each m-line we send gets the
+  media-level `a=msid:` line browsers read (`withMediaMsid`). Metadata
+  goes out only where every m-line we send on names that id. Not tested
+  against a browser here.
+- *Camera off and on* (the call page's camera button), as Element does
+  it: off closes the camera and sends `m.call.sdp_stream_metadata_changed`
+  with `video_muted`; the sender stays, so on again needs no new
+  negotiation. Where we had no sender yet (answered without the camera)
+  on adds one to the video transceiver and renegotiates: `m.call.negotiate`
+  with an offer, answered by one with an answer, from either side. Two
+  offers crossing: the caller's goes on, the callee rolls its own back
+  (webrtcbin 1.26 can) and answers, matrix-js-sdk's polite and impolite
+  sides. The button waits while our offer is out. The far end's camera
+  off is read from its metadata (stable or `org.matrix.` event name; the
+  core passes both since 0.8.9), and a picture with no frame for 2 s
+  counts as stopped too (nheko says nothing when it stops): the page then
+  shows the name and the clock as in an audio call.
+- *Switching* front and back takes only the camera's part of the
+  pipeline down and up again (webrtcbin and the encoder go on) and asks
+  the encoder for a key frame. The camera's part is cut off before it
+  closes (a probe drops all it still sends, then it is unlinked, then
+  stopped): a closing droidcamsrc sent something downstream (an
+  end-of-stream, likely also a flush) that stopped the encoder's part
+  and, through the transport webrtcbin shares, our sound too, and kept
+  the next camera dark, on both phones. An end-of-stream from the
+  camera is also dropped at any time (tests/cpp/voip plants one; a
+  planted flush did not reproduce on the host, so the phones' check is
+  the proof for that part).
+- *The screen* stays on during a video call (`DisplayBlanking`); MCE's
+  CPU keepalive is held as for every call. The sound starts on the
+  earpiece as in every call, and the proximity blanking is the same.
+
 **Tests.** `tests/cpp/voip` runs two engines calling each other over a
 wire with real WebRTC, a different tone on each side and the far end's
 level measured, an answer that comes after the lifetime but within the
 grace, the candidate type parser, plus the ringing rules (direct chats,
 lifetime and what is left of it, busy,
-others in the room), a call that cannot be sent, TURN addresses and the
+others in the room), video both ways with a test picture (metadata,
+stream ids in invite and answer), an answer without the camera and the
+camera turned on after (negotiate both ways), the camera off and on
+(metadata, frames stop and come back), the payload types taken from a
+Firefox offer, the metadata and stream id parsers, the packing of a
+frame for the surface, a call that cannot be sent, TURN addresses and the
 relay-only filter; and that the outgoing RTP timestamps step by exactly
 one 20 ms frame while the microphone's thread is held up now and then,
 the capture clock's counting and gaps, and the CPU keepalive held and

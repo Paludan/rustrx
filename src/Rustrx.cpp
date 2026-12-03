@@ -1127,20 +1127,28 @@ QString Rustrx::dev(const QString &json)
         QTimer::singleShot(200, qApp, &QCoreApplication::quit);
         out["ok"] = true;
     } else if (req.contains("voip")) {
-        // calls driven from a shell: place (room_id, invitee, tone), answer,
-        // hangup, status; "tone" plays a test tone instead of the microphone
-        // and measures the far end instead of playing it
+        // calls driven from a shell: place (room_id, invitee, tone, video),
+        // answer (camera), hangup, camera (on), switch, status; "tone" plays
+        // a test tone instead of the microphone and measures the far end
+        // instead of playing it, "pattern" a test picture for the camera
         const QString what = req.value("voip").toString();
         if (req.contains("tone"))
             m_voip->setTestTone(req.value("tone").toBool());
+        if (req.contains("pattern"))
+            m_voip->setTestVideo(req.value("pattern").toBool());
         if (req.contains("aec"))
             m_voip->setEchoCancelling(req.value("aec").toBool());
         if (req.contains("speaker"))
             m_voip->setSpeaker(req.value("speaker").toBool());
         if (what == QLatin1String("place"))
-            placeCall(req.value("room_id").toString(), req.value("invitee").toString(), req.value("invitee").toString());
+            placeCall(req.value("room_id").toString(), req.value("invitee").toString(), req.value("invitee").toString(),
+                      req.value("video").toBool());
         else if (what == QLatin1String("answer"))
-            m_voip->answer();
+            m_voip->answer(req.value("camera").toBool());
+        else if (what == QLatin1String("camera"))
+            m_voip->setCamera(req.value("on").toBool());
+        else if (what == QLatin1String("switch"))
+            m_voip->switchCamera();
         else if (what == QLatin1String("hangup"))
             m_voip->hangup();
         out["voip"] = QJsonObject::fromVariantMap(m_voip->status());
@@ -2406,13 +2414,13 @@ QVariantList Rustrx::accounts() const
     return out;
 }
 
-void Rustrx::placeCall(const QString &roomId, const QString &invitee, const QString &name)
+void Rustrx::placeCall(const QString &roomId, const QString &invitee, const QString &name, bool video)
 {
     if (m_voip->state() == QLatin1String("idle")) {
         m_voipKey = m_cur->key;
         m_voip->setOwnUserId(m_cur->userId);
     }
-    m_voip->place(roomId, invitee, name);
+    m_voip->place(roomId, invitee, name, video);
 }
 
 void Rustrx::setPushEnabled(bool on)

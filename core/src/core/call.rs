@@ -311,6 +311,13 @@ impl VoipEvent {
     }
 }
 
+/// Whether an event of a ringing call ends its ring: an answer, a hangup, a
+/// reject do; candidates and a caller's camera turned off or on (stream
+/// metadata) while it rings do not.
+fn ends_ring(kind: &str) -> bool {
+    !matches!(kind, "m.call.candidates" | "m.call.sdp_stream_metadata_changed" | "org.matrix.call.sdp_stream_metadata_changed")
+}
+
 /// The call events this process passed on, so that one seen by the sync
 /// and by a push (the classic sync of a push-woken process sees both) goes
 /// to the UI once; and the call that rings from a push, whose end comes
@@ -364,7 +371,7 @@ impl VoipSeen {
         if ev.is_invite() && !own && ev.age < lifetime {
             let until = std::time::Instant::now() + Duration::from_millis(lifetime - ev.age);
             self.ring = Some((room_id.to_owned(), ev.call_id().to_owned(), until));
-        } else if !ev.is_invite() && ev.kind != "m.call.candidates" && self.ringing(room_id) == Some(ev.call_id()) {
+        } else if !ev.is_invite() && ends_ring(&ev.kind) && self.ringing(room_id) == Some(ev.call_id()) {
             self.ring = None;
         }
         true
@@ -1097,6 +1104,8 @@ mod tests {
     /// call until its lifetime is over or its hangup, reject or answer
     /// came; candidates and other calls leave it ringing.
     /// Planted-bug: clear `ring` on m.call.candidates too.
+    /// Planted-bug: clear it on a stream metadata change (a caller turning
+    /// its camera off while it rings stopped a push ring).
     #[test]
     fn voip_seen_passes_each_event_once_and_tracks_the_ring() {
         let mut seen = VoipSeen::default();
@@ -1109,6 +1118,12 @@ mod tests {
                                "content": {"call_id": "c1", "candidates": []}})).unwrap();
         assert!(seen.first(&cand, "!r:b", false));
         assert_eq!(seen.ringing("!r:b"), Some("c1"));
+        for (n, kind) in ["m.call.sdp_stream_metadata_changed", "org.matrix.call.sdp_stream_metadata_changed"].iter().enumerate() {
+            let meta = voip(json!({"type": kind, "event_id": format!("$m{n}"), "sender": "@them:example.org",
+                                   "content": {"call_id": "c1", "sdp_stream_metadata": {}}})).unwrap();
+            assert!(seen.first(&meta, "!r:b", false));
+            assert_eq!(seen.ringing("!r:b"), Some("c1"), "{kind}");
+        }
         let other = voip(json!({"type": "m.call.hangup", "event_id": "$o", "sender": "@them:example.org",
                                 "content": {"call_id": "c2"}})).unwrap();
         assert!(seen.first(&other, "!r:b", false));

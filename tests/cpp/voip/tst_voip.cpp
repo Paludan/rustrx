@@ -13,6 +13,7 @@
 
 #include "Voip.h"
 #include "AecFrames.h"
+#include "VideoFrames.h"
 #include "CallKeepAlive.h"
 
 #include <QtTest>
@@ -94,6 +95,7 @@ class Wire : public QObject
 public:
     Voip a, b;
     QStringList sent;   // "a:m.call.invite", ...
+    QList<QVariantMap> contents;   // each sent event's content, in order with `sent`'s events
     bool deliver = true;
     int answerDelayMs = 0;   // the answer's way to the caller (federation lag)
 
@@ -121,6 +123,9 @@ public:
             return;
         const QString type = c.value("type").toString();
         sent << QString::fromLatin1(name) + QLatin1Char(':') + type;
+        QVariantMap logged = c.value("content").toMap();
+        logged.insert("_type", QString::fromLatin1(name) + QLatin1Char(':') + type);
+        contents << logged;
         // the core's "voip_sent", slow for an invite or answer (a busy
         // server), so candidates would overtake them if they did not wait
         const bool slow = type == QLatin1String("m.call.invite") || type == QLatin1String("m.call.answer");
@@ -968,6 +973,301 @@ private slots:
         QCOMPARE(Voip::candidateType(QStringLiteral("candidate:6 1 UDP 1 192.0.2.1 9 typ")), QString());
         // the far end's own word is not logged
         QCOMPARE(Voip::candidateType(QStringLiteral("candidate:7 1 UDP 1 192.0.2.1 9 typ 198.51.100.9")), QString());
+    }
+
+    // the last content sent as `what` ("a:m.call.invite")
+    static QVariantMap lastSent(const Wire &w, const QString &what)
+    {
+        for (int i = w.contents.size() - 1; i >= 0; --i)
+            if (w.contents.at(i).value("_type").toString() == what)
+                return w.contents.at(i);
+        return QVariantMap();
+    }
+    static int frames(Voip &v) { return v.status().value("remote_frames").toInt(); }
+
+    // 0.8.9: a video call, both cameras on (a moving test picture): the
+    // invite offers video, both sides show the other's picture, and the
+    // stream metadata names our stream as m.usermedia with the camera on.
+    // Planted-bug: the far end's video pad goes to a fakesink (onPadAdded
+    // as up to 0.8.8). Planted-bug: no metadata in the invite.
+    // Planted-bug: answer() ignores its camera (no frames reach a).
+    void aVideoCallCarriesPictureBothWays()
+    {
+        Wire w;
+        w.a.setTestVideo(true);
+        w.b.setTestVideo(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"), true);
+        QVERIFY(w.a.video());
+        QVERIFY(w.a.camera());
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        // the ring knows it is a video call
+        QVERIFY(w.b.video());
+        QVERIFY(!w.b.camera());
+        const QVariantMap invite = lastSent(w, QStringLiteral("a:m.call.invite"));
+        QVERIFY(invite.value("offer").toMap().value("sdp").toString().contains(QStringLiteral("m=video")));
+        QVERIFY(invite.value("offer").toMap().value("sdp").toString().contains(QStringLiteral("VP8/90000")));
+        QCOMPARE(Voip::metadataVideoMuted(invite), 0);
+        const QVariantMap streams = invite.value("sdp_stream_metadata").toMap();
+        QCOMPARE(streams.size(), 1);
+        QCOMPARE(streams.first().toMap().value("purpose").toString(), QStringLiteral("m.usermedia"));
+        QCOMPARE(invite.value("org.matrix.msc3077.sdp_stream_metadata").toMap(), streams);
+        w.b.answer(true);
+        QVERIFY(w.b.camera());
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 15000);
+        QVERIFY(w.a.localFrames()->frames() > 0);
+        QVERIFY(w.a.remoteFrames()->active());
+        // the sound goes on beside it
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 10000);
+        QCOMPARE(Voip::metadataVideoMuted(lastSent(w, QStringLiteral("b:m.call.answer"))), 0);
+        // every m-line of the invite and of the answer names its stream by
+        // the metadata's key (the caps' SSRC; without it the answer, made
+        // before the first buffer, had no a=ssrc lines and no metadata)
+        for (const QString &what : { QStringLiteral("a:m.call.invite"), QStringLiteral("b:m.call.answer") }) {
+            const QVariantMap c = lastSent(w, what);
+            const QString key = c.value("sdp_stream_metadata").toMap().firstKey();
+            QVERIFY2(!key.isEmpty(), qPrintable(what));
+            const QString sdp = c.value(what.endsWith(QLatin1String("invite")) ? "offer" : "answer").toMap().value("sdp").toString();
+            // a=msid and a=ssrc msid in both m-lines
+            QCOMPARE(sdp.count(QStringLiteral("msid:") + key), 4);
+            QCOMPARE(sdp.count(QStringLiteral("\r\na=msid:") + key), 2);
+        }
+        w.b.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("idle"), 3000);
+        // nothing of the call is left for the next one
+        QVERIFY(!w.a.video());
+        QCOMPARE(frames(w.a), 0);
+        QVERIFY(!w.a.remoteFrames()->active());
+    }
+
+    // An answer without our camera: the caller's picture still comes, ours
+    // does not; the camera turned on afterwards is a renegotiation
+    // (m.call.negotiate both ways) and then the caller sees us.
+    // Planted-bug: no receiving transceiver for an answer without camera
+    // (the answer refuses the video, b sees nothing).
+    // Planted-bug: setCamera(true) without offerAgain() (no negotiate).
+    // Planted-bug: the far end's negotiate offer ignored (no answer).
+    void anAnswerWithoutCameraThenTheCameraOn()
+    {
+        Wire w;
+        w.a.setTestVideo(true);
+        w.b.setTestVideo(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"), true);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer(false);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 15000);
+        QCOMPARE(Voip::metadataVideoMuted(lastSent(w, QStringLiteral("b:m.call.answer"))), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.remoteVideoMuted(), 3000);
+        QTest::qWait(1500);
+        QCOMPARE(frames(w.a), 0);
+        QVERIFY(!w.sent.contains(QStringLiteral("b:m.call.negotiate")));
+        w.b.setCamera(true);
+        QVERIFY(w.b.camera());
+        QVERIFY(w.b.negotiating());
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("b:m.call.negotiate")), 5000);
+        QCOMPARE(lastSent(w, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("type").toString(),
+                 QStringLiteral("offer"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
+        QCOMPARE(lastSent(w, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("type").toString(),
+                 QStringLiteral("answer"));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.b.negotiating(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
+        QVERIFY(!w.a.remoteVideoMuted());
+        // and the caller's picture goes on meanwhile
+        const int before = frames(w.b);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > before + 5, 5000);
+        QCOMPARE(w.a.state(), QStringLiteral("connected"));
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+    }
+
+    static void sendEosFromCamera(GstElement *pipe)
+    {
+        GstIterator *it = gst_bin_iterate_recurse(GST_BIN(pipe));
+        GValue item = G_VALUE_INIT;
+        while (gst_iterator_next(it, &item) == GST_ITERATOR_OK) {
+            GstElement *e = GST_ELEMENT(g_value_get_object(&item));
+            GstElementFactory *f = gst_element_get_factory(e);
+            if (f && QByteArray(GST_OBJECT_NAME(f)) == "videotestsrc")
+                gst_element_send_event(e, gst_event_new_eos());
+            g_value_reset(&item);
+        }
+        g_value_unset(&item);
+        gst_iterator_free(it);
+    }
+
+    // The camera off and on mid-call, as Element does it: the stream
+    // metadata changes (m.call.sdp_stream_metadata_changed), no
+    // renegotiation; the camera is closed while off, the far end's picture
+    // stops and comes back.
+    // Planted-bug: camera off keeps the camera's bin (frames go on).
+    // Planted-bug: no metadata event on camera off (far end not told).
+    // Planted-bug: the camera's end-of-stream reaches the encoder (on the
+    // C2 the camera on again or switched stayed dark).
+    void theCameraOffAndOnAgain()
+    {
+        Wire w;
+        w.a.setTestVideo(true);
+        w.b.setTestVideo(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"), true);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer(true);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 15000);
+        // the camera ends its stream as it closes, as droidcamsrc does
+        sendEosFromCamera(w.a.pipeline());
+        QTest::qWait(300);
+        w.a.setCamera(false);
+        QVERIFY(!w.a.camera());
+        QVERIFY(w.sent.contains(QStringLiteral("a:m.call.sdp_stream_metadata_changed")));
+        QCOMPARE(Voip::metadataVideoMuted(lastSent(w, QStringLiteral("a:m.call.sdp_stream_metadata_changed"))), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.remoteVideoMuted(), 3000);
+        QTest::qWait(700);
+        const int stopped = frames(w.b);
+        QTest::qWait(1500);
+        QVERIFY2(frames(w.b) <= stopped + 1, qPrintable(QStringLiteral("%1 -> %2").arg(stopped).arg(frames(w.b))));
+        QVERIFY(!w.sent.contains(QStringLiteral("a:m.call.negotiate")));
+        // the sound goes on without the camera
+        const int heard = w.b.status().value("packets_in").toInt();
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.status().value("packets_in").toInt() > heard + 50, 6000);
+        w.a.setCamera(true);
+        QVERIFY(w.a.camera());
+        QTRY_VERIFY_WITH_TIMEOUT(!w.b.remoteVideoMuted(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > stopped + 10, 10000);
+        // switching on a phone without droidcamsrc changes nothing
+        QCOMPARE(w.a.state(), QStringLiteral("connected"));
+        w.a.hangup();
+    }
+
+    // An audio call stays an audio call: no video m-line, no metadata.
+    // Planted-bug: place() defaults to video.
+    void anAudioCallHasNoVideo()
+    {
+        Wire w;
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        const QVariantMap invite = lastSent(w, QStringLiteral("a:m.call.invite"));
+        QVERIFY(!invite.value("offer").toMap().value("sdp").toString().contains(QStringLiteral("m=video")));
+        QVERIFY(!invite.contains("sdp_stream_metadata"));
+        QVERIFY(!w.b.video());
+        // the camera cannot be turned on in it
+        w.b.setCamera(true);
+        QVERIFY(!w.b.camera());
+        w.a.hangup();
+    }
+
+    // The answerer must use the offer's payload types (Firefox: Opus 109,
+    // VP8 120; Chrome: 111, 96).
+    // Planted-bug: payloadType returns the first rtpmap of any m-line.
+    // Planted-bug: a VP8 match on a prefix ("VP8" in "VP80").
+    void payloadTypesFromTheOffer()
+    {
+        const QString firefox = QStringLiteral(
+                "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 109 9 0\r\na=rtpmap:109 opus/48000/2\r\na=rtpmap:9 G722/8000/1\r\n"
+                "m=video 9 UDP/TLS/RTP/SAVPF 120 124 126\r\na=rtpmap:124 VP80/90000\r\na=rtpmap:120 VP8/90000\r\n"
+                "a=rtpmap:126 H264/90000\r\n");
+        QCOMPARE(Voip::payloadType(firefox, QStringLiteral("audio"), QStringLiteral("opus")), 109);
+        QCOMPARE(Voip::payloadType(firefox, QStringLiteral("video"), QStringLiteral("VP8")), 120);
+        QCOMPARE(Voip::payloadType(firefox, QStringLiteral("video"), QStringLiteral("h264")), 126);
+        QCOMPARE(Voip::payloadType(firefox, QStringLiteral("audio"), QStringLiteral("VP8")), -1);
+        QCOMPARE(Voip::payloadType(QStringLiteral("v=0\r\nm=audio 9 x 111\r\na=rtpmap:111 opus/48000/2\r\n"),
+                                   QStringLiteral("video"), QStringLiteral("VP8")), -1);
+        QVERIFY(Voip::hasMedia(firefox, QStringLiteral("video")));
+        // a refused m-line (port 0) is none
+        QVERIFY(!Voip::hasMedia(QStringLiteral("v=0\r\nm=audio 9 x 111\r\nm=video 0 x 96\r\n"), QStringLiteral("video")));
+        // but one on the bundle is there (webrtcbin's max-bundle offer)
+        QVERIFY(Voip::hasMedia(QStringLiteral("v=0\r\nm=audio 9 x 111\r\nm=video 0 x 96\r\na=bundle-only\r\n"), QStringLiteral("video")));
+        QVERIFY(!Voip::hasMedia(QStringLiteral("v=0\r\nm=audio 9 x 111\r\n"), QStringLiteral("video")));
+    }
+
+    // The metadata's key is our stream id; the far end's, read from
+    // either key, says whether its camera is off.
+    // Planted-bug: streamId takes a=msid-semantic's "WMS".
+    // Planted-bug: metadataVideoMuted reads only the MSC3077 key.
+    void streamMetadata()
+    {
+        QCOMPARE(Voip::streamId(QStringLiteral("v=0\r\na=msid-semantic: WMS\r\nm=audio 9 x 111\r\na=msid:s1 t1\r\n")),
+                 QStringLiteral("s1"));
+        QCOMPARE(Voip::streamId(QStringLiteral("v=0\r\na=msid-semantic: WMS *\r\nm=audio 9 x 111\r\na=ssrc:42 msid:s2 t2\r\n")),
+                 QStringLiteral("s2"));
+        QCOMPARE(Voip::streamId(QStringLiteral("v=0\r\na=msid-semantic: WMS\r\nm=audio 9 x 111\r\n")), QString());
+        const QVariantMap muted{ { "x", QVariantMap{ { "purpose", "m.usermedia" }, { "video_muted", true } } } };
+        const QVariantMap shown{ { "x", QVariantMap{ { "purpose", "m.usermedia" }, { "video_muted", false } } } };
+        const QVariantMap screen{ { "y", QVariantMap{ { "purpose", "m.screenshare" }, { "video_muted", true } } } };
+        QCOMPARE(Voip::metadataVideoMuted({ { "sdp_stream_metadata", muted } }), 1);
+        QCOMPARE(Voip::metadataVideoMuted({ { "org.matrix.msc3077.sdp_stream_metadata", muted } }), 1);
+        QCOMPARE(Voip::metadataVideoMuted({ { "sdp_stream_metadata", shown } }), 0);
+        QCOMPARE(Voip::metadataVideoMuted({ { "sdp_stream_metadata", screen } }), -1);
+        QCOMPARE(Voip::metadataVideoMuted({}), -1);
+    }
+
+    // Browsers read a=msid, webrtcbin writes only a=ssrc msid: each m-line
+    // gets a=msid once, before its ssrc lines; one that has it keeps it.
+    // Planted-bug: the line added after every a=ssrc (twice per m-line).
+    // Planted-bug: the track id dropped.
+    void mediaMsid()
+    {
+        const QString sdp = QStringLiteral("v=0\r\nm=audio 9 x 111\r\na=sendrecv\r\na=ssrc:1 msid:S t0\r\na=ssrc:1 cname:c\r\n"
+                                           "m=video 9 x 96\r\na=msid:S own\r\na=ssrc:2 msid:S t1\r\n"
+                                           "m=video 0 x 96\r\na=recvonly\r\n");
+        const QString out = Voip::withMediaMsid(sdp);
+        QCOMPARE(out.count(QStringLiteral("a=msid:")), 2);
+        QVERIFY(out.contains(QStringLiteral("a=sendrecv\r\na=msid:S t0\r\na=ssrc:1 msid:S t0\r\n")));
+        QVERIFY(out.contains(QStringLiteral("a=msid:S own\r\na=ssrc:2")));
+        QVERIFY(out.endsWith(QStringLiteral("a=recvonly\r\n")));
+        QCOMPARE(Voip::streamId(out), QStringLiteral("S"));
+    }
+
+    // The camera's picture turned upright by the sensor's mounting.
+    // Planted-bug: 90 and 270 swapped.
+    void uprightCamera()
+    {
+        QCOMPARE(QByteArray(Voip::uprightMethod(90)), QByteArray("clockwise"));
+        QCOMPARE(QByteArray(Voip::uprightMethod(270)), QByteArray("counterclockwise"));
+        QCOMPARE(QByteArray(Voip::uprightMethod(180)), QByteArray("rotate-180"));
+        QCOMPARE(QByteArray(Voip::uprightMethod(0)), QByteArray("none"));
+        QCOMPARE(QByteArray(Voip::uprightMethod(-90)), QByteArray("counterclockwise"));
+    }
+
+    // A frame packed as QVideoFrame's YUV420P wants it: luma rows at the
+    // padded stride, then U, then V at half of it; odd sizes lose their
+    // last row, keep every column.
+    // Planted-bug: V before U. Planted-bug: chroma rows at the luma stride.
+    // Planted-bug: the source's stride ignored (a padded row read as two).
+    void framesArePackedForTheSurface()
+    {
+        const int w = 5, h = 5, ys = 12, cs = 7;   // the source's strides, padded
+        QByteArray y(ys * h, '\xee'), u(cs * 3, '\xee'), v(cs * 3, '\xee');
+        for (int r = 0; r < h; ++r)
+            for (int c = 0; c < w; ++c)
+                y[r * ys + c] = char(r * 10 + c);
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c) {
+                u[r * cs + c] = char(100 + r * 10 + c);
+                v[r * cs + c] = char(200 + r * 10 + c);
+            }
+        const unsigned char *planes[3] = { reinterpret_cast<const unsigned char *>(y.constData()),
+                                           reinterpret_cast<const unsigned char *>(u.constData()),
+                                           reinterpret_cast<const unsigned char *>(v.constData()) };
+        const int strides[3] = { ys, cs, cs };
+        QCOMPARE(VideoFrames::packedStride(w), 8);
+        QCOMPARE(VideoFrames::packedHeight(h), 4);
+        QCOMPARE(VideoFrames::packedBytes(w, h), 8 * 4 + 2 * 4 * 2);
+        QByteArray out(VideoFrames::packedBytes(w, h), '\x01');
+        VideoFrames::packI420(planes, strides, w, h, reinterpret_cast<unsigned char *>(out.data()));
+        auto at = [&](int i) { return int(uchar(out.at(i))); };
+        QCOMPARE(at(0), 0);
+        QCOMPARE(at(4), 4);
+        QCOMPARE(at(5), 0);          // padding
+        QCOMPARE(at(8), 10);         // row 1 at the packed stride
+        QCOMPARE(at(3 * 8 + 4), 34);
+        QCOMPARE(at(32), 100);       // U from 8 * 4
+        QCOMPARE(at(32 + 2), 102);
+        QCOMPARE(at(32 + 3), 128);   // chroma padding is grey
+        QCOMPARE(at(32 + 4), 110);   // U row 1 at half the stride
+        QCOMPARE(at(40), 200);       // V after U
+        QCOMPARE(at(40 + 4 + 1), 211);
     }
 
     void turnAddresses()

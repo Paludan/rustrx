@@ -329,6 +329,19 @@ static const int kVoipAecFrameMs = 10;
 static const int kVoipAecTailMs = 300;
 // the far end's audio waits at most this long for the microphone's frames
 static const int kVoipAecQueueMs = 120;
+// video calls (0.8.9): what the camera gives (the sensor's landscape size,
+// turned upright after), how often a frame goes out, VP8's bitrate (bit/s)
+// and its key frames (in frames; the far end also asks for them); VP8's
+// payload type when we offer (Chrome's and nheko's 96)
+static const int kVoipVideoWidth = 640;
+static const int kVoipVideoHeight = 480;
+static const int kVoipVideoFps = 15;
+static const int kVoipVideoBitrate = 500000;
+static const int kVoipVideoKeyframeFrames = 45;
+static const int kVoipVideoPt = 96;
+// a video with no frame for this long counts as stopped (the far end
+// turned its camera off without saying so, or the link stalls)
+static const int kVoipVideoIdleMs = 2000;
 // a call's CPU keepalive is renewed this often until MCE names its period
 static const int kCallKeepAliveRenewMs = 60000;
 // calls only through the homeserver's relay (TURN): the peer never sees

@@ -525,7 +525,7 @@ pub(crate) enum Command {
 
 /// The legacy 1:1 call events (m.call.*) the UI may send and is given.
 /// Anything else through voip_send would be a way to post arbitrary events.
-pub(crate) const VOIP_TYPES: [&str; 7] = [
+pub(crate) const VOIP_TYPES: [&str; 9] = [
     "m.call.invite",
     "m.call.answer",
     "m.call.candidates",
@@ -533,6 +533,10 @@ pub(crate) const VOIP_TYPES: [&str; 7] = [
     "m.call.select_answer",
     "m.call.reject",
     "m.call.negotiate",
+    // a video call's camera off or on (0.8.9): the stable name, which
+    // Rustrx and today's Element send, and older Element's
+    "m.call.sdp_stream_metadata_changed",
+    "org.matrix.call.sdp_stream_metadata_changed",
 ];
 
 /// A whole number the UI may send as a JSON float (Qt's JSON goes through
@@ -893,7 +897,7 @@ mod tests {
         }
     }
 
-    /// Only the seven m.call.* types pass; voip_send must not become a way
+    /// Only the nine legacy call types pass; voip_send must not become a way
     /// to post any event (a state-looking name, a ring, a message).
     /// Planted-bug: `kind.starts_with("m.call.")` in `voip_type_allowed`.
     #[test]
@@ -902,7 +906,8 @@ mod tests {
             assert!(voip_type_allowed(t), "{t}");
         }
         for t in ["", "m.call", "m.call.", "m.call.member", "m.call.invite ", "M.call.invite", "m.room.message",
-                  "m.call.notify", "org.matrix.msc4075.rtc.notification", "m.call.invitex"] {
+                  "m.call.notify", "org.matrix.msc4075.rtc.notification", "m.call.invitex",
+                  "m.call.sdp_stream_metadata", "org.matrix.call.sdp_stream_metadata_changedx", "m.call.asserted_identity"] {
             assert!(!voip_type_allowed(t), "{t:?}");
         }
     }

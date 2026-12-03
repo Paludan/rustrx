@@ -311,7 +311,8 @@ public:
     Q_INVOKABLE int voipAccount() const { return m_voipKey; }
     // a classic call from the shown account: it is that account's call
     // from its first event on
-    Q_INVOKABLE void placeCall(const QString &roomId, const QString &invitee, const QString &name);
+    // video: a video call, our camera on from the start (0.8.9)
+    Q_INVOKABLE void placeCall(const QString &roomId, const QString &invitee, const QString &name, bool video = false);
     bool callDark() const;
     bool screenLocked() const;
     // a window (the call window, qml/pages/CallWindow.qml) shown full

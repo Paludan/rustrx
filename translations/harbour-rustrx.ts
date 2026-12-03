@@ -3086,6 +3086,11 @@
         <source>Is calling you</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-video-incoming">
+        <source>Video call</source>
+        <extracomment>the ringing call page&apos;s line under the caller&apos;s name: a classic call with video</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-voip-media-failed">
         <source>The microphone or speaker could not be used</source>
         <translation type="unfinished"></translation>
@@ -3104,6 +3109,11 @@
     </message>
     <message id="rustrx-me-voip-call">
         <source>Call</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-voip-video-call">
+        <source>Video call</source>
+        <extracomment>pulley entry beside the classic call: the same call with the camera on</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-swipe-hint">

@@ -12,7 +12,7 @@ QT += dbus multimedia network
 QT += gui-private
 # calls: GStreamer's webrtcbin (Voip.cpp)
 CONFIG += link_pkgconfig
-PKGCONFIG += gstreamer-1.0 gstreamer-sdp-1.0 gstreamer-webrtc-1.0 gstreamer-app-1.0 speexdsp
+PKGCONFIG += gstreamer-1.0 gstreamer-sdp-1.0 gstreamer-webrtc-1.0 gstreamer-app-1.0 gstreamer-video-1.0 speexdsp
 # where a call is heard (CallRoute.cpp)
 PKGCONFIG += libpulse
 # the old dconf settings, read once (DconfOld.h)
@@ -37,6 +37,7 @@ SOURCES += src/main.cpp \
     src/CallState.cpp \
     src/OtherPlayers.cpp \
     src/Voip.cpp \
+    src/VideoFrames.cpp \
     src/CallRoute.cpp \
     src/PrivateSettings.cpp
 
@@ -61,6 +62,7 @@ HEADERS += src/Rustrx.h \
     src/CallState.h \
     src/OtherPlayers.h \
     src/Voip.h \
+    src/VideoFrames.h \
     src/AecFrames.h \
     src/CallKeepAlive.h \
     src/CallRoute.h \

@@ -227,7 +227,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### 1:1 calls (legacy m.call.*; the call itself runs in the UI)
 | cmd | fields | answered by |
 |---|---|---|
-| `voip_send` | `room_id`, `type` (`m.call.invite`, `answer`, `candidates`, `hangup`, `select_answer`, `reject`, `negotiate`; anything else is an error), `content` (an object, the event's content) | `voip_sent` |
+| `voip_send` | `room_id`, `type` (`m.call.invite`, `answer`, `candidates`, `hangup`, `select_answer`, `reject`, `negotiate`, `sdp_stream_metadata_changed` (0.8.9, a video call's camera off or on), and `org.matrix.call.sdp_stream_metadata_changed` (older Element's name; received, never sent by Rustrx); anything else is an error), `content` (an object, the event's content) | `voip_sent` |
 | `turn_server` | | `turn_server` |
 
 ### Tests only

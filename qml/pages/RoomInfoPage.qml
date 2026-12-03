@@ -221,6 +221,17 @@ Page {
                     app.showVoip()
                 }
             }
+            // the same call with video, our camera on from the start (0.8.9)
+            MenuItem {
+                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
+                //: pulley entry beside the classic call: the same call with the camera on
+                //% "Video call"
+                text: qsTrId("rustrx-me-voip-video-call")
+                onClicked: {
+                    rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user, true)
+                    app.showVoip()
+                }
+            }
         }
 
         RemorsePopup { id: leaveRemorse }

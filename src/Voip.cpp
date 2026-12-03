@@ -21,6 +21,7 @@
 #include "GstGuard.h"
 #include "Keys.h"
 #include "Perf.h"
+#include "VideoFrames.h"
 
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -37,6 +38,7 @@
 #include <speex/speex_echo.h>
 #include <speex/speex_preprocess.h>
 #include <gst/sdp/sdp.h>
+#include <gst/video/video.h>
 #include <gst/webrtc/webrtc.h>
 
 namespace {
@@ -47,6 +49,52 @@ QString newId()
 }
 
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+
+// an int property whatever its GType (gst-droid's are ints or enums), def
+// when the element has none
+int intProperty(gpointer object, const char *name, int def)
+{
+    GParamSpec *spec = g_object_class_find_property(G_OBJECT_GET_CLASS(object), name);
+    if (!spec)
+        return def;
+    GValue value = G_VALUE_INIT, asInt = G_VALUE_INIT;
+    g_value_init(&value, spec->value_type);
+    g_object_get_property(G_OBJECT(object), name, &value);
+    g_value_init(&asInt, G_TYPE_INT);
+    int out = def;
+    if (G_VALUE_HOLDS_ENUM(&value))
+        out = g_value_get_enum(&value);
+    else if (g_value_transform(&value, &asInt))
+        out = g_value_get_int(&asInt);
+    g_value_unset(&value);
+    g_value_unset(&asInt);
+    return out;
+}
+
+// a property set only where the element has it (versions differ)
+void setIfThere(gpointer object, const char *name, gboolean on)
+{
+    if (object && g_object_class_find_property(G_OBJECT_GET_CLASS(object), name))
+        g_object_set(object, name, on, nullptr);
+}
+
+bool haveElement(const char *name)
+{
+    GstElementFactory *f = gst_element_factory_find(name);
+    if (f)
+        gst_object_unref(f);
+    return f != nullptr;
+}
+
+// the SDP's m-line sections, each from its "m=" on
+QStringList sections(const QString &sdp)
+{
+    static const QRegularExpression mline(QStringLiteral("^m="), QRegularExpression::MultilineOption);
+    QStringList out = sdp.split(mline);
+    if (!out.isEmpty())
+        out.removeFirst();
+    return out;
+}
 
 }
 
@@ -72,18 +120,110 @@ QString Voip::turnUrl(const QString &uri, const QString &user, const QString &pa
 QStringList Voip::mids(const QString &sdp)
 {
     QStringList out;
-    static const QRegularExpression mline(QStringLiteral("^m="), QRegularExpression::MultilineOption);
     static const QRegularExpression mid(QStringLiteral("^a=mid:(\\S+)"), QRegularExpression::MultilineOption);
-    const QStringList sections = sdp.split(mline);
-    for (int i = 1; i < sections.size(); ++i) {
-        const QRegularExpressionMatch m = mid.match(sections.at(i));
+    for (const QString &section : sections(sdp)) {
+        const QRegularExpressionMatch m = mid.match(section);
         out << (m.hasMatch() ? m.captured(1) : QString());
     }
     return out;
 }
 
+bool Voip::hasMedia(const QString &sdp, const QString &media)
+{
+    for (const QString &section : sections(sdp)) {
+        const QStringList head = section.section(QLatin1Char('\n'), 0, 0).trimmed().split(QLatin1Char(' '));
+        // port 0 refuses it, unless it rides on the bundle (max-bundle)
+        if (head.size() >= 2 && head.at(0) == media
+            && (head.at(1) != QLatin1String("0") || section.contains(QLatin1String("a=bundle-only"))))
+            return true;
+    }
+    return false;
+}
+
+int Voip::payloadType(const QString &sdp, const QString &media, const QString &codec)
+{
+    static const QRegularExpression rtpmap(QStringLiteral("^a=rtpmap:(\\d+) ([^/\\s]+)/"), QRegularExpression::MultilineOption);
+    for (const QString &section : sections(sdp)) {
+        if (section.section(QLatin1Char(' '), 0, 0) != media)
+            continue;
+        QRegularExpressionMatchIterator it = rtpmap.globalMatch(section);
+        while (it.hasNext()) {
+            const QRegularExpressionMatch m = it.next();
+            if (m.captured(2).compare(codec, Qt::CaseInsensitive) == 0)
+                return m.captured(1).toInt();
+        }
+        return -1;   // the first such m-line decides
+    }
+    return -1;
+}
+
+QString Voip::streamId(const QString &sdp)
+{
+    static const QRegularExpression msid(QStringLiteral("^a=msid:(\\S+)"), QRegularExpression::MultilineOption);
+    static const QRegularExpression ssrc(QStringLiteral("^a=ssrc:\\d+ msid:(\\S+)"), QRegularExpression::MultilineOption);
+    QRegularExpressionMatch m = msid.match(sdp);
+    if (!m.hasMatch())
+        m = ssrc.match(sdp);
+    return m.hasMatch() ? m.captured(1) : QString();
+}
+
+int Voip::metadataVideoMuted(const QVariantMap &content)
+{
+    for (const char *key : { "sdp_stream_metadata", "org.matrix.msc3077.sdp_stream_metadata" }) {
+        const QVariantMap streams = content.value(QLatin1String(key)).toMap();
+        for (const QVariant &v : streams) {
+            const QVariantMap s = v.toMap();
+            const QString purpose = s.value("purpose").toString();
+            if ((purpose.isEmpty() || purpose == QLatin1String("m.usermedia")) && s.contains("video_muted"))
+                return s.value("video_muted").toBool() ? 1 : 0;
+        }
+    }
+    return -1;
+}
+
+// webrtcbin names the stream only in a=ssrc lines (msid-16's old form);
+// browsers read a=msid (Firefox only that), and matrix-js-sdk looks the
+// stream id up in our metadata: each m-line with an ssrc msid and no
+// a=msid gets one, before its first a=ssrc line
+QString Voip::withMediaMsid(const QString &sdp)
+{
+    static const QRegularExpression ssrcMsid(QStringLiteral("^a=ssrc:\\d+ msid:(\\S+) (\\S+)"), QRegularExpression::MultilineOption);
+    QStringList lines = sdp.split(QStringLiteral("\r\n"));
+    int section = -1;
+    bool has = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &line = lines.at(i);
+        if (line.startsWith(QLatin1String("m="))) {
+            section = i;
+            has = false;
+        } else if (section >= 0 && line.startsWith(QLatin1String("a=msid:"))) {
+            has = true;
+        } else if (section >= 0 && !has) {
+            const QRegularExpressionMatch m = ssrcMsid.match(line);
+            if (m.hasMatch()) {
+                lines.insert(i, QStringLiteral("a=msid:%1 %2").arg(m.captured(1), m.captured(2)));
+                has = true;
+                ++i;
+            }
+        }
+    }
+    return lines.join(QStringLiteral("\r\n"));
+}
+
+const char *Voip::uprightMethod(int sensorOrientation)
+{
+    switch (((sensorOrientation % 360) + 360) % 360) {
+    case 90: return "clockwise";
+    case 180: return "rotate-180";
+    case 270: return "counterclockwise";
+    default: return "none";
+    }
+}
+
 Voip::Voip(QObject *parent) : QObject(parent)
 {
+    m_remoteFrames = new VideoFrames(this);
+    m_localFrames = new VideoFrames(this);
     m_candidateTimer.setSingleShot(true);
     m_candidateTimer.setInterval(Keys::kVoipCandidateBatchMs);
     connect(&m_candidateTimer, &QTimer::timeout, this, &Voip::flushCandidates);
@@ -137,6 +277,19 @@ Voip::~Voip()
         m_keepAlive->holdCpu(false);
 }
 
+QObject *Voip::remoteVideo() const { return m_remoteFrames; }
+QObject *Voip::localVideo() const { return m_localFrames; }
+
+bool Voip::canSwitchCamera() const
+{
+    static int have = -1;
+    if (have < 0) {
+        GstGuard::start();
+        have = haveElement("droidcamsrc") ? 1 : 0;
+    }
+    return have == 1;
+}
+
 QVariant Voip::version() const
 {
     return m_version.isValid() ? m_version : QVariant(QStringLiteral("1"));
@@ -168,6 +321,8 @@ void Voip::setMuted(bool on)
     m_muted = on;
     if (m_volume)
         g_object_set(m_volume, "mute", on ? TRUE : FALSE, nullptr);
+    // a video call's far end shows it (Element: the muted microphone)
+    sendMetadata();
     emit changed();
 }
 
@@ -188,6 +343,10 @@ QVariantMap Voip::status() const
              { "remote_candidates", m_candidatesAdded },
              { "remote_queued", m_remoteCandidates.size() },
              { "turn", m_turnUris.size() },
+             { "video", m_video }, { "camera", m_camera }, { "front_camera", m_frontCamera },
+             { "sends_video", m_sendsVideo }, { "negotiating", m_makingOffer },
+             { "remote_video_muted", m_remoteVideoMuted },
+             { "remote_frames", m_remoteFrames->frames() }, { "local_frames", m_localFrames->frames() },
              // the next call's test settings (tests: they last one call)
              { "test_tone", m_testTone }, { "aec", m_aec } };
 }
@@ -202,7 +361,7 @@ void Voip::send(const QString &type, QVariantMap content)
 
 // ---- starting a call ------------------------------------------------------
 
-void Voip::place(const QString &roomId, const QString &invitee, const QString &peerName)
+void Voip::place(const QString &roomId, const QString &invitee, const QString &peerName, bool video)
 {
     if (m_state != QLatin1String("idle")) {
         qInfo() << "voip: place refused, a call is going on";
@@ -219,6 +378,9 @@ void Voip::place(const QString &roomId, const QString &invitee, const QString &p
     m_offerer = true;
     m_endReason.clear();
     m_declinedElsewhere = false;
+    // a video call starts with the camera on, the front one
+    m_video = video;
+    m_camera = video;
     setState(QStringLiteral("outgoing"));
     m_waitingForTurn = true;
     emit command({ { "cmd", "turn_server" } });
@@ -232,11 +394,14 @@ void Voip::negotiateAsOfferer()
         finish(QStringLiteral("user_media_failed"), true, QStringLiteral("user_media_failed"));
 }
 
-void Voip::answer()
+void Voip::answer(bool camera)
 {
     if (m_state != QLatin1String("incoming"))
         return;
     m_inviteTimer.stop();
+    // our camera only when asked here: the notification's Answer and the
+    // stand-in's hand-over answer without it
+    m_camera = camera && m_video;
     m_partyId = newId();
     setState(QStringLiteral("connecting"));
     m_waitingForTurn = true;
@@ -365,6 +530,7 @@ void Voip::finish(const QString &reason, bool tellPeer, const QString &wireReaso
     // a test's tone or echo setting lasts one call (a tone left on made a
     // later real call send 440 Hz and play nothing)
     m_testTone = false;
+    m_testVideo = false;
     m_aec = true;
     setState(QStringLiteral("idle"));
     reset();
@@ -397,6 +563,13 @@ void Voip::reset()
     m_remoteTypes.clear();
     m_pairTypes.clear();
     m_pairLogged = false;
+    m_video = m_camera = m_remoteVideoMuted = false;
+    m_frontCamera = true;
+    m_sendsVideo = m_makingOffer = m_answerSent = false;
+    m_offerAsked.store(0);
+    m_videoPt = m_opusPt = 0;
+    m_localSdp.clear();
+    m_streamId.clear();
     if (m_muted || m_speaker) {
         m_muted = false;
         if (m_speaker) {
@@ -469,6 +642,7 @@ void Voip::takeRinging(const QVariantMap &invite)
     m_peerParty = invite.value("party_id").toString();
     m_version = invite.value("version");
     m_remoteOffer = invite.value("offer").toString();
+    m_video = hasMedia(m_remoteOffer, QStringLiteral("video"));
     m_peerName = invite.value("peer_name").toString();
     // bound to the caller as in the stand-in: others in the room cannot end it
     m_peerUser = invite.value("peer_user").toString();
@@ -556,6 +730,10 @@ void Voip::handleEvent(const QVariantMap &ev)
         m_peerUser = ev.value("sender").toString();
         m_version = c.value("version");
         m_remoteOffer = c.value("offer").toMap().value("sdp").toString();
+        // a video call: the offer has a video m-line (as nheko and Element
+        // tell; the stream metadata says only whether its camera is on)
+        m_video = hasMedia(m_remoteOffer, QStringLiteral("video"));
+        m_remoteVideoMuted = metadataVideoMuted(c) == 1;
         m_peerName = ev.value("sender_name").toString();
         m_endReason.clear();
         m_declinedElsewhere = false;
@@ -592,6 +770,7 @@ void Voip::handleEvent(const QVariantMap &ev)
         m_inviteTimer.stop();
         m_peerParty = party;
         m_peerUser = sender;
+        m_remoteVideoMuted = metadataVideoMuted(c) == 1;
         setState(QStringLiteral("connecting"));
         applyRemote(QStringLiteral("answer"), c.value("answer").toMap().value("sdp").toString());
         if (version().toString() == QLatin1String("1"))
@@ -610,6 +789,22 @@ void Voip::handleEvent(const QVariantMap &ev)
             finish(QStringLiteral("answered_elsewhere"), false);
         } else if (!own && (m_peerParty.isEmpty() || party.isEmpty() || party == m_peerParty))
             finish(QStringLiteral("hangup"), false);
+    } else if (type == QLatin1String("m.call.negotiate")) {
+        // a renegotiation (a camera added, or the answer to ours): the
+        // call's peer only, once the call is answered
+        if (own || (!m_peerParty.isEmpty() && !party.isEmpty() && party != m_peerParty))
+            return;
+        if (m_state == QLatin1String("connecting") || m_state == QLatin1String("connected"))
+            applyNegotiate(c);
+    } else if (type == QLatin1String("m.call.sdp_stream_metadata_changed")
+               || type == QLatin1String("org.matrix.call.sdp_stream_metadata_changed")) {
+        // the far end's camera off or on, without a renegotiation (Element)
+        const int muted = metadataVideoMuted(c);
+        if (!own && muted >= 0 && (muted == 1) != m_remoteVideoMuted) {
+            m_remoteVideoMuted = muted == 1;
+            qInfo() << "voip: the far end's camera" << (m_remoteVideoMuted ? "off" : "on");
+            emit changed();
+        }
     } else if (type == QLatin1String("m.call.reject")) {
         if (own && m_state == QLatin1String("incoming")) {
             m_declinedElsewhere = true;
@@ -628,6 +823,14 @@ bool Voip::startPipeline()
     GstGuard::start();
     m_pipeGen.ref();
     m_farLinked.store(0);
+    m_farVideoLinked.store(0);
+    // the answerer takes the offer's payload types (Firefox: Opus 109, VP8 120)
+    const int opus = m_offerer ? -1 : payloadType(m_remoteOffer, QStringLiteral("audio"), QStringLiteral("opus"));
+    m_opusPt = opus > 0 ? opus : 111;
+    const int vp8 = m_offerer ? -1 : payloadType(m_remoteOffer, QStringLiteral("video"), QStringLiteral("VP8"));
+    m_videoPt = vp8 > 0 ? vp8 : Keys::kVoipVideoPt;
+    if (m_streamId.isEmpty())
+        m_streamId = newId();
     const QString source = m_testTone
             ? QStringLiteral("audiotestsrc is-live=true wave=sine freq=%1 volume=0.3").arg(m_toneHz)
             : QStringLiteral("pulsesrc stream-properties=\"props,media.role=(string)phone\"");
@@ -643,8 +846,10 @@ bool Voip::startPipeline()
             "webrtcbin name=w bundle-policy=max-bundle latency=%1 "
             "%2 ! volume name=mic ! "
             "queue name=upq leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=%4 ! opusenc bitrate=%3 ! "
-            "rtpopuspay pt=111 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=111,clock-rate=48000 ! w.")
-            .arg(Keys::kVoipJitterMs).arg(mic).arg(Keys::kVoipOpusBitrate).arg(qint64(Keys::kVoipQueueMs) * 1000000);
+            "rtpopuspay pt=%5 ssrc=%6 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=%5,clock-rate=48000,"
+            "ssrc=(uint)%6 ! w.")
+            .arg(Keys::kVoipJitterMs).arg(mic).arg(Keys::kVoipOpusBitrate).arg(qint64(Keys::kVoipQueueMs) * 1000000)
+            .arg(m_opusPt).arg(g_random_int_range(1, G_MAXINT32));
     GError *err = nullptr;
     m_pipe = gst_parse_launch(desc.toUtf8().constData(), &err);
     if (m_pipe)
@@ -659,6 +864,12 @@ bool Voip::startPipeline()
     }
     m_webrtc = gst_bin_get_by_name(GST_BIN(m_pipe), "w");
     m_volume = gst_bin_get_by_name(GST_BIN(m_pipe), "mic");
+    // the microphone's pad (webrtcbin's first): one stream id for sound
+    // and picture, the key of sdp_stream_metadata
+    if (GstPad *audioPad = gst_element_get_static_pad(m_webrtc, "sink_0")) {
+        setPadMsid(audioPad);
+        gst_object_unref(audioPad);
+    }
     g_object_set(m_volume, "mute", m_muted ? TRUE : FALSE, nullptr);
     m_dropsUp.store(0);
     m_dropsDown.store(0);
@@ -707,6 +918,21 @@ bool Voip::startPipeline()
         }
     }
 
+    // a video call: our camera's sender, or only a receiver (an answer
+    // without our camera: the far end's video still comes)
+    if (m_video) {
+        bool sending = false;
+        if (m_camera) {
+            sending = addVideoSender();
+            if (!sending) {
+                qWarning() << "voip: the camera does not start, the call goes on without it";
+                m_camera = false;
+            }
+        }
+        if (!sending)
+            addVideoReceiver();
+    }
+
     g_signal_connect(m_webrtc, "on-negotiation-needed", G_CALLBACK(&Voip::onNegotiationNeeded), this);
     g_signal_connect(m_webrtc, "on-ice-candidate", G_CALLBACK(&Voip::onIceCandidateCb), this);
     g_signal_connect(m_webrtc, "pad-added", G_CALLBACK(&Voip::onPadAdded), this);
@@ -722,7 +948,8 @@ bool Voip::startPipeline()
         stopPipeline();
         return false;
     }
-    qInfo() << "voip: pipeline playing, test tone" << m_testTone << "TURN" << m_turnUris.size();
+    qInfo() << "voip: pipeline playing, test tone" << m_testTone << "TURN" << m_turnUris.size() << "video" << m_video
+            << "camera" << m_camera;
     return true;
 }
 
@@ -754,6 +981,11 @@ void Voip::stopPipeline()
     gst_object_unref(m_webrtc);
     gst_object_unref(m_pipe);
     m_pipe = m_webrtc = m_volume = nullptr;
+    // the bins went with the pipeline
+    m_camBin = m_encBin = nullptr;
+    m_sendsVideo = false;
+    m_remoteFrames->clear();
+    m_localFrames->clear();
 }
 
 void Voip::applyRemote(const QString &type, const QString &sdp)
@@ -831,6 +1063,386 @@ void Voip::flushCandidates()
     m_localCandidates.clear();
 }
 
+// ---- video ----------------------------------------------------------------
+
+// the RTP caps of our VP8: the payload type, and key frames on request
+// (PLI, FIR) so one lost key frame does not freeze the far end's picture
+// A sender's caps carry its SSRC: webrtcbin writes the a=ssrc lines with
+// our stream id (msid) from them, also into an answer made before the
+// first buffer (without them Element would not find our stream's metadata
+// and drop the stream).
+static GstCaps *vp8Caps(int pt, guint ssrc = 0)
+{
+    QString text = QStringLiteral("application/x-rtp,media=video,encoding-name=VP8,payload=%1,clock-rate=90000,"
+                                  "rtcp-fb-nack-pli=(boolean)true,rtcp-fb-ccm-fir=(boolean)true").arg(pt);
+    if (ssrc)
+        text += QStringLiteral(",ssrc=(uint)%1").arg(ssrc);
+    return gst_caps_from_string(text.toUtf8().constData());
+}
+
+void Voip::setPadMsid(GstPad *pad) const
+{
+    if (pad && g_object_class_find_property(G_OBJECT_GET_CLASS(pad), "msid"))
+        g_object_set(pad, "msid", m_streamId.toUtf8().constData(), nullptr);
+}
+
+// The encoder's part: what the camera gives goes (a frame at most waiting,
+// older ones dropped, so a slow phone drops frames instead of falling
+// behind) through VP8 to webrtcbin, and beside it to our own preview. The
+// camera itself is added by addCamera(), and taken out while it is off.
+bool Voip::addVideoSender()
+{
+    const guint ssrc = g_random_int_range(1, G_MAXINT32);
+    const QString desc = QStringLiteral(
+            "tee name=vt allow-not-linked=true "
+            "vt. ! queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! videoconvert ! "
+            "video/x-raw,format=I420 ! vp8enc name=venc deadline=1 cpu-used=8 end-usage=cbr target-bitrate=%1 "
+            "lag-in-frames=0 error-resilient=default keyframe-max-dist=%2 threads=2 ! "
+            "rtpvp8pay pt=%3 ssrc=%4 picture-id-mode=15-bit mtu=1200 ! capsfilter name=vcaps "
+            "vt. ! queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! videoconvert ! "
+            "video/x-raw,format=I420 ! appsink name=preview emit-signals=true sync=false async=false max-buffers=1 drop=true")
+            .arg(Keys::kVoipVideoBitrate).arg(Keys::kVoipVideoKeyframeFrames).arg(m_videoPt).arg(ssrc);
+    GError *err = nullptr;
+    GstElement *bin = gst_parse_bin_from_description(desc.toUtf8().constData(), TRUE, &err);
+    if (err) {
+        qWarning() << "voip: video sender:" << err->message;
+        g_error_free(err);
+        if (bin)
+            gst_object_unref(bin);
+        return false;
+    }
+    GstCaps *caps = vp8Caps(m_videoPt, ssrc);
+    GstElement *filter = gst_bin_get_by_name(GST_BIN(bin), "vcaps");
+    g_object_set(filter, "caps", caps, nullptr);
+    gst_object_unref(filter);
+    GstElement *preview = gst_bin_get_by_name(GST_BIN(bin), "preview");
+    g_signal_connect(preview, "new-sample", G_CALLBACK(&Voip::onLocalFrame), this);
+    gst_object_unref(preview);
+    gst_bin_add(GST_BIN(m_pipe), bin);
+    // with caps: an existing video transceiver that may send takes it
+    // (a renegotiation); else webrtcbin makes one
+    GstPadTemplate *templ = gst_element_class_get_pad_template(GST_ELEMENT_GET_CLASS(m_webrtc), "sink_%u");
+    GstPad *sink = gst_element_request_pad(m_webrtc, templ, nullptr, caps);
+    gst_caps_unref(caps);
+    GstPad *src = gst_element_get_static_pad(bin, "src");
+    const bool linked = sink && src && gst_pad_link(src, sink) == GST_PAD_LINK_OK;
+    if (sink) {
+        setPadMsid(sink);
+        gst_object_unref(sink);
+    }
+    if (src)
+        gst_object_unref(src);
+    if (!linked) {
+        qWarning() << "voip: the video sender does not link";
+        gst_element_set_state(bin, GST_STATE_NULL);
+        gst_bin_remove(GST_BIN(m_pipe), bin);
+        return false;
+    }
+    m_encBin = bin;
+    // its sink does not preroll (async=false): added to a call that runs,
+    // it must not take the pipeline back to paused while it waits
+    if (GST_STATE(m_pipe) >= GST_STATE_PAUSED)
+        gst_element_sync_state_with_parent(bin);
+    m_sendsVideo = true;
+    if (m_camera && !addCamera()) {
+        m_camera = false;
+        qWarning() << "voip: the camera does not start";
+    }
+    return true;
+}
+
+// The camera, upright: droidcamsrc's viewfinder (what Jolla's camera uses
+// on hybris phones, 640x480 NV21 on the C2 and the jp26), turned by the
+// sensor's orientation; v4l2src elsewhere (mainline), as it comes; a test
+// picture in tests.
+bool Voip::addCamera()
+{
+    if (!m_encBin || m_camBin)
+        return m_camBin != nullptr;
+    const bool droid = !m_testVideo && canSwitchCamera();
+    const QString rate = QStringLiteral("videorate drop-only=true max-rate=%1").arg(Keys::kVoipVideoFps);
+    QString desc;
+    if (m_testVideo)
+        desc = QStringLiteral("videotestsrc is-live=true pattern=ball ! video/x-raw,width=%2,height=%1,framerate=%3/1 ! identity")
+                       .arg(Keys::kVoipVideoWidth).arg(Keys::kVoipVideoHeight).arg(Keys::kVoipVideoFps);
+    else if (droid)
+        desc = QStringLiteral("droidcamsrc name=cam mode=2 ! video/x-raw,width=%1,height=%2 ! %3 ! videoflip name=turn")
+                       .arg(Keys::kVoipVideoWidth).arg(Keys::kVoipVideoHeight).arg(rate);
+    else
+        desc = QStringLiteral("v4l2src ! videoconvert ! videoscale ! video/x-raw,width=%1,height=%2 ! %3")
+                       .arg(Keys::kVoipVideoWidth).arg(Keys::kVoipVideoHeight).arg(rate);
+    GError *err = nullptr;
+    GstElement *bin = gst_parse_bin_from_description(desc.toUtf8().constData(), TRUE, &err);
+    if (err) {
+        qWarning() << "voip: camera:" << err->message;
+        g_error_free(err);
+        if (bin)
+            gst_object_unref(bin);
+        return false;
+    }
+    gst_object_ref_sink(bin);
+    // closing the camera must not end the encoder's part: droidcamsrc
+    // sends end-of-stream as it stops, and after one the encoder and the
+    // preview take nothing more (the camera on again stayed dark)
+    if (GstPad *out = gst_element_get_static_pad(bin, "src")) {
+        gst_pad_add_probe(out, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, reinterpret_cast<GstPadProbeCallback>(&Voip::dropEos), nullptr, nullptr);
+        gst_object_unref(out);
+    }
+    if (droid) {
+        // the device for front or back (gst-droid: 0 is usually the back
+        // one); opened here to read which way it faces and is mounted
+        GstElement *cam = gst_bin_get_by_name(GST_BIN(bin), "cam");
+        int device = m_frontCamera ? 1 : 0, facing = -1, orientation = 0;
+        bool open = false;
+        for (int attempt = 0; attempt < 2 && !open; ++attempt) {
+            g_object_set(cam, "camera-device", device, nullptr);
+            if (gst_element_set_state(cam, GST_STATE_READY) == GST_STATE_CHANGE_FAILURE)
+                break;
+            facing = intProperty(cam, "sensor-direction", -1);
+            orientation = intProperty(cam, "sensor-orientation", 0);
+            if (attempt == 0 && facing >= 0 && (facing == 1) != m_frontCamera) {
+                gst_element_set_state(cam, GST_STATE_NULL);
+                device = 1 - device;
+                continue;
+            }
+            open = true;
+        }
+        gst_object_unref(cam);
+        if (!open) {
+            qWarning() << "voip: the camera does not open";
+            gst_element_set_state(bin, GST_STATE_NULL);
+            gst_object_unref(bin);
+            return false;
+        }
+        GstElement *turn = gst_bin_get_by_name(GST_BIN(bin), "turn");
+        gst_util_set_object_arg(G_OBJECT(turn), "method", uprightMethod(orientation));
+        gst_object_unref(turn);
+        qInfo() << "voip: camera" << device << (facing == 1 ? "front" : facing == 0 ? "back" : "?")
+                << "orientation" << orientation;
+    }
+    gst_bin_add(GST_BIN(m_pipe), bin);
+    if (!gst_element_link(bin, m_encBin)) {
+        qWarning() << "voip: the camera does not link";
+        gst_element_set_state(bin, GST_STATE_NULL);
+        gst_bin_remove(GST_BIN(m_pipe), bin);
+        gst_object_unref(bin);
+        return false;
+    }
+    gst_object_unref(bin);   // the pipeline holds it
+    m_camBin = bin;
+    if (GST_STATE(m_pipe) >= GST_STATE_PAUSED) {
+        gst_element_sync_state_with_parent(bin);
+        // a fresh picture starts with a key frame
+        GstElement *enc = gst_bin_get_by_name(GST_BIN(m_encBin), "venc");
+        if (enc) {
+            gst_element_send_event(enc, gst_video_event_new_upstream_force_key_unit(GST_CLOCK_TIME_NONE, TRUE, 0));
+            gst_object_unref(enc);
+        }
+    }
+    return true;
+}
+
+// the camera closed (off, or switching): the encoder waits for the next
+void Voip::removeCamera()
+{
+    if (!m_camBin)
+        return;
+    // cut off before it closes: whatever the camera still sends (a flush,
+    // an end-of-stream) must not reach the encoder, whose way to webrtcbin
+    // shares the call's transport with the sound (a flush from a closing
+    // droidcamsrc stopped the sound out and kept the next camera dark)
+    if (GstPad *out = gst_element_get_static_pad(m_camBin, "src")) {
+        gst_pad_add_probe(out, GstPadProbeType(GST_PAD_PROBE_TYPE_DATA_DOWNSTREAM),
+                          reinterpret_cast<GstPadProbeCallback>(&Voip::dropAll), nullptr, nullptr);
+        gst_object_unref(out);
+    }
+    gst_element_unlink(m_camBin, m_encBin);
+    gst_element_set_state(m_camBin, GST_STATE_NULL);
+    gst_bin_remove(GST_BIN(m_pipe), m_camBin);
+    m_camBin = nullptr;
+    m_localFrames->clear();
+}
+
+GstWebRTCRTPTransceiver *Voip::videoTransceiver() const
+{
+    if (!m_webrtc)
+        return nullptr;
+    GArray *all = nullptr;
+    g_signal_emit_by_name(m_webrtc, "get-transceivers", &all);
+    GstWebRTCRTPTransceiver *found = nullptr;
+    for (guint i = 0; all && i < all->len && !found; ++i) {
+        GstWebRTCRTPTransceiver *t = g_array_index(all, GstWebRTCRTPTransceiver *, i);
+        if (intProperty(t, "kind", -1) == GST_WEBRTC_KIND_VIDEO)
+            found = GST_WEBRTC_RTP_TRANSCEIVER(gst_object_ref(t));
+    }
+    if (all)
+        g_array_unref(all);
+    return found;
+}
+
+// the far end's video without ours: a transceiver that only receives VP8
+void Voip::addVideoReceiver()
+{
+    GstCaps *caps = vp8Caps(m_videoPt);
+    GstWebRTCRTPTransceiver *t = nullptr;
+    g_signal_emit_by_name(m_webrtc, "add-transceiver", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY, caps, &t);
+    gst_caps_unref(caps);
+    if (t)
+        gst_object_unref(t);
+}
+
+// The camera on or off. Off closes the camera and tells the far end
+// (m.call.sdp_stream_metadata_changed, as Element does; the sender stays,
+// so on again needs no renegotiation). On where we had no sender yet (an
+// answer without our camera) adds it: a renegotiation, m.call.negotiate.
+void Voip::setCamera(bool on)
+{
+    if (on == m_camera || !m_video)
+        return;
+    if (!m_pipe) {
+        m_camera = on;
+        emit changed();
+        return;
+    }
+    if (!on) {
+        m_camera = false;
+        removeCamera();
+        qInfo() << "voip: camera off";
+        sendMetadata();
+        emit changed();
+        return;
+    }
+    if (m_sendsVideo) {
+        m_camera = addCamera();
+        qInfo() << "voip: camera on" << m_camera;
+        sendMetadata();
+        emit changed();
+        return;
+    }
+    if (m_makingOffer)
+        return;
+    GstWebRTCRTPTransceiver *t = videoTransceiver();
+    if (!t) {
+        qWarning() << "voip: no video transceiver to send on";
+        return;
+    }
+    GstCaps *caps = vp8Caps(m_videoPt);
+    g_object_set(t, "direction", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV, "codec-preferences", caps, nullptr);
+    gst_caps_unref(caps);
+    m_camera = true;
+    if (!addVideoSender()) {
+        g_object_set(t, "direction", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY, nullptr);
+        m_camera = false;
+    }
+    gst_object_unref(t);
+    if (m_sendsVideo) {
+        qInfo() << "voip: camera on, renegotiating";
+        offerAgain();
+    }
+    emit changed();
+}
+
+void Voip::switchCamera()
+{
+    if (!canSwitchCamera())
+        return;
+    m_frontCamera = !m_frontCamera;
+    if (m_camBin) {
+        removeCamera();
+        if (!addCamera()) {
+            // the other one does not open: back to the one that did
+            m_frontCamera = !m_frontCamera;
+            if (!addCamera()) {
+                m_camera = false;
+                sendMetadata();
+            }
+        }
+    }
+    emit changed();
+}
+
+void Voip::offerAgain()
+{
+    m_makingOffer = true;
+    GstPromise *p = gst_promise_new_with_change_func(&Voip::onNegotiateReply, this, nullptr);
+    g_signal_emit_by_name(m_webrtc, "create-offer", nullptr, p);
+}
+
+void Voip::insertMetadata(QVariantMap &content) const
+{
+    if (!m_video)
+        return;
+    const QString id = streamId(m_localSdp);
+    if (id.isEmpty())
+        return;
+    // only where every m-line we send on names it: Element drops a stream
+    // whose id its metadata lacks, sound included
+    for (const QString &section : sections(m_localSdp)) {
+        const bool sends = section.contains(QLatin1String("a=sendrecv")) || section.contains(QLatin1String("a=sendonly"));
+        if (sends && !section.contains(QStringLiteral("msid:") + id)) {
+            qInfo() << "voip: an m-line we send on has no stream id, no stream metadata";
+            return;
+        }
+    }
+    const QVariantMap streams{ { id, QVariantMap{ { "purpose", "m.usermedia" }, { "audio_muted", m_muted },
+                                                  { "video_muted", !m_camera } } } };
+    // the stable key, and MSC3077's for older Element
+    content.insert("sdp_stream_metadata", streams);
+    content.insert("org.matrix.msc3077.sdp_stream_metadata", streams);
+}
+
+void Voip::sendMetadata()
+{
+    if (!m_video || !m_pipe || (m_state != QLatin1String("connecting") && m_state != QLatin1String("connected")))
+        return;
+    QVariantMap content;
+    insertMetadata(content);
+    if (!content.isEmpty())
+        send(QStringLiteral("m.call.sdp_stream_metadata_changed"), content);
+}
+
+// The far end's renegotiation, or its answer to ours. Two offers crossing:
+// the caller's goes on, the callee rolls its own back and answers (the
+// spec's polite and impolite sides, as matrix-js-sdk has them).
+void Voip::applyNegotiate(const QVariantMap &c)
+{
+    const QVariantMap d = c.value("description").toMap();
+    const QString kind = d.value("type").toString();
+    const QString sdp = d.value("sdp").toString();
+    const int muted = metadataVideoMuted(c);
+    if (muted >= 0)
+        m_remoteVideoMuted = muted == 1;
+    if (kind == QLatin1String("offer")) {
+        if (m_makingOffer) {
+            if (m_offerer) {
+                qInfo() << "voip: a renegotiation crossed ours, ours goes on";
+                return;
+            }
+            qInfo() << "voip: a renegotiation crossed ours, ours rolled back";
+            GstSDPMessage *empty = nullptr;
+            gst_sdp_message_new(&empty);
+            GstWebRTCSessionDescription *back = gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_ROLLBACK, empty);
+            g_signal_emit_by_name(m_webrtc, "set-local-description", back, nullptr);
+            gst_webrtc_session_description_free(back);
+            m_makingOffer = false;
+        }
+        if (!m_video && hasMedia(sdp, QStringLiteral("video"))) {
+            // the far end adds video to a call that had none: it is
+            // received, our camera stays off until asked
+            m_video = true;
+            const int pt = payloadType(sdp, QStringLiteral("video"), QStringLiteral("VP8"));
+            m_videoPt = pt > 0 ? pt : Keys::kVoipVideoPt;
+        }
+        qInfo() << "voip: renegotiation offered, video" << hasMedia(sdp, QStringLiteral("video"));
+        applyRemote(QStringLiteral("offer"), sdp);
+    } else if (kind == QLatin1String("answer") && m_makingOffer) {
+        m_makingOffer = false;
+        qInfo() << "voip: renegotiation answered";
+        applyRemote(QStringLiteral("answer"), sdp);
+    }
+    emit changed();
+}
+
 // ---- GStreamer's callbacks (its threads) ----------------------------------
 
 void Voip::onNegotiationNeeded(GstElement *webrtc, void *self)
@@ -838,6 +1450,10 @@ void Voip::onNegotiationNeeded(GstElement *webrtc, void *self)
     Voip *v = static_cast<Voip *>(self);
     if (!v->m_offerer)
         return;   // the answerer waits for the offer
+    // the invite's offer once (an audio and a video pad may each ask);
+    // later offers are renegotiations, made by offerAgain()
+    if (!v->m_offerAsked.testAndSetOrdered(0, 1))
+        return;
     GstPromise *p = gst_promise_new_with_change_func(&Voip::onOfferReply, self, nullptr);
     g_signal_emit_by_name(webrtc, "create-offer", nullptr, p);
 }
@@ -865,6 +1481,13 @@ void Voip::onOfferReply(GstPromise *promise, void *self)
     Voip *v = static_cast<Voip *>(self);
     const QString sdp = takeDescription(promise, "offer", v->m_webrtc);
     QMetaObject::invokeMethod(v, "onOfferCreated", Qt::QueuedConnection, Q_ARG(QString, sdp), Q_ARG(int, v->m_pipeGen.load()));
+}
+
+void Voip::onNegotiateReply(GstPromise *promise, void *self)
+{
+    Voip *v = static_cast<Voip *>(self);
+    const QString sdp = takeDescription(promise, "offer", v->m_webrtc);
+    QMetaObject::invokeMethod(v, "onNegotiateCreated", Qt::QueuedConnection, Q_ARG(QString, sdp), Q_ARG(int, v->m_pipeGen.load()));
 }
 
 void Voip::onAnswerReply(GstPromise *promise, void *self)
@@ -919,6 +1542,25 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
     if (GST_PAD_DIRECTION(pad) != GST_PAD_SRC)
         return;
     GstCaps *caps = gst_pad_get_current_caps(pad);
+    // video by its caps, or by its transceiver's kind where it has none yet
+    bool video = false;
+    if (caps && gst_caps_get_size(caps) > 0) {
+        const gchar *media = gst_structure_get_string(gst_caps_get_structure(caps, 0), "media");
+        video = media && g_ascii_strcasecmp(media, "video") == 0;
+    } else if (g_object_class_find_property(G_OBJECT_GET_CLASS(pad), "transceiver")) {
+        GstWebRTCRTPTransceiver *t = nullptr;
+        g_object_get(pad, "transceiver", &t, nullptr);
+        if (t) {
+            video = intProperty(t, "kind", -1) == GST_WEBRTC_KIND_VIDEO;
+            gst_object_unref(t);
+        }
+    }
+    if (video) {
+        linkFarVideo(v, pad, caps);
+        if (caps)
+            gst_caps_unref(caps);
+        return;
+    }
     // without caps yet, the first pad as before
     const bool audio = caps ? isFarAudio(caps) : true;
     if (caps)
@@ -988,6 +1630,96 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
     gst_object_unref(sinkPad);
     if (!v->m_testTone)
         QMetaObject::invokeMethod(v, "farAudioStarted", Qt::QueuedConnection);
+}
+
+// The far end's video: VP8 (or H.264 where the far end sends that and the
+// phone has a decoder), decoded to I420 for its VideoOutput. Waiting for a
+// key frame and asking for one after a loss, so a lost one shows as a
+// short pause instead of a broken picture. One stream; another goes to a
+// fakesink.
+void Voip::linkFarVideo(Voip *v, GstPad *pad, const GstCaps *caps)
+{
+    const gchar *enc = caps && gst_caps_get_size(caps) > 0
+            ? gst_structure_get_string(gst_caps_get_structure(caps, 0), "encoding-name") : nullptr;
+    const bool h264 = enc && g_ascii_strcasecmp(enc, "H264") == 0;
+    QString decode;
+    if (h264 && haveElement("avdec_h264"))
+        decode = QStringLiteral("rtph264depay name=depay ! h264parse ! avdec_h264");
+    else if (!enc || g_ascii_strcasecmp(enc, "VP8") == 0)
+        decode = QStringLiteral("rtpvp8depay name=depay ! vp8dec threads=2");
+    GstElement *bin = nullptr;
+    if (!decode.isEmpty() && v->m_farVideoLinked.testAndSetOrdered(0, 1)) {
+        const QString desc = QStringLiteral("queue ! %1 ! videoconvert ! video/x-raw,format=I420 ! "
+                                            "appsink name=farvideo emit-signals=true sync=false async=false max-buffers=1 drop=true")
+                .arg(decode);
+        GError *err = nullptr;
+        bin = gst_parse_bin_from_description(desc.toUtf8().constData(), TRUE, &err);
+        if (err) {
+            qWarning() << "voip: far video:" << err->message;
+            g_error_free(err);
+            if (bin)
+                gst_object_unref(bin);
+            bin = nullptr;
+        }
+    }
+    if (!bin) {
+        qInfo() << "voip: a video stream from the far end not shown," << (enc ? enc : "no caps");
+        GstElement *drop = gst_element_factory_make("fakesink", nullptr);
+        if (!drop)
+            return;
+        g_object_set(drop, "sync", FALSE, "async", FALSE, nullptr);
+        gst_bin_add(GST_BIN(v->m_pipe), drop);
+        gst_element_sync_state_with_parent(drop);
+        GstPad *dropPad = gst_element_get_static_pad(drop, "sink");
+        gst_pad_link(pad, dropPad);
+        gst_object_unref(dropPad);
+        return;
+    }
+    GstElement *depay = gst_bin_get_by_name(GST_BIN(bin), "depay");
+    setIfThere(depay, "request-keyframe", TRUE);
+    setIfThere(depay, "wait-for-keyframe", TRUE);
+    gst_object_unref(depay);
+    GstElement *sink = gst_bin_get_by_name(GST_BIN(bin), "farvideo");
+    g_signal_connect(sink, "new-sample", G_CALLBACK(&Voip::onRemoteFrame), v);
+    gst_object_unref(sink);
+    gst_bin_add(GST_BIN(v->m_pipe), bin);
+    gst_element_sync_state_with_parent(bin);
+    GstPad *sinkPad = gst_element_get_static_pad(bin, "sink");
+    if (gst_pad_link(pad, sinkPad) != GST_PAD_LINK_OK)
+        qWarning() << "voip: the far end's video does not link";
+    gst_object_unref(sinkPad);
+    qInfo() << "voip: the far end's video," << (h264 ? "H.264" : "VP8");
+}
+
+int Voip::dropAll(GstPad *, GstPadProbeInfo *, void *)
+{
+    return GST_PAD_PROBE_DROP;
+}
+
+int Voip::dropEos(GstPad *, GstPadProbeInfo *info, void *)
+{
+    GstEvent *ev = GST_PAD_PROBE_INFO_EVENT(info);
+    return ev && GST_EVENT_TYPE(ev) == GST_EVENT_EOS ? GST_PAD_PROBE_DROP : GST_PAD_PROBE_OK;
+}
+
+int Voip::onRemoteFrame(GstElement *sink, void *self)
+{
+    GstSample *sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
+    if (sample) {
+        static_cast<Voip *>(self)->m_remoteFrames->push(sample);
+        gst_sample_unref(sample);
+    }
+    return GST_FLOW_OK;
+}
+
+int Voip::onLocalFrame(GstElement *sink, void *self)
+{
+    GstSample *sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
+    if (sample) {
+        static_cast<Voip *>(self)->m_localFrames->push(sample);
+        gst_sample_unref(sample);
+    }
+    return GST_FLOW_OK;
 }
 
 // ---- echo cancelling (Speex), on GStreamer's threads ---------------------
@@ -1217,11 +1949,15 @@ void Voip::onOfferCreated(const QString &sdp, int gen)
         return;
     }
     // webrtcbin should gather only relays then; what it finds anyway stays here
-    const QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_video)
+        out = withMediaMsid(out);
+    m_localSdp = out;
     QVariantMap content{ { "lifetime", m_inviteLifetime },
                          { "offer", QVariantMap{ { "type", "offer" }, { "sdp", out } } } };
     if (!m_invitee.isEmpty())
         content.insert("invitee", m_invitee);
+    insertMetadata(content);
     send(QStringLiteral("m.call.invite"), content);
     // the far end rings for the lifetime from the invite's server time; an
     // answer sent in time may arrive a little later
@@ -1246,18 +1982,60 @@ void Voip::handleSent(const QVariantMap &ev)
     }
 }
 
+// our answer: the call's (m.call.answer), or later one to the far end's
+// renegotiation (m.call.negotiate)
 void Voip::onAnswerCreated(const QString &sdp, int gen)
 {
     if (gen != m_pipeGen.load())
         return;
-    if (m_state != QLatin1String("connecting"))
+    if (m_state != QLatin1String("connecting") && m_state != QLatin1String("connected"))
         return;
+    const bool first = !m_offerer && !m_answerSent;
     if (sdp.isEmpty()) {
-        finish(QStringLiteral("ice_failed"), true, QStringLiteral("ice_failed"));
+        if (first)
+            finish(QStringLiteral("ice_failed"), true, QStringLiteral("ice_failed"));
+        else
+            qWarning() << "voip: no answer to the renegotiation";
         return;
     }
-    const QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
-    send(QStringLiteral("m.call.answer"), { { "answer", QVariantMap{ { "type", "answer" }, { "sdp", out } } } });
+    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_video)
+        out = withMediaMsid(out);
+    m_localSdp = out;
+    QVariantMap content;
+    insertMetadata(content);
+    if (first) {
+        m_answerSent = true;
+        content.insert("answer", QVariantMap{ { "type", "answer" }, { "sdp", out } });
+        send(QStringLiteral("m.call.answer"), content);
+    } else {
+        content.insert("description", QVariantMap{ { "type", "answer" }, { "sdp", out } });
+        content.insert("lifetime", m_inviteLifetime);
+        send(QStringLiteral("m.call.negotiate"), content);
+    }
+}
+
+// our renegotiation's offer (the camera added)
+void Voip::onNegotiateCreated(const QString &sdp, int gen)
+{
+    if (gen != m_pipeGen.load())
+        return;
+    if (m_state != QLatin1String("connecting") && m_state != QLatin1String("connected"))
+        return;
+    if (sdp.isEmpty()) {
+        qWarning() << "voip: no offer for the renegotiation";
+        m_makingOffer = false;
+        emit changed();
+        return;
+    }
+    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_video)
+        out = withMediaMsid(out);
+    m_localSdp = out;
+    QVariantMap content{ { "description", QVariantMap{ { "type", "offer" }, { "sdp", out } } },
+                         { "lifetime", m_inviteLifetime } };
+    insertMetadata(content);
+    send(QStringLiteral("m.call.negotiate"), content);
 }
 
 void Voip::onIceCandidate(int mline, const QString &candidate, int gen)
@@ -1335,6 +2113,8 @@ void Voip::onStats(int packetsIn, int packetsOut, const QString &pair, int gen)
     m_packetsOut = packetsOut;
     qInfo() << "voip: packets in" << packetsIn << "out" << packetsOut << "dropped up" << m_dropsUp.load()
             << "down" << m_dropsDown.load() << "mic gaps" << m_micGaps.load() << "warnings" << m_warnings;
+    if (m_video)
+        qInfo() << "voip: video frames in" << m_remoteFrames->frames() << "camera" << m_localFrames->frames();
 }
 
 void Voip::onMediaError(const QString &what, int gen)

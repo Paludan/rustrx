@@ -32,12 +32,15 @@
 typedef struct _GstElement GstElement;
 typedef struct _GstPromise GstPromise;
 typedef struct _GstPad GstPad;
+typedef struct _GstPadProbeInfo GstPadProbeInfo;
 typedef struct _GstBus GstBus;
 typedef struct _GstMessage GstMessage;
 typedef struct _GstCaps GstCaps;
+typedef struct _GstWebRTCRTPTransceiver GstWebRTCRTPTransceiver;
 typedef struct SpeexEchoState_ SpeexEchoState;
 typedef struct SpeexPreprocessState_ SpeexPreprocessState;
 class CallKeepAlive;
+class VideoFrames;
 
 // One-to-one calls the classic Matrix way (m.call.invite, answer,
 // candidates, select_answer, hangup, reject; VoIP version 1), with
@@ -47,8 +50,9 @@ class CallKeepAlive;
 // any message. The core only carries them ("voip_send" out, "voip" in)
 // and fetches the server's TURN credentials; the call itself is here.
 //
-// One call at a time. Audio only for now: Opus from the microphone, played
-// back on the phone's call route.
+// One call at a time: Opus from the microphone, played back on the
+// phone's call route; in a video call (0.8.9) also VP8 from the camera and
+// the far end's video into a VideoOutput (VideoFrames).
 class Voip : public QObject
 {
     Q_OBJECT
@@ -69,6 +73,21 @@ class Voip : public QObject
     // the call came in a room whose "Ring me in this room" is off (the
     // core's `ring`): its notification only, with no ringtone and no call page
     Q_PROPERTY(bool quiet READ quiet NOTIFY changed)
+    // a video call: the invite or a renegotiation has a video m-line
+    Q_PROPERTY(bool video READ video NOTIFY changed)
+    // our camera sends (in a video call only); off closes the camera
+    Q_PROPERTY(bool camera READ camera WRITE setCamera NOTIFY changed)
+    // the front camera (the start of every call), else the back one
+    Q_PROPERTY(bool frontCamera READ frontCamera NOTIFY changed)
+    // the phone has a camera we can switch (droidcamsrc): front and back
+    Q_PROPERTY(bool canSwitchCamera READ canSwitchCamera CONSTANT)
+    // the far end said its camera is off (sdp_stream_metadata)
+    Q_PROPERTY(bool remoteVideoMuted READ remoteVideoMuted NOTIFY changed)
+    // a renegotiation of ours waits for its answer: the camera button waits too
+    Q_PROPERTY(bool negotiating READ negotiating NOTIFY changed)
+    // VideoOutput sources: the far end's video and our own camera
+    Q_PROPERTY(QObject *remoteVideo READ remoteVideo CONSTANT)
+    Q_PROPERTY(QObject *localVideo READ localVideo CONSTANT)
 
 public:
     explicit Voip(QObject *parent = nullptr);
@@ -84,6 +103,17 @@ public:
     qint64 connectedAt() const { return m_connectedAt; }
     QString endReason() const { return m_endReason; }
     bool quiet() const { return m_quiet; }
+    bool video() const { return m_video; }
+    bool camera() const { return m_camera; }
+    void setCamera(bool on);
+    bool frontCamera() const { return m_frontCamera; }
+    bool canSwitchCamera() const;
+    bool remoteVideoMuted() const { return m_remoteVideoMuted; }
+    bool negotiating() const { return m_makingOffer; }
+    QObject *remoteVideo() const;
+    QObject *localVideo() const;
+    VideoFrames *remoteFrames() const { return m_remoteFrames; }
+    VideoFrames *localFrames() const { return m_localFrames; }
     // the last call ended as "answered_elsewhere" because another device of
     // ours declined it (a reject or hangup), not answered it: a missed call
     Q_INVOKABLE bool declinedElsewhere() const { return m_declinedElsewhere; }
@@ -91,14 +121,21 @@ public:
     void setOwnUserId(const QString &id) { m_ownUserId = id; }
 
     // call someone in a room (a direct chat: invitee is the other person)
-    Q_INVOKABLE void place(const QString &roomId, const QString &invitee, const QString &peerName);
-    Q_INVOKABLE void answer();
+    // video: with our camera on, offering VP8 beside Opus
+    Q_INVOKABLE void place(const QString &roomId, const QString &invitee, const QString &peerName, bool video = false);
+    // camera: our own video too (a video call only); without it the far
+    // end's video still comes, and the camera can be turned on later
+    Q_INVOKABLE void answer(bool camera = false);
     Q_INVOKABLE void reject();
     Q_INVOKABLE void hangup();
+    // the other camera (front or back), the call goes on
+    Q_INVOKABLE void switchCamera();
 
     // tests: a tone instead of the microphone, and the far end's level and
     // packet counts in the log and in status(); for the next call only
     void setTestTone(bool on, int hz = 440) { m_testTone = on; m_toneHz = hz; }
+    // tests: a moving test picture instead of the camera, for the next call
+    void setTestVideo(bool on) { m_testVideo = on; }
     // echo cancelling (Speex) on the microphone; on unless a test turns it off
     void setEchoCancelling(bool on) { m_aec = on; }
     // only relay (TURN) candidates: the peer sees the server's address,
@@ -128,6 +165,23 @@ public:
     static const int kMaxRemoteCandidates = 200;
     // a pad's caps the far end's player takes: RTP, audio, Opus
     static bool isFarAudio(const GstCaps *caps);
+
+    // the SDP's payload type for a codec of a media ("video", "VP8"), -1
+    // for none; the answerer must use the offer's (Firefox's VP8 is 120)
+    static int payloadType(const QString &sdp, const QString &media, const QString &codec);
+    // an m-line of this media that is not refused (port 0)
+    static bool hasMedia(const QString &sdp, const QString &media);
+    // the stream id our SDP names (a=msid, or an a=ssrc's msid): the key
+    // of sdp_stream_metadata
+    static QString streamId(const QString &sdp);
+    // an a=msid line in each m-line that names its stream only in a=ssrc
+    static QString withMediaMsid(const QString &sdp);
+    // the far end's video muted in an event's sdp_stream_metadata (stable
+    // or MSC3077 key): 1 muted, 0 not, -1 nothing said
+    static int metadataVideoMuted(const QVariantMap &content);
+    // videoflip's method that turns a sensor's picture upright (its
+    // orientation as Android's HAL gives it: 0, 90, 180, 270)
+    static const char *uprightMethod(int sensorOrientation);
 
     // a ringing invite as it stands, to hand over from the stand-in to the
     // app (which never saw the event), and taken up there; "answer" in it
@@ -168,6 +222,7 @@ private slots:
     void onRemoteLevel(double rms);
     void onStats(int packetsIn, int packetsOut, const QString &pair, int gen);
     void onMediaError(const QString &what, int gen);
+    void onNegotiateCreated(const QString &sdp, int gen);
 
 private:
     void send(const QString &type, QVariantMap content);
@@ -183,6 +238,24 @@ private:
     void reset();
     QVariant version() const;
     void logCandidates(const char *when) const;
+    // video: the encoder's part (camera in, RTP out, the preview beside),
+    // the camera's (removed while it is off), the far end's player
+    bool addVideoSender();
+    bool addCamera();
+    void removeCamera();
+    GstWebRTCRTPTransceiver *videoTransceiver() const;
+    void addVideoReceiver();
+    void offerAgain();
+    void applyNegotiate(const QVariantMap &c);
+    void sendMetadata();
+    void insertMetadata(QVariantMap &content) const;
+    void setPadMsid(GstPad *pad) const;
+    static void linkFarVideo(Voip *v, GstPad *pad, const GstCaps *caps);
+    static int onRemoteFrame(GstElement *sink, void *self);
+    static int onLocalFrame(GstElement *sink, void *self);
+    static int dropEos(GstPad *pad, GstPadProbeInfo *info, void *);
+    static int dropAll(GstPad *pad, GstPadProbeInfo *info, void *);
+    static void onNegotiateReply(GstPromise *promise, void *self);
 
     static void onNegotiationNeeded(GstElement *webrtc, void * self);
     static void onIceCandidateCb(GstElement *webrtc, unsigned mline, char *candidate, void * self);
@@ -220,6 +293,25 @@ private:
     QString m_endReason;
     bool m_declinedElsewhere = false;
     bool m_quiet = false;
+    // video
+    bool m_video = false;
+    bool m_camera = false;
+    bool m_frontCamera = true;
+    bool m_remoteVideoMuted = false;
+    bool m_testVideo = false;
+    bool m_sendsVideo = false;      // our video sender exists (a pad on webrtcbin)
+    bool m_makingOffer = false;     // a renegotiation offer of ours is out
+    bool m_answerSent = false;      // our m.call.answer went (later answers are negotiations)
+    int m_videoPt = 0;
+    int m_opusPt = 0;
+    QString m_localSdp;             // our last description, for its stream id
+    GstElement *m_camBin = nullptr;
+    GstElement *m_encBin = nullptr;
+    QAtomicInt m_farVideoLinked;
+    QAtomicInt m_offerAsked;        // the invite's offer was asked of webrtcbin once
+    VideoFrames *m_remoteFrames = nullptr;
+    VideoFrames *m_localFrames = nullptr;
+    QString m_streamId;
     QVariantList m_localCandidates;   // waiting to go out in one event
     QVariantList m_remoteCandidates;  // waiting for the remote description
     QStringList m_turnUris;

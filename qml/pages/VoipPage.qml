@@ -15,8 +15,10 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick 2.6
+import QtMultimedia 5.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import Nemo.KeepAlive 1.2
 import "../components"
 
 // A classic one-to-one call (rustrx.voip): who, how far it got, and the
@@ -82,11 +84,24 @@ Page {
     property bool placedHere: false
     Component.onCompleted: placedHere = callState === "outgoing"
     onCallStateChanged: {
-        if (callState === "outgoing") placedHere = true
+        if (callState === "outgoing") { placedHere = true; placedVideo = call.video }
         else if (callState === "incoming") placedHere = false
     }
     readonly property bool failed: callState === "idle" && placedHere && !inCallWindow
         && ["invite_timeout", "ice_failed", "send_failed", "user_media_failed"].indexOf(call.endReason) >= 0
+    // a video call placed here is called again as one
+    property bool placedVideo: false
+    // a classic video call: the far end's picture and our camera's
+    readonly property bool videoCall: !ring && call.video
+    readonly property bool farVideo: videoCall && running && call.remoteVideo.active && !call.remoteVideoMuted
+    // the page the user sees holds the pictures: VideoFrames has one surface
+    // each, and over the lock screen a second call page (CallWindow) lives
+    // beside the main window's
+    readonly property bool holdsVideo: inCallWindow || (status === PageStatus.Active && !app.callWindow)
+    // answering a video call with our camera on, unless turned off here first
+    property bool answerCamera: true
+    // the screen stays on through a video call, as while a video plays
+    DisplayBlanking { preventBlanking: page.videoCall && page.running && Qt.application.active }
     // whom to call again: the direct chat's other person
     property string lastRoomId
     property string lastPeerName
@@ -102,16 +117,24 @@ Page {
         onRingingChanged: if (page.ring && !service.ringing[page.ring.roomId]) page.leave()
     }
 
+    // the far end's picture over the whole page, behind the rest
+    VideoOutput {
+        anchors.fill: parent
+        visible: page.farVideo
+        source: page.holdsVideo ? page.call.remoteVideo : null
+        fillMode: VideoOutput.PreserveAspectCrop
+    }
+
     // ringing: the lower half answers or declines by a swipe, as in the phone app
     IncomingCallSwipe {
         id: swipe
         visible: page.callState === "incoming"
-        // each ring starts with the handset in the middle
-        onVisibleChanged: if (visible) reset()
+        // each ring starts with the handset in the middle (and the camera on)
+        onVisibleChanged: if (visible) { reset(); page.answerCamera = true }
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: parent.height * 0.55
         onAnswered: {
-            if (!page.ring) { page.call.answer(); return }
+            if (!page.ring) { page.call.answer(page.videoCall && page.answerCamera); return }
             // the room's call page takes its place (over the lock screen
             // the window goes: the call runs in the app, unlocked)
             var r = page.ring
@@ -124,10 +147,24 @@ Page {
 
     readonly property bool running: callState === "outgoing" || callState === "connecting" || callState === "connected"
 
-    // who and how far, in the room above the swipe or the buttons
+    // a video call rings: whether the answer takes our camera along, as
+    // the call page's camera button (lit while on)
+    IconButton {
+        visible: page.callState === "incoming" && page.videoCall
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: swipe.top }
+        width: Theme.itemSizeLarge
+        height: width
+        icon.source: "image://theme/icon-m-video"
+        highlighted: page.answerCamera
+        onClicked: page.answerCamera = !page.answerCamera
+    }
+
+    // who and how far, in the room above the swipe or the buttons; at the
+    // top while the far end's picture fills the page
     Column {
         anchors.centerIn: parent
         anchors.verticalCenterOffset: page.callState === "incoming" ? -parent.height * 0.28
+                                      : page.farVideo ? -(parent.height - height) / 2 + Theme.paddingLarge * 2
                                       : page.running ? -(controls.height + controls.anchors.bottomMargin) / 2 : 0
         width: parent.width - 2 * Theme.horizontalPageMargin
         spacing: Theme.paddingLarge
@@ -136,7 +173,7 @@ Page {
         // line, the room list; the swipe's large one)
         Icon {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: page.callState !== "incoming"
+            visible: page.callState !== "incoming" && !page.farVideo
             source: "image://theme/icon-l-dialer"
         }
         Label {
@@ -156,8 +193,12 @@ Page {
                 switch (page.callState) {
                 //% "Calling…"
                 case "outgoing": return qsTrId("rustrx-la-voip-calling")
-                //% "Is calling you"
-                case "incoming": return qsTrId("rustrx-la-voip-incoming")
+                case "incoming": return page.videoCall
+                                        //: the ringing call page's line under the caller's name: a classic call with video
+                                        //% "Video call"
+                                        ? qsTrId("rustrx-la-voip-video-incoming")
+                                        //% "Is calling you"
+                                        : qsTrId("rustrx-la-voip-incoming")
                 //% "Connecting…"
                 case "connecting": return qsTrId("rustrx-la-voip-connecting")
                 case "connected": return page.clock(page.seconds)
@@ -197,9 +238,23 @@ Page {
         }
     }
 
+    // our camera's picture, small, at the right above the buttons; mirrored
+    // from the front camera, as the camera page shows it
+    VideoOutput {
+        visible: page.videoCall && page.running && page.call.camera && page.call.localVideo.active
+        anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin
+                  bottom: controls.top; bottomMargin: Theme.paddingLarge * 2 }
+        width: parent.width / 4
+        height: width * 4 / 3
+        source: page.holdsVideo ? page.call.localVideo : null
+        fillMode: VideoOutput.PreserveAspectCrop
+        transform: Scale { origin.x: page.width / 8; xScale: page.call.frontCamera ? -1 : 1 }
+    }
+
     // the buttons low, where the thumb is and where the swipe was while it
     // rang; large, and hang up the largest, apart from the two toggles
-    // (0.8 audit: they sat mid-screen, hang up no bigger than mute)
+    // (0.8 audit: they sat mid-screen, hang up no bigger than mute); a
+    // video call adds the camera and the switch between front and back
     Column {
         id: controls
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.itemSizeLarge }
@@ -207,8 +262,12 @@ Page {
         visible: page.running
 
         Row {
+            id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.paddingLarge * 3
+            // four buttons in a video call: as wide apart as the width allows
+            readonly property int count: page.videoCall ? (switchButton.visible ? 4 : 3) : 2
+            spacing: Math.min(Theme.paddingLarge * 3,
+                              (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
             // the table (0.8 audit: only the loudspeaker did)
             IconButton {
@@ -225,6 +284,26 @@ Page {
                 icon.source: page.call.speaker ? "image://theme/icon-m-speaker-on" : "image://theme/icon-m-speaker"
                 highlighted: page.call.speaker
                 onClicked: page.call.speaker = !page.call.speaker
+            }
+            // our camera, lit while on; it waits while a renegotiation of
+            // ours is out
+            IconButton {
+                visible: page.videoCall
+                enabled: !page.call.negotiating
+                width: Theme.itemSizeLarge
+                height: width
+                icon.source: "image://theme/icon-m-video"
+                highlighted: page.call.camera
+                onClicked: page.call.camera = !page.call.camera
+            }
+            // front or back, the camera page's button
+            IconButton {
+                id: switchButton
+                visible: page.videoCall && page.call.camera && page.call.canSwitchCamera
+                width: Theme.itemSizeLarge
+                height: width
+                icon.source: "image://theme/icon-camera-switch"
+                onClicked: page.call.switchCamera()
             }
         }
 
@@ -261,7 +340,7 @@ Page {
             text: qsTrId("rustrx-bt-voip-again")
             onClicked: {
                 var info = rustrx.roomInfo(page.lastRoomId)
-                if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user)
+                if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user, page.placedVideo)
             }
         }
         PageButton {

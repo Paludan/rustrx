@@ -25,7 +25,8 @@
 // the text in the dev-commands file, at least kMinToken characters. An
 // empty file, the one `touch` makes, opens neither (audit IPC8): only a
 // caller that can read Rustrx's data folder can add an account.
-//   {"voip": place|answer|hangup|status, "room_id", "invitee", "tone", "aec", "speaker"}
+//   {"voip": place|answer|hangup|camera|switch|status, "room_id", "invitee", "tone", "aec", "speaker",
+//    "video" (place a video call), "camera" (answer with it), "on" (camera), "pattern" (a test picture)}
 //   {"cmd": call_start, "room_id", "voice", "skip_lobby"}, {"cmd": refresh_rooms}
 //   {"cmd": dev_ring, "room_id"}         TEST ONLY: a made-up classic call rings
 //                                        (the core's dev_ring), in every process
@@ -45,7 +46,8 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "memory", {}, { "trim" } },
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account" }, { "room_id", "tab", "account", "token" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
-        { "voip", { "place", "answer", "hangup", "status" }, { "room_id", "invitee", "tone", "aec", "speaker" } },
+        { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
+          { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern" } },
     };
     // core commands, each with its own keys
     static const QMap<QString, QStringList> commands{
