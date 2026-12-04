@@ -20,7 +20,9 @@
 #include "DebugLog.h"
 #include "CoreEvent.h"
 #include "DevHook.h"
+#include "GstGuard.h"
 #include "Media.h"
+#include "Mp4.h"
 #include "MemProbe.h"
 #include "OpenCheck.h"
 #include "PrivateSettings.h"
@@ -269,6 +271,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     });
     connect(m_media, &Media::errorOccurred, this, &Rustrx::errorOccurred);
     connect(m_media, &Media::emoteReady, this, &Rustrx::emoteReady);
+    connect(m_media, &Media::emojiCropChecked, this, &Rustrx::emojiCropChecked);
     connect(m_media, &Media::settingsChanged, this, &Rustrx::settingsChanged);
     connect(m_media, &Media::shrinkingChanged, this, &Rustrx::shrinkingVideosChanged);
     // the first account's push; startAccount wires it and makes the others'
@@ -1608,6 +1611,21 @@ bool Rustrx::mayOpen(const QString &path) const
     return OpenCheck::mayOpen(Media::localPath(path));
 }
 
+bool Rustrx::decodeVideoFor(const QString &path)
+{
+    bool software = false;
+    if (!path.isEmpty()) {
+        QFile file(Media::localPath(path));
+        if (file.open(QIODevice::ReadOnly)) {
+            const Mp4::Info info = Mp4::read(file);
+            software = Mp4::needsSoftwareH264(info);
+            qInfo().noquote() << "video:" << info.videoCodec << "profile" << info.videoProfile << (software ? "software" : "");
+        }
+    }
+    GstGuard::softwareVideo(software);
+    return software;
+}
+
 void Rustrx::notePosted(int account, const QString &roomId, const QString &eventId, const QStringList &emoji)
 {
     m_posted.roomPosted(account, roomId, eventId, emoji);
@@ -1704,6 +1722,11 @@ QString Rustrx::emojiCropPath() const
 void Rustrx::dropEmojiCrop(const QString &path)
 {
     m_media->dropEmojiCrop(path);
+}
+
+void Rustrx::checkEmojiCrop(const QString &path)
+{
+    m_media->checkEmojiCrop(path);
 }
 
 void Rustrx::setOwnRoomAvatar(const QString &roomId, const QString &path)

@@ -254,7 +254,7 @@ private:
     void logCandidates(const char *when) const;
     // video: the encoder's part (camera in, RTP out, the preview beside),
     // the camera's (removed while it is off), the far end's player
-    bool addVideoSender();
+    bool addVideoSender(int mline = -1);
     bool addCamera();
     void removeCamera();
     GstWebRTCRTPTransceiver *videoTransceiver() const;

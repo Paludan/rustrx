@@ -231,6 +231,55 @@ private slots:
         QVERIFY(!info(file(silent, true)).audio);
     }
 
+    // a track's media with its handler and one sample entry, the entry's
+    // config box (avcC/hvcC) carrying `profile` as its second byte
+    static QByteArray mdiaWith(const char *handler, const char *entry, const char *config, quint8 profile)
+    {
+        QByteArray h(8, '\0');
+        h += QByteArray(handler, 4);
+        QByteArray cfg(1, '\x01');
+        cfg += char(profile);
+        cfg += QByteArray(20, '\0');
+        const QByteArray sampleEntry = box(entry, QByteArray(78, '\0') + (config ? box(config, cfg) : QByteArray()));
+        QByteArray stsd(4, '\0');
+        put32(stsd, 1);
+        return box("mdia", box("mdhd", QByteArray(24, '\0')) + box("hdlr", h + QByteArray(13, '\0'))
+                   + box("minf", box("stbl", box("stsd", stsd + sampleEntry))));
+    }
+
+    // The video track's codec and profile: H.264 that is not 8-bit 4:2:0
+    // goes to the software decoder (droidvdec stalls on it).
+    // Planted-bugs: the first track's entry whatever its handler (the
+    // sound's mp4a); hvcC's profile byte taken whole (space and tier bits);
+    // High (100) taken as one that needs software.
+    void theVideoCodecAndProfile()
+    {
+        const QByteArray high422 = box("moov", mvhd(1000, 1000)
+                + box("trak", tkhd(0x10000, 0, 0, 0) + mdiaWith("soun", "mp4a", nullptr, 0))
+                + box("trak", tkhd(0x10000, 0, 1280, 720) + mdiaWith("vide", "avc1", "avcC", 122)));
+        Mp4::Info i = info(file(high422, true));
+        QCOMPARE(i.videoCodec, QByteArray("avc1"));
+        QCOMPARE(i.videoProfile, 122);
+        QVERIFY(i.audio);
+        QVERIFY(Mp4::needsSoftwareH264(i));
+        const QByteArray high = box("moov", mvhd(1000, 1000)
+                + box("trak", tkhd(0x10000, 0, 1280, 720) + mdiaWith("vide", "avc1", "avcC", 100)));
+        i = info(file(high, false));
+        QCOMPARE(i.videoProfile, 100);
+        QVERIFY(!Mp4::needsSoftwareH264(i));
+        // HEVC Main 10 with the tier bit set: profile 2, no software decoder
+        const QByteArray main10 = box("moov", mvhd(1000, 1000)
+                + box("trak", tkhd(0x10000, 0, 1280, 720) + mdiaWith("vide", "hvc1", "hvcC", 0x22)));
+        i = info(file(main10, true));
+        QCOMPARE(i.videoCodec, QByteArray("hvc1"));
+        QCOMPARE(i.videoProfile, 2);
+        QVERIFY(!Mp4::needsSoftwareH264(i));
+        // no video track: nothing
+        i = info(file(box("moov", mvhd(1000, 1000) + box("trak", tkhd(0x10000, 0, 0, 0) + mdiaWith("soun", "mp4a", nullptr, 0))), true));
+        QVERIFY(i.videoCodec.isEmpty());
+        QCOMPARE(i.videoProfile, -1);
+    }
+
     void levelZeroLeavesIt()
     {
         bool ok = false;

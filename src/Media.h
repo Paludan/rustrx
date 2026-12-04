@@ -85,6 +85,9 @@ public:
     // once the dialog is destroyed
     QString emojiCropPath() const;
     void dropEmojiCrop(const QString &path);
+    // whether the crop dialog's square decodes, read off the GUI thread
+    // (a crop of a photo is megapixels); answered by emojiCropChecked
+    void checkEmojiCrop(const QString &path);
     void getMedia(const QString &roomId, const QString &eventId, bool thumb);
     // a copy for other apps: staged by the core (a folder of its own under
     // stagingRoot), then placed into the folder for its kind (placeSaved)
@@ -101,12 +104,16 @@ signals:
     void command(const QVariantMap &cmd);
     void errorOccurred(const QString &cmd, const QString &message);
     void emoteReady(const QString &mxc, const QString &path);
+    // error: "" when the square decodes
+    void emojiCropChecked(const QString &path, const QString &error);
     void settingsChanged();
     void shrinkingChanged();
 
 private slots:
     // a video copy's stripping (VideoStrip, off the GUI thread) ended
     void videoStripped(int id, bool ok, const QString &out, const QString &stem);
+    // a crop's square checked (CropCheck, off the GUI thread)
+    void cropChecked(const QString &path, const QString &error);
     void removeFile(const QString &path);
 
 private:

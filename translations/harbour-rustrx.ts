@@ -2326,6 +2326,11 @@
         <extracomment>%1 the player&apos;s reason</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-bt-video-open-elsewhere">
+        <source>Open in another app</source>
+        <extracomment>under &quot;This video cannot be played here&quot;: the video handed to another app</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-invitation">
         <source>Invitation</source>
         <extracomment>notification title for an invitation</extracomment>

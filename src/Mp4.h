@@ -24,7 +24,28 @@ struct Info {
     int height = 0;
     qint64 durationMs = -1;
     bool audio = false;
+    // the first video track's sample entry ("avc1", "hvc1", ...), and from
+    // its avcC or hvcC: the profile (H.264's profile_idc, HEVC's
+    // general_profile_idc), -1 where there is none
+    QByteArray videoCodec;
+    int videoProfile = -1;
 };
+
+// H.264 that is not 8-bit 4:2:0 (High 10, High 4:2:2, High 4:4:4, CAVLC
+// 4:4:4): the phones' hardware decoder (droidvdec) takes it and stalls,
+// the picture never comes (4:2:2 on the C2 and the jp26, High 10 on the
+// C2; 12-04); GStreamer's own decoder (avdec_h264) plays it
+inline bool needsSoftwareH264(const Info &info)
+{
+    if (info.videoCodec != "avc1" && info.videoCodec != "avc3")
+        return false;
+    switch (info.videoProfile) {
+    case 110: case 122: case 244: case 44:
+        return true;
+    default:
+        return false;
+    }
+}
 
 namespace detail {
 
@@ -103,6 +124,39 @@ inline bool top(QIODevice &file, F f)
 
 }
 
+namespace detail {
+
+// a video track's first sample entry (minf, stbl, stsd), and the profile
+// from its avcC or hvcC
+inline void videoEntry(const QByteArray &b, int from, int to, Info &info)
+{
+    boxes(b, from, to, [&](const QByteArray &t, int, int s, int e) {
+        if (t == "stbl") {
+            videoEntry(b, s, e, info);
+        } else if (t == "stsd" && s + 8 <= e) {
+            // version and flags, the entry count, then the entries
+            boxes(b, s + 8, e, [&](const QByteArray &entry, int, int es, int ee) {
+                info.videoCodec = entry;
+                // a visual sample entry's own fields are 78 bytes, its boxes follow
+                if (es + 78 <= ee)
+                    boxes(b, es + 78, ee, [&](const QByteArray &c, int, int cs, int ce) {
+                        // avcC: version, then AVCProfileIndication; hvcC: version,
+                        // then profile space (2 bits), tier (1), general_profile_idc (5)
+                        if (c == "avcC" && cs + 2 <= ce)
+                            info.videoProfile = quint8(b.at(cs + 1));
+                        else if (c == "hvcC" && cs + 2 <= ce)
+                            info.videoProfile = quint8(b.at(cs + 1)) & 0x1F;
+                        return true;
+                    });
+                return false;
+            });
+        }
+        return info.videoCodec.isEmpty();
+    });
+}
+
+}
+
 // the header's info from moov's body (without its own box header)
 inline Info fromMoov(const QByteArray &b)
 {
@@ -119,9 +173,14 @@ inline Info fromMoov(const QByteArray &b)
             boxes(b, s, e, [&](const QByteArray &t2, int, int s2, int e2) {
                 if (t2 == "mdia") {
                     // hdlr: version and flags, pre_defined, then the handler type
+                    QByteArray handler;
                     boxes(b, s2, e2, [&](const QByteArray &t3, int, int s3, int e3) {
-                        if (t3 == "hdlr" && s3 + 12 <= e3 && b.mid(s3 + 8, 4) == "soun")
+                        if (t3 == "hdlr" && s3 + 12 <= e3)
+                            handler = b.mid(s3 + 8, 4);
+                        if (handler == "soun")
                             info.audio = true;
+                        if (t3 == "minf" && handler == "vide" && info.videoCodec.isEmpty())
+                            videoEntry(b, s3, e3, info);
                         return true;
                     });
                     return true;

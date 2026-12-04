@@ -516,6 +516,10 @@ public:
     // whether a received file, saved, may be opened in the app
     // for its type (OpenCheck, audit UC5); else it is only saved
     Q_INVOKABLE bool mayOpen(const QString &path) const;
+    // the video page's file: true when it is H.264 the hardware decoder
+    // stalls on (Mp4::needsSoftwareH264), which then plays through
+    // GStreamer's software decoder until called with "" (GstGuard)
+    Q_INVOKABLE bool decodeVideoFor(const QString &path);
     // Service.qml's notifications as they are posted and closed: their
     // actions are taken only while they are up (NotifyGate::Posted)
     Q_INVOKABLE void notePosted(int account, const QString &roomId, const QString &eventId, const QStringList &emoji);
@@ -552,6 +556,8 @@ public:
                                   const QVariantMap &pack = QVariantMap());
     Q_INVOKABLE QString emojiCropPath() const;
     Q_INVOKABLE void dropEmojiCrop(const QString &path);
+    // whether the crop's square decodes: emojiCropChecked, error "" when it does
+    Q_INVOKABLE void checkEmojiCrop(const QString &path);
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
@@ -605,6 +611,7 @@ signals:
     // the image packs offered in a room (custom emoji and stickers)
     void imagePacks(const QString &roomId, const QVariantList &packs);
     void emoteReady(const QString &mxc, const QString &path);
+    void emojiCropChecked(const QString &path, const QString &error);
     // roomId: the room whose pack it went into, "" for one's own
     void emoteAdded(const QString &shortcode, const QString &roomId);
     // the pack editor (PacksPage): its list, a pack as written, a room

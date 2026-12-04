@@ -16,10 +16,14 @@
  */
 import QtQuick 2.6
 import QtMultimedia 5.6
+import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 
 // A video, played from the cache once it has been fetched. Tap to pause.
+// H.264 the hardware decoder stalls on plays through GStreamer's own
+// decoder (rustrx.decodeVideoFor); a video that shows nothing within
+// Tunables.videoStallMs, or fails, says so and can go to another app.
 // A swipe up or down leaves, as in Jolla's gallery (0.8.9, the author's
 // wish): the page has no pulley, so Silica's vertical navigation is free
 FullscreenContentPage {
@@ -30,10 +34,36 @@ FullscreenContentPage {
     property string source
     // the video could not be fetched: said, instead of spinning on (0.8 audit)
     property string failure
+    // the file handed to the player, once the decoder for it is chosen
+    property string playing
+    // nothing showed within Tunables.videoStallMs
+    property bool stalled
+    // a copy on its way into Videos, to be opened in another app
+    property bool exporting
 
     allowedOrientations: Orientation.All
 
-    Component.onCompleted: if (!source.length) rustrx.getMedia(roomId, eventId, false)
+    function start() {
+        if (!source.length || playing.length) return
+        rustrx.decodeVideoFor(source)
+        playing = source
+        stall.restart()
+    }
+    onSourceChanged: start()
+    Component.onCompleted: if (!source.length) rustrx.getMedia(roomId, eventId, false); else start()
+    // the hardware decoder back for every other video
+    Component.onDestruction: rustrx.decodeVideoFor("")
+
+    Timer {
+        id: stall
+        interval: Tunables.videoStallMs
+        onTriggered: if (!video.played && video.status !== MediaPlayer.EndOfMedia) {
+            console.warn("video: nothing shown in", interval, "ms, status", video.status)
+            // not stopped: a stop() on the C2's stuck hardware decoder
+            // never returns (the GUI thread froze in the probe, 12-05)
+            page.stalled = true
+        }
+    }
 
     Connections {
         target: rustrx.timeline
@@ -53,7 +83,7 @@ FullscreenContentPage {
         id: video
         anchors.fill: parent
         fillMode: VideoOutput.PreserveAspectFit
-        source: page.source.length ? "file://" + page.source : ""
+        source: page.playing.length ? "file://" + page.playing : ""
         autoPlay: true
         onErrorChanged: if (error !== MediaPlayer.NoError) console.warn("video: player error", error)
         // it showed frames once: a later error is not "cannot be played"
@@ -69,7 +99,7 @@ FullscreenContentPage {
         anchors.centerIn: parent
         size: BusyIndicatorSize.Large
         visible: running
-        running: !playError.visible && !page.failure.length && (!page.source.length || video.status === MediaPlayer.Loading || video.status === MediaPlayer.Buffering)
+        running: !playError.visible && !page.failure.length && (!page.playing.length || video.status === MediaPlayer.Loading || video.status === MediaPlayer.Buffering)
     }
 
     // a video the phone cannot play (a format its media stack lacks): say
@@ -85,7 +115,7 @@ FullscreenContentPage {
         // not play says so
         // and once it has played, never: at its end the player stops with
         // that error still set (dodoradio, 0.8.8.1)
-        visible: !video.played && (video.status === MediaPlayer.InvalidMedia
+        visible: !video.played && (page.stalled || video.status === MediaPlayer.InvalidMedia
                  || (video.error !== MediaPlayer.NoError && video.playbackState !== MediaPlayer.PlayingState
                      && video.status !== MediaPlayer.Loaded && video.status !== MediaPlayer.Buffered
                      && video.status !== MediaPlayer.Buffering))
@@ -95,6 +125,30 @@ FullscreenContentPage {
         //: %1 the player's reason
         //% "This video cannot be played here. %1"
         text: qsTrId("rustrx-la-video-error").arg(video.errorString)
+    }
+
+    // the video in another app (a copy goes into Videos first: other apps
+    // cannot read this app's folder), as a file's tap in the chat opens it
+    Button {
+        anchors { top: playError.bottom; topMargin: Theme.paddingLarge; horizontalCenter: parent.horizontalCenter }
+        visible: playError.visible
+        enabled: !page.exporting
+        //: under "This video cannot be played here": the video handed to another app
+        //% "Open in another app"
+        text: qsTrId("rustrx-bt-video-open-elsewhere")
+        onClicked: {
+            page.exporting = true
+            rustrx.exportMedia(page.roomId, page.eventId)
+        }
+    }
+    Connections {
+        target: page.exporting ? rustrx : null
+        onMediaExported: {
+            if (eventId !== page.eventId) return
+            page.exporting = false
+            app.openSavedFile(path)
+        }
+        onErrorOccurred: if (cmd === "get_media" || cmd === "place_saved") page.exporting = false
     }
 
     Note {

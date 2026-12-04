@@ -36,6 +36,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QRunnable>
+#include <QThread>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
@@ -89,6 +90,36 @@ private:
     int m_id;
     QString m_in, m_out, m_stem;
     int m_level;
+    const std::atomic<bool> *m_cancel;
+};
+
+// the crop dialog's square read whole (EmojiPicture::readError), off the
+// GUI thread, a few times while it fails (the dialog said `edited`, the
+// file may still be on its way); the answer goes back queued
+class CropCheck : public QRunnable
+{
+public:
+    CropCheck(QObject *media, const QString &path, const QString &local, const std::atomic<bool> *cancel)
+        : m_media(media), m_path(path), m_local(local), m_cancel(cancel) {}
+
+    void run() override
+    {
+        QString error = EmojiPicture::readError(m_local);
+        for (int i = 1; i < Keys::kEmojiCropTries && !error.isEmpty(); ++i) {
+            if (m_cancel->load())
+                return;
+            QThread::msleep(Keys::kEmojiCropRetryMs);
+            error = EmojiPicture::readError(m_local);
+        }
+        if (m_cancel->load())
+            return;
+        QMetaObject::invokeMethod(m_media, "cropChecked", Qt::QueuedConnection,
+                                  Q_ARG(QString, m_path), Q_ARG(QString, error));
+    }
+
+private:
+    QObject *m_media;
+    QString m_path, m_local;
     const std::atomic<bool> *m_cancel;
 };
 
@@ -292,6 +323,22 @@ void Media::dropEmojiCrop(const QString &path)
     const QString local = localPath(path);
     if (EmojiPicture::isCropFile(local, outgoingDir()))
         QMetaObject::invokeMethod(this, "removeFile", Qt::QueuedConnection, Q_ARG(QString, local));
+}
+
+void Media::checkEmojiCrop(const QString &path)
+{
+    // in the pool ~Media waits for: the answer never meets a Media gone
+    m_strips.start(new CropCheck(this, path, localPath(path), &m_cancel));
+}
+
+// a square that does not decode says so as the Add would have (the
+// dialog's Add stays off)
+void Media::cropChecked(const QString &path, const QString &error)
+{
+    qInfo().noquote() << "emoji: the crop's square" << (error.isEmpty() ? QStringLiteral("reads") : "does not read: " + error);
+    if (!error.isEmpty())
+        emit errorOccurred(QStringLiteral("add_user_emote_file"), error);
+    emit emojiCropChecked(path, error);
 }
 
 void Media::removeFile(const QString &path)

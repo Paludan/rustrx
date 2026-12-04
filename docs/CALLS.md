@@ -236,7 +236,10 @@ call page. The far end's picture comes either way.
   it: off closes the camera and sends `m.call.sdp_stream_metadata_changed`
   with `video_muted`; the sender stays, so on again needs no new
   negotiation. Where we had no sender yet (answered without the camera)
-  on adds one to the video transceiver and renegotiates: `m.call.negotiate`
+  on adds one to the video transceiver (its pad requested by that
+  transceiver's m-line, `sink_<mline>`: GStreamer 1.24 matched by caps
+  the wrong way round and added a third m-line that named no stream, so
+  the offer carried no metadata) and renegotiates: `m.call.negotiate`
   with an offer, answered by one with an answer, from either side. Two
   offers crossing: the caller's goes on, the callee rolls its own back
   (webrtcbin 1.26 can) and answers, matrix-js-sdk's polite and impolite

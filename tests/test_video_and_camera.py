@@ -56,8 +56,37 @@ def test_video_page_leaves_by_a_vertical_swipe():
 def test_video_page_keeps_tap_and_error():
     v = code("qml/pages/VideoPage.qml")
     assert "onClicked: video.playbackState === MediaPlayer.PlayingState ? video.pause() : video.play()" in v
-    assert "visible: !video.played && (video.status === MediaPlayer.InvalidMedia" in v
+    assert "visible: !video.played && (page.stalled || video.status === MediaPlayer.InvalidMedia" in v
     assert 'qsTrId("rustrx-la-video-error")' in v
+
+
+def test_video_page_picks_the_decoder_first_and_says_a_stall():
+    """0.9: the player gets its file only after rustrx.decodeVideoFor chose
+    the decoder (H.264 the hardware decoder stalls on goes to software),
+    the hardware decoder comes back with the page's end, and a video that
+    shows nothing in Tunables.videoStallMs says so (not stopped: a stop on
+    the C2's stuck hardware decoder froze the GUI thread), with
+    "Open in another app" under the error. Planted-bugs: the Video bound
+    to page.source (the player starts before the decoder is chosen); no
+    decodeVideoFor("") at the end (every later video in software); the
+    stall timer not started; the button not tied to the error."""
+    v = code("qml/pages/VideoPage.qml")
+    assert 'source: page.playing.length ? "file://" + page.playing : ""' in v
+    assert 'source: page.source.length ? "file://"' not in v
+    start = block(v, "function start()")
+    assert start.index("rustrx.decodeVideoFor(source)") < start.index("playing = source")
+    assert "stall.restart()" in start
+    assert 'Component.onDestruction: rustrx.decodeVideoFor("")' in v
+    assert re.search(r"id: stall\s+interval: Tunables\.videoStallMs", v)
+    stall = block(v, "onTriggered:")
+    assert "page.stalled = true" in stall
+    # a stop() on the C2's stuck droidvdec never returns (GUI frozen)
+    assert "video.stop()" not in stall
+    button = block(v, "Button {")
+    assert "visible: playError.visible" in button
+    assert 'qsTrId("rustrx-bt-video-open-elsewhere")' in button
+    assert "rustrx.exportMedia(page.roomId, page.eventId)" in button
+    assert "app.openSavedFile(path)" in v
 
 
 # --- the camera ---

@@ -257,6 +257,10 @@ static const int kAvatarJpegQuality = 90;
 static const int kEmojiEdge = 256;
 static const int kEmojiJpegQuality = 90;
 static const int kEmojiMaxBytes = 256 * 1024;
+// the crop dialog's square is read whole before its name dialog may Add
+// (Media::checkEmojiCrop): this often, this far apart, while it fails
+static const int kEmojiCropTries = 5;
+static const int kEmojiCropRetryMs = 200;
 // pictures sent with "downscale images" on: the longest side, JPEG quality
 static const int kUploadMaxEdge = 2048;
 static const int kUploadJpegQuality = 88;

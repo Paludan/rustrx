@@ -23,6 +23,7 @@
 #include <QByteArray>
 #include <QFileInfo>
 #include <QImage>
+#include <QImageReader>
 
 // A picture made into a custom emoji (Media::addEmojiFrom): cut to the
 // square in its middle (the crop dialog's square, or the whole picture
@@ -40,6 +41,19 @@ inline QImage square(const QImage &img)
     if (side > Keys::kEmojiEdge)
         out = out.scaled(Keys::kEmojiEdge, Keys::kEmojiEdge, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     return out;
+}
+
+// why the picture at `path` cannot be made into an emoji, "" when it can:
+// read whole, as Media::addEmojiFrom reads it (a cut-off file has a good
+// header and still fails there)
+inline QString readError(const QString &path)
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    if (!reader.read().isNull())
+        return QString();
+    const QString why = reader.errorString();
+    return why.isEmpty() ? QStringLiteral("unreadable picture") : why;
 }
 
 // the crop dialog's square (Media::emojiCropPath): a file of `dir` named

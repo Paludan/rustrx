@@ -1062,6 +1062,10 @@ private slots:
     // (the answer refuses the video, b sees nothing).
     // Planted-bug: setCamera(true) without offerAgain() (no negotiate).
     // Planted-bug: the far end's negotiate offer ignored (no answer).
+    // Planted-bug (shows on GStreamer 1.24, the CI runner's): the sender's
+    // pad requested without its m-line (a third m-line that names no
+    // stream, so the offer carries no metadata and the caller's "camera
+    // off" never goes).
     void anAnswerWithoutCameraThenTheCameraOn()
     {
         Wire w;
@@ -1083,13 +1087,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("b:m.call.negotiate")), 5000);
         QCOMPARE(lastSent(w, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("type").toString(),
                  QStringLiteral("offer"));
+        {
+            // the camera sends on the m-line that received: still one video
+            // m-line, and the offer says the camera is on
+            const QVariantMap neg = lastSent(w, QStringLiteral("b:m.call.negotiate"));
+            const QString sdp = neg.value("description").toMap().value("sdp").toString();
+            QCOMPARE(sdp.count(QStringLiteral("\r\nm=video")), 1);
+            QCOMPARE(Voip::metadataVideoMuted(neg), 0);
+        }
         QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
         QCOMPARE(lastSent(w, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("type").toString(),
                  QStringLiteral("answer"));
         QTRY_VERIFY_WITH_TIMEOUT(!w.b.negotiating(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
-        // the unmuted metadata can come after the first frames on a slow
-        // machine (the GitHub runner): wait for it, as for the frames
+        // the unmuted metadata can come after the first frames: wait for
+        // it, as for the frames (the GitHub runner's failure was no
+        // metadata at all, GStreamer 1.24's third m-line, not its speed)
         QTRY_VERIFY_WITH_TIMEOUT(!w.a.remoteVideoMuted(), 5000);
         // and the caller's picture goes on meanwhile
         const int before = frames(w.b);

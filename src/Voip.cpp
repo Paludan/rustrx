@@ -1151,7 +1151,8 @@ void Voip::setPadMsid(GstPad *pad) const
 // older ones dropped, so a slow phone drops frames instead of falling
 // behind) through VP8 to webrtcbin, and beside it to our own preview. The
 // camera itself is added by addCamera(), and taken out while it is off.
-bool Voip::addVideoSender()
+// `mline`: the m-line of the existing video transceiver it sends on.
+bool Voip::addVideoSender(int mline)
 {
     const guint ssrc = g_random_int_range(1, G_MAXINT32);
     const QString desc = QStringLiteral(
@@ -1180,10 +1181,17 @@ bool Voip::addVideoSender()
     g_signal_connect(preview, "new-sample", G_CALLBACK(&Voip::onLocalFrame), this);
     gst_object_unref(preview);
     gst_bin_add(GST_BIN(m_pipe), bin);
-    // with caps: an existing video transceiver that may send takes it
-    // (a renegotiation); else webrtcbin makes one
+    // the pad named by its m-line binds to that transceiver (a
+    // renegotiation); webrtcbin's own match by caps is inverted in
+    // GStreamer 1.24 and made a third m-line beside the receiving one,
+    // which named no stream (CI, Ubuntu 24.04). Else webrtcbin makes one.
     GstPadTemplate *templ = gst_element_class_get_pad_template(GST_ELEMENT_GET_CLASS(m_webrtc), "sink_%u");
-    GstPad *sink = gst_element_request_pad(m_webrtc, templ, nullptr, caps);
+    const QByteArray padName = mline >= 0 ? QByteArrayLiteral("sink_") + QByteArray::number(mline) : QByteArray();
+    GstPad *sink = gst_element_request_pad(m_webrtc, templ, mline >= 0 ? padName.constData() : nullptr, caps);
+    // that name taken by another pad (pad numbers need not be m-lines):
+    // webrtcbin's own choice, as before
+    if (!sink && mline >= 0)
+        sink = gst_element_request_pad(m_webrtc, templ, nullptr, caps);
     gst_caps_unref(caps);
     GstPad *src = gst_element_get_static_pad(bin, "src");
     const bool linked = sink && src && gst_pad_link(src, sink) == GST_PAD_LINK_OK;
@@ -1407,8 +1415,9 @@ void Voip::setCamera(bool on)
     GstCaps *caps = vp8Caps(m_videoPt);
     g_object_set(t, "direction", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV, "codec-preferences", caps, nullptr);
     gst_caps_unref(caps);
+    const int mline = intProperty(t, "mlineindex", -1);
     m_camera = true;
-    if (!addVideoSender()) {
+    if (!addVideoSender(mline)) {
         g_object_set(t, "direction", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY, nullptr);
         m_camera = false;
     }

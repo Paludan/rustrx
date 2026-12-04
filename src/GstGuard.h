@@ -68,6 +68,33 @@ inline void start()
     Perf::mark("gst", -1, QStringLiteral("ms=%1").arg(t.elapsed()));
 }
 
+// H.264 the phones' hardware decoder stalls on (Mp4::needsSoftwareH264):
+// droidvdec's rank down while such a video plays, so the player's
+// decodebin3 (QtMultimedia's playbin3) takes GStreamer's own avdec_h264,
+// and back when it is done. In this process only the video page plays
+// such files (the call names its decoders). Without droidvdec (mainline,
+// the tests) it does nothing.
+inline void softwareVideo(bool on)
+{
+    static int saved = -1;
+    if (on == (saved >= 0))
+        return;
+    if (on)
+        start();
+    GstPluginFeature *f = gst_registry_lookup_feature(gst_registry_get(), "droidvdec");
+    if (!f)
+        return;
+    if (on) {
+        saved = int(gst_plugin_feature_get_rank(f));
+        gst_plugin_feature_set_rank(f, GST_RANK_NONE);
+    } else {
+        gst_plugin_feature_set_rank(f, guint(saved));
+        saved = -1;
+    }
+    qInfo() << "gst: the hardware video decoder" << (on ? "set aside for software decoding" : "back");
+    gst_object_unref(f);
+}
+
 } // namespace GstGuard
 
 #endif

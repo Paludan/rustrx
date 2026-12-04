@@ -224,6 +224,10 @@ QtObject {
     // a video taken in the app stops by itself after this long (0.8.9;
     // debugVideoMaxSecs shortens it for tests)
     readonly property int videoMaxSecs: 600
+    // a received video that shows nothing this long after it was handed to
+    // the player is taken as one the phone cannot play (a decoder that
+    // stalls: HEVC 10-bit on the C2, 12-04) and says so
+    readonly property int videoStallMs: 10000
     // the start sound plays this long before the recording starts, so it
     // is not in the video (stock's startRecordTimer)
     readonly property int recordStartDelayMs: 200

@@ -5,6 +5,7 @@
 
 use super::*;
 use matrix_sdk::ruma::api::client::state::{get_state_event_for_key, get_state_events};
+use matrix_sdk::ruma::api::client::sync::sync_events::msc4186;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::room::message::{FormattedBody, MessageFormat, MessageType};
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
@@ -343,11 +344,11 @@ fn state_in_store(client: &Client, room: &Room) -> bool {
         && room.is_state_fully_synced()
 }
 
-/// The room's whole state, the only way to find its packs (the state API
-/// has no type filter); only the pack events of it are read. With the
-/// number of events and their bytes.
-async fn fetch_room_packs(client: &Client, room_id: &matrix_sdk::ruma::RoomId) -> std::result::Result<(RoomPacks, usize, usize), matrix_sdk::HttpError> {
-    let r = client.send(get_state_events::v3::Request::new(room_id.to_owned())).await?;
+/// The room's whole state, the only way to find its packs with the classic
+/// sync (the state API has no type filter); only the pack events of it are
+/// read. With the number of events and their bytes.
+async fn fetch_room_state_packs(client: &Client, room_id: &matrix_sdk::ruma::RoomId) -> std::result::Result<(RoomPacks, usize, usize), String> {
+    let r = client.send(get_state_events::v3::Request::new(room_id.to_owned())).await.map_err(|e| e.to_string())?;
     let bytes = r.room_state.iter().map(|ev| ev.json().get().len()).sum();
     let packs: Vec<Raw<matrix_sdk::ruma::events::AnySyncStateEvent>> = r
         .room_state
@@ -356,6 +357,48 @@ async fn fetch_room_packs(client: &Client, room_id: &matrix_sdk::ruma::RoomId) -
         .map(|ev| ev.clone().cast_unchecked())
         .collect();
     Ok((own_packs(packs.iter()), r.room_state.len(), bytes))
+}
+
+/// The sliding sync connection that only asks a room's pack events: its
+/// own, so the room list's connection and its position stay untouched.
+const PACKS_CONN_ID: &str = "rustrx-packs";
+
+/// One sliding sync request for the room's pack events of both types and
+/// every state key, nothing else of the room (no timeline, no members, no
+/// lists, no extensions), answered at once and without making the user
+/// "online". Large rooms downloaded their whole /state for this (Matrix
+/// HQ's ran into the request timeout).
+pub(super) fn packs_request(room_id: &matrix_sdk::ruma::RoomId) -> msc4186::Request {
+    let mut sub = msc4186::request::RoomSubscription::default();
+    sub.required_state = [ROOM_EMOTES, ROOM_PACK].iter().map(|t| (StateEventType::from(*t), "*".to_owned())).collect();
+    sub.timeline_limit = matrix_sdk::ruma::UInt::MIN;
+    let mut request = msc4186::Request::new();
+    request.conn_id = Some(PACKS_CONN_ID.to_owned());
+    request.timeout = Some(Duration::ZERO);
+    request.set_presence = matrix_sdk::ruma::presence::PresenceState::Offline;
+    request.room_subscriptions.insert(room_id.to_owned(), sub);
+    request
+}
+
+/// The room's packs from the answer to packs_request, with the number of
+/// state events and their bytes; None where the answer left the room out
+/// (not taken as "no packs", so it is not kept).
+pub(super) fn packs_in_answer(room_id: &matrix_sdk::ruma::RoomId, rooms: &std::collections::BTreeMap<OwnedRoomId, msc4186::response::Room>)
+                              -> Option<(RoomPacks, usize, usize)> {
+    let state = &rooms.get(room_id)?.required_state;
+    let bytes = state.iter().map(|ev| ev.json().get().len()).sum();
+    Some((own_packs(state.iter()), state.len(), bytes))
+}
+
+/// A room's own packs from the server: with sliding sync, of a joined room,
+/// only its pack events (packs_request); else its whole state.
+async fn fetch_room_packs(client: &Client, room_id: &matrix_sdk::ruma::RoomId) -> std::result::Result<(RoomPacks, usize, usize), String> {
+    let sliding = !matches!(client.sliding_sync_version(), matrix_sdk::sliding_sync::Version::None);
+    if !sliding || client.get_room(room_id).is_none_or(|r| r.state() != matrix_sdk::RoomState::Joined) {
+        return fetch_room_state_packs(client, room_id).await;
+    }
+    let r = client.send(packs_request(room_id)).await.map_err(|e| e.to_string())?;
+    packs_in_answer(room_id, &r.rooms).ok_or_else(|| "the answer has no such room".to_owned())
 }
 
 impl Core {
@@ -1006,5 +1049,61 @@ mod tests {
         assert_eq!(room_pack_id("!a:x", ROOM_EMOTES, "k"), "!a:x/k");
         assert_eq!(enabled_list_for(ROOM_PACK), PACK_ROOMS);
         assert_eq!(enabled_list_for(ROOM_EMOTES), EMOTE_ROOMS);
+    }
+
+    /// A joined room's packs under sliding sync: one request for its pack
+    /// events only, on a connection of its own, never the whole state.
+    /// Planted-bug: the unstable type left out (the packs found today
+    /// gone); a state key instead of "*" (unusual packs missed); the room
+    /// list's connection id; a timeline asked.
+    #[test]
+    fn the_pack_request_asks_only_pack_events() {
+        let room: OwnedRoomId = "!hq:example.org".try_into().unwrap();
+        let r = packs_request(&room);
+        assert_eq!(r.conn_id.as_deref(), Some(PACKS_CONN_ID));
+        assert_ne!(PACKS_CONN_ID, "room-list");
+        assert!(PACKS_CONN_ID.len() <= 16);
+        assert!(r.pos.is_none() && r.lists.is_empty());
+        assert_eq!(r.timeout, Some(Duration::ZERO));
+        assert_eq!(r.set_presence, matrix_sdk::ruma::presence::PresenceState::Offline);
+        assert_eq!(r.room_subscriptions.len(), 1);
+        let sub = &r.room_subscriptions[&room];
+        assert_eq!(sub.timeline_limit, matrix_sdk::ruma::UInt::MIN);
+        let mut asked: Vec<(String, String)> = sub.required_state.iter().map(|(t, k)| (t.to_string(), k.clone())).collect();
+        asked.sort();
+        assert_eq!(asked, vec![(ROOM_EMOTES.to_owned(), "*".to_owned()), (ROOM_PACK.to_owned(), "*".to_owned())]);
+    }
+
+    /// The answer's pack events, both types and any state key, the rest
+    /// of the room's state ignored; an answer without the room is no answer.
+    /// Planted-bug: a pack with an unusual state key dropped; a member
+    /// event taken as a pack; a missing room taken as "no packs" (kept a day).
+    #[test]
+    fn the_packs_come_from_the_answer() {
+        let room: OwnedRoomId = "!hq:example.org".try_into().unwrap();
+        type Rooms = std::collections::BTreeMap<OwnedRoomId, msc4186::response::Room>;
+        let rooms: Rooms = serde_json::from_value(json!({
+            "!hq:example.org": {"required_state": [
+                {"type": "im.ponies.room_emotes", "state_key": "", "sender": "@a:x", "event_id": "$1", "origin_server_ts": 1,
+                 "content": {"images": {"a": {"url": "mxc://x/a"}}}},
+                {"type": "im.ponies.room_emotes", "state_key": "Blob cats (old)", "sender": "@a:x", "event_id": "$2", "origin_server_ts": 1,
+                 "content": {"images": {"b": {"url": "mxc://x/b"}}}},
+                {"type": "m.room.image_pack", "state_key": "k", "sender": "@a:x", "event_id": "$3", "origin_server_ts": 1,
+                 "content": {"images": {}}},
+                {"type": "m.room.member", "state_key": "@a:x", "sender": "@a:x", "event_id": "$4", "origin_server_ts": 1,
+                 "content": {"membership": "join"}}
+            ]}
+        })).unwrap();
+        let (own, events, bytes) = packs_in_answer(&room, &rooms).unwrap();
+        let keys: Vec<(&str, &str)> = own.iter().map(|(t, k, _)| (t.as_str(), k.as_str())).collect();
+        assert_eq!(keys, vec![(ROOM_EMOTES, ""), (ROOM_EMOTES, "Blob cats (old)"), (ROOM_PACK, "k")]);
+        assert_eq!(own[1].2["images"]["b"]["url"], "mxc://x/b");
+        assert_eq!(events, 4);
+        assert!(bytes > 0);
+        let other: OwnedRoomId = "!other:example.org".try_into().unwrap();
+        assert!(packs_in_answer(&other, &rooms).is_none());
+        // a joined room without packs: an answer, kept as none
+        let empty: Rooms = serde_json::from_value(json!({"!hq:example.org": {}})).unwrap();
+        assert_eq!(packs_in_answer(&room, &empty).map(|(o, n, _)| (o.len(), n)), Some((0, 0)));
     }
 }

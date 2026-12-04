@@ -1417,6 +1417,7 @@ ApplicationWindow {
         var naming = Qt.createComponent(Qt.resolvedUrl("pages/NewEmojiDialog.qml"))
         var props = { path: file, acceptDestination: back, acceptDestinationAction: PageStackAction.Pop, pack: pack || null }
         var crop = null
+        var checked = null
         if (_emojiCrop.status !== Component.Ready) {
             console.log("emoji: no crop dialog, the middle square:", _emojiCrop.errorString())
         } else {
@@ -1426,7 +1427,16 @@ ApplicationWindow {
         var named = naming.createObject(emojiFlow, props)
         if (_emojiCrop.status === Component.Ready) {
             crop = _emojiCrop.createObject(emojiFlow, { source: "file://" + file.split("/").map(encodeURIComponent).join("/"), target: props.path, acceptDestination: named })
-            crop.edited.connect(function () { named.ready = true })
+            // Add only once the square decodes: `edited` says the editor
+            // is done, not that its file reads (0.8.7, the first crop once
+            // wrote one that did not, and Add was on)
+            crop.edited.connect(function () { rustrx.checkEmojiCrop(props.path) })
+            checked = function (path, error) {
+                if (path !== props.path) return
+                if (!error.length) named.ready = true
+                else if (!named.ready) named.cropFailed = true
+            }
+            rustrx.emojiCropChecked.connect(checked)
             // failed: the crop view said so in its own notification
             crop.finished.connect(function () { if (!crop.editSuccessful && crop.editInProgress === false && !named.ready) named.cropFailed = true })
         }
@@ -1436,6 +1446,7 @@ ApplicationWindow {
             if (gone || inStack(named) || inStack(crop)) return
             if (crop && crop.editInProgress) { crop.finished.connect(cleanUp); return }
             gone = true
+            if (checked) rustrx.emojiCropChecked.disconnect(checked)
             named.destroy()
             if (crop) {
                 crop.destroy()

@@ -71,6 +71,49 @@ private slots:
         QVERIFY(!EmojiPicture::isCropFile(dir + "/emoji-1.png", dir));
         QVERIFY(!EmojiPicture::isCropFile(QString(), dir));
     }
+
+    // The crop's square counts as made only once it reads whole, as the
+    // Add reads it: the name dialog's Add waits for that (0.8.7, a first
+    // crop once wrote a file that did not read, and Add was on).
+    // Planted-bugs: a header check only (canRead: a cut-off PNG passes);
+    // a missing file taken as fine; a JPEG named .png refused.
+    void theCropCountsOnceItReadsWhole()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage noise(300, 300, QImage::Format_RGB32);
+        quint32 seed = 7;
+        for (int y = 0; y < 300; ++y)
+            for (int x = 0; x < 300; ++x) {
+                seed = seed * 1664525u + 1013904223u;
+                noise.setPixel(x, y, seed >> 8);
+            }
+        const QString whole = dir.filePath("emoji-crop-1.png");
+        QVERIFY(noise.save(whole, "PNG"));
+        QCOMPARE(EmojiPicture::readError(whole), QString());
+        // the same file cut off half way: its header is still good
+        QFile in(whole);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        const QByteArray bytes = in.readAll();
+        const QString cut = dir.filePath("emoji-crop-2.png");
+        QFile out(cut);
+        QVERIFY(out.open(QIODevice::WriteOnly));
+        out.write(bytes.left(bytes.size() / 2));
+        out.close();
+        QVERIFY(QImageReader(cut).canRead());
+        QVERIFY(!EmojiPicture::readError(cut).isEmpty());
+        // an empty file, and none at all
+        const QString empty = dir.filePath("emoji-crop-3.png");
+        QFile e(empty);
+        QVERIFY(e.open(QIODevice::WriteOnly));
+        e.close();
+        QVERIFY(!EmojiPicture::readError(empty).isEmpty());
+        QVERIFY(!EmojiPicture::readError(dir.filePath("emoji-crop-4.png")).isEmpty());
+        // the editor may write the source's format under the .png name
+        const QString jpeg = dir.filePath("emoji-crop-5.png");
+        QVERIFY(noise.save(jpeg, "JPG"));
+        QCOMPARE(EmojiPicture::readError(jpeg), QString());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestEmojiPicture)

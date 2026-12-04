@@ -116,8 +116,6 @@ Gaps:
   (other clients show the pictures, also after an edit, which stays an
   m.emote), but Rustrx's timeline draws an /me from its body, so a custom
   emoji there still shows as its shortcode here;
-- with sliding sync a room's own packs still need its whole state from
-  the server once per room and day (see below);
 - a custom emoji reaction carries no shortcode into the timeline, so
   "Add to my emoji" names it after its picture's id.
 
@@ -132,9 +130,21 @@ Gaps:
   (`DEFAULT_REQUIRED_STATE`, plus pinned events for a subscribed room;
   since 0.20 it holds the stable `m.room.image_pack`, not the unstable type)
   with no way to add `im.ponies.room_emotes`, and the state API has no
-  type filter; the only way to find the state keys of a room's packs is
+  type filter. Up to 0.8.9 a room's packs came from its whole state,
   `GET /rooms/{id}/state` (AsteroidOS: 2053 events, about 0.9 MB, 0.4 to
-  8.4 s). An enabled pack is one event, asked by its state key.
+  8.4 s; Matrix HQ's ran into the request timeout), once per room and day.
+  Since 0.9 a joined room's packs are one sliding sync request of their
+  own (`packs_request`): a connection of its own (`rustrx-packs`, so the
+  room list's position stays untouched), no `pos`, a subscription to that
+  room only with `required_state` both pack types with every state key
+  (`*`), no timeline, no lists, no extensions, `timeout=0` and
+  `set_presence=offline`; the answer's pack events are read
+  (`packs_in_answer`) and not handed to the SDK, so the store and the
+  event cache stay as the room list left them. An answer without the
+  room is not taken as "no packs" (not kept, asked again after the
+  backoff below). The whole state is still asked for a room that is not
+  joined, and with the classic sync where the store lacks it. An enabled
+  pack is one event, asked by its state key.
 - So the answers are kept, in memory and in the account's SDK store
   (custom values `rustrx.packs.v1.room:<room id>`,
   `rustrx.packs.v1.global` and `rustrx.packs.v1.missing`: encrypted with the store, gone with it at
@@ -142,7 +152,7 @@ Gaps:
   shown at once; older than 24 hours they are asked again behind that,
   and a changed answer goes out as a new `image_packs`. An enabled pack
   older than 24 hours is asked again before answering (one small event).
-- A room whose state could not be had (Matrix HQ's whole state ran into
+- A room whose packs could not be had (Matrix HQ's whole state ran into
   the request timeout, 12-02) was asked again at every opening, many
   megabytes each time. Now a failed room is asked again only after 10
   minutes, twice as long after each failure in a row, at most 24 hours
@@ -175,8 +185,15 @@ picture picker):
 1. the system's crop view, square only (Sailfish.Gallery's
    `ImageEditDialog` with `cropOnly`, as the avatar picker uses it;
    `qml/pages/EmojiCropDialog.qml`). It writes the square into the
-   outgoing folder once it has left the screen. Where the module is
-   missing, this step is skipped and the middle square is taken;
+   outgoing folder once it has left the screen. Its `edited` says the
+   editor is done, not that the file reads: the square is read whole
+   (`Media::checkEmojiCrop`, `EmojiPicture::readError`, off the GUI
+   thread, up to 5 times 200 ms apart), and only then does the name
+   dialog's Add turn on; a square that never reads stops the busy
+   indicator, leaves Add off and says why as the Add would have (0.9;
+   0.8.7, a first crop once wrote a file that did not read and Add was
+   on). Where the module is missing, this step is skipped and the middle
+   square is taken;
 2. the name (`qml/pages/NewEmojiDialog.qml`): the square, a "Shortcode"
    field (colons and spaces are dropped), Add;
 3. `Media::addEmojiFrom` (`src/EmojiPicture.h`): the middle square, at
