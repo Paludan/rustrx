@@ -386,6 +386,11 @@ pub(crate) enum Command {
     /// Public rooms and spaces in one server's directory (the own one when
     /// none is named), by part of a name or address: "room_search_results".
     SearchRooms { term: String, server: Option<String> },
+    /// Messages in all joined rooms, by the words of `term`: the phone's
+    /// (event cache) and the server's (/search); answered by
+    /// "message_search" events carrying `ask`. With `next_batch`, the
+    /// server's next page only.
+    SearchMessages { term: String, ask: u64, next_batch: Option<String> },
     RefreshRooms,
     /// The UI lost track of the room list's stream: "rooms" in full.
     RoomsResync,
@@ -614,7 +619,7 @@ mod tests {
         "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -632,7 +637,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 246;
+    const REQUIRED_FIELDS: usize = 248;
 
 
     /// The names serde knows, from its own error for an unknown tag

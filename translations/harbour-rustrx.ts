@@ -4127,6 +4127,31 @@
         <extracomment>room search, under No messages found</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-message-search">
+        <source>Search</source>
+        <extracomment>main page pulley: searches the messages of all rooms</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-message-search">
+        <source>Search</source>
+        <extracomment>header of the page that searches the messages of all rooms (the main page&apos;s pulley)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-message-search-placeholder">
+        <source>Words in messages</source>
+        <extracomment>search across rooms, the field: what it finds</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-message-search-server-failed">
+        <source>The server did not search. Only what this phone has loaded.</source>
+        <extracomment>search across rooms, under the field when the server would not search</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-message-search-scope">
+        <source>Encrypted rooms: what this phone has loaded</source>
+        <extracomment>search across rooms, under the field: what is searched (the phone&apos;s event cache for encrypted rooms, the server for the others)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-he-new-poll">
         <source>New poll</source>
         <extracomment>header of the page that makes a new poll</extracomment>

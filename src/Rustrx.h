@@ -700,6 +700,8 @@ signals:
     void deviceConfirmPage(const QString &deviceId, const QString &url, const QString &session);
     void searchResults(const QVariantMap &results);
     void roomSearchResults(const QVariantMap &results);
+    // messages found across rooms, one account's answer (search_messages)
+    void messageSearch(const QVariantMap &answer);
     // a room's permissions and settings (RoomInfoPage and the moderation pages)
     void roomSettings(const QVariantMap &settings);
     void roomUpgraded(const QString &roomId, const QString &replacement);

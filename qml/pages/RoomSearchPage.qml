@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 import "../markup.js" as Markup
+import "../search-all.js" as SearchAll
 import "../sender-colours.js" as SenderColours
 
 // Search in the room, as nheko does it: the loaded messages filtered by
@@ -49,6 +50,7 @@ Page {
         results = rustrx.openRoomId === roomId ? rustrx.timeline.search(typed, Tunables.searchMaxResults) : []
     }
     onTypedChanged: debounce.restart()
+    Component.onCompleted: if (typed.length) debounce.restart()
     Timer { id: debounce; interval: Tunables.searchDebounceMs; onTriggered: page.refresh() }
     Connections { target: rustrx.timeline; onCountChanged: if (page.typed.trim().length) debounce.restart() }
 
@@ -87,7 +89,8 @@ Page {
         pageStack.pop(r)
     }
 
-    function escapeText(t) { return Markup.escaped(t).replace(/\s+/g, " ") }
+    // what is lit in a result: the typed text as one piece, as it is matched
+    readonly property var litWords: typed.trim().length ? [typed.trim().toLowerCase().replace(/\s+/g, " ")] : []
 
     // the title and the field above the list, not in its header: each
     // letter makes a new list, and a list is a focus scope that gave the
@@ -108,6 +111,7 @@ Page {
             //% "Text, name or user ID"
             placeholderText: qsTrId("rustrx-la-room-search-placeholder")
             inputMethodHints: Qt.ImhNoAutoUppercase
+            text: page.typed
             onTextChanged: page.typed = text
             Component.onCompleted: forceActiveFocus()
             EnterKey.iconSource: "image://theme/icon-m-enter-close"
@@ -155,7 +159,10 @@ Page {
                     elide: Text.ElideRight
                     textFormat: Text.StyledText
                     color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: rustrx.emojify(page.escapeText(row.m.body || ""), Math.round(font.pixelSize * Tunables.emojiScaleList))
+                    // the match lit, as in the search across rooms (the
+                    // author, 12-04); the whole typed text is the match here
+                    text: rustrx.emojify(SearchAll.shown(row.m.body || "", page.litWords, Tunables.messageSearchLead, Theme.highlightColor),
+                                         Math.round(font.pixelSize * Tunables.emojiScaleList))
                 }
             }
         }

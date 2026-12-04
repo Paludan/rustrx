@@ -19,7 +19,12 @@
 //   {"memory": true, "trim"}             the process's memory, the GPU mappings and
 //                                        the window's textures (MemProbe.h); with
 //                                        "trim": true, malloc_trim(0) and the figures after
-//   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account, "room_id", "tab", "account", "token"}
+//   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account|message_search,
+//    "room_id", "tab", "account", "token", "term" and "open" (message_search: TEST ONLY, the search
+//    across rooms with that term, the result at row "open" opened once every answer is in;
+//    room_search: TEST ONLY, the room "room_id" opened and its own search with "term";
+//    show_event: TEST ONLY, the inbox tap's landing (app.showEvent) on the result at row "open" of
+//    the search across rooms on the stack)}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
 // the text in the dev-commands file, at least kMinToken characters. An
@@ -44,7 +49,9 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "state", {}, {} },
         { "rooms", {}, {} },
         { "memory", {}, { "trim" } },
-        { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account" }, { "room_id", "tab", "account", "token" } },
+        { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account", "message_search",
+                  "room_search", "show_event" },
+          { "room_id", "tab", "account", "token", "term", "open" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
           { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern" } },

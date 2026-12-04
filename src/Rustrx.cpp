@@ -1816,6 +1816,16 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         m_presence->take(ev);
         return;
     }
+    // every account's: the search across rooms asks each one in the merged
+    // view (GlobalSearchPage); the answer names its account
+    if (type == QLatin1String("message_search")) {
+        // counts only: the term is never logged (the core's search_device
+        // and search_server lines carry the times)
+        qCDebug(Perf::category).noquote().nospace() << "perf: message_search t=" << Perf::ms() << " ask=" << ev.value("ask").toLongLong()
+                << " account=" << a->key << " source=" << ev.value("source").toString() << " hits=" << ev.value("hits").toList().size();
+        emit messageSearch(ev);
+        return;
+    }
     // the rest answers what the shown account's pages asked for
     if (a != m_cur)
         return;

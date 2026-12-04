@@ -117,6 +117,17 @@ pub(crate) const SEARCH_ROOMS_LIMIT: u32 = 20;
 /// Names asked at once for the list of who reacted (one message's
 /// reactions; a key with more people than that shows the rest by id).
 pub(crate) const MEMBER_NAMES_MAX: usize = 500;
+/// Search across rooms (message_search.rs): the phone's matches kept per
+/// search, the server's asked per page, and the characters of a message's
+/// text sent to the page.
+pub(crate) const SEARCH_DEVICE_MAX: usize = 300;
+/// The events read from the phone's store per search: per room and in all
+/// (a room's newest first), so a search's memory stays small whatever the
+/// store holds (one chunk of events at a time).
+pub(crate) const SEARCH_ROOM_EVENTS: usize = 3000;
+pub(crate) const SEARCH_DEVICE_EVENTS: usize = 60000;
+pub(crate) const SEARCH_SERVER_PAGE: u32 = 30;
+pub(crate) const SEARCH_BODY_CHARS: usize = 2000;
 /// People asked from the user directory per search.
 pub(crate) const SEARCH_USERS_LIMIT: u64 = 10;
 /// Characters of a room's latest message kept for the list (it shows 1 to

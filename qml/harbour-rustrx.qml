@@ -1260,6 +1260,26 @@ ApplicationWindow {
                 // Settings, on a tab by its kind ("account", "privacy", "app", "about")
                 app.activate()
                 pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"), { startTab: request.tab || "" })
+            } else if (request.ui === "message_search") {
+                // TEST ONLY: the search across rooms with a term; "open": the
+                // result at that row is opened once every answer is in
+                app.activate()
+                pageStack.push(Qt.resolvedUrl("pages/MessageSearchPage.qml"),
+                               { typed: request.term || "", openWhenDone: request.open === undefined ? -1 : request.open })
+            } else if (request.ui === "room_search") {
+                // TEST ONLY: the room, then its own search with a term
+                app.activate()
+                app.showRoom(request.room_id)
+                devRoomSearch.roomId = request.room_id
+                devRoomSearch.term = request.term || ""
+                devRoomSearch.restart()
+            } else if (request.ui === "show_event") {
+                // TEST ONLY: what a tap on an inbox mention does (app.showEvent),
+                // for the result at row "open" of the search across rooms on the stack
+                app.activate()
+                var found = pageStack.find(function (p) { return p.objectName === "messageSearch" })
+                var hit = found ? found.hitAt(request.open || 0) : null
+                if (hit) app.showEvent(hit.account, hit.room_id, hit.event_id)
             } else if (request.ui === "back") {
                 if (pageStack.depth > 1) pageStack.pop()
             } else if (request.ui === "show_account") {
@@ -1529,6 +1549,20 @@ ApplicationWindow {
                        { roomId: roomId, roomName: rustrx.roomInfo(roomId).name || "", receiptHeld: held }, PageStackAction.Immediate)
         // a call's page went with the pop: back on top of the room
         if (rustrx.voip.state !== "idle") showVoip()
+    }
+
+    // TEST ONLY (dev hook room_search): the room's search over its page,
+    // once the room's page is in front
+    Timer {
+        id: devRoomSearch
+        property string roomId
+        property string term
+        interval: Tunables.accountSwitchMs
+        onTriggered: {
+            var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
+            pageStack.push(Qt.resolvedUrl("pages/RoomSearchPage.qml"), { roomId: roomId, roomName: room.roomName, typed: term })
+        }
     }
 
     // debug: close the app as the tile's close does

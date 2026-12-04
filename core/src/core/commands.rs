@@ -290,6 +290,7 @@ impl Core {
             Invite { room_id, user_id } => self.invite(&room_id, &user_id).await,
             Search { term } => self.search(&term).await,
             SearchRooms { term, server } => self.search_rooms(&term, given(&server)).await,
+            SearchMessages { term, ask, next_batch } => self.search_messages(&term, ask, given(&next_batch)).await,
             RefreshRooms => self.refresh_rooms().await,
             RoomsResync => {
                 self.rooms_resync();

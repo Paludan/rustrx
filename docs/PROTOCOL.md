@@ -139,6 +139,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `invite` | `room_id`, `user_id` | |
 | `search` | `term` | `search_results` |
 | `search_rooms` | `term`, `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`) | `room_search_results` |
+| `search_messages` | `term`, `ask` (a number the answers carry), `next_batch?` (the server's next page only) | `message_search` (from the phone, then with the server; never `error`) |
 | `set_room_avatar` | `room_id`, `path`, `w?`, `h?` (a prepared picture) | `rooms` (through the sync) |
 | `own_room_profile` | `room_id` | `own_room_profile` |
 | `set_own_room_name` | `room_id`, `name` (one's name in this room only, the own member event; blank: the profile's name again) | `own_room_profile` |
@@ -293,6 +294,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `log_posted` | `room_id`, `event_id` (`post_log`'s file, sent) |
 | `dm_ready` | `room_id`, `user_id` |
 | `room_search_results` | `term`, `server`, `rooms`: `{room_id, name, alias, topic, member_count, avatar_mxc, is_space, joined}` |
+| `message_search` | `ask`, `source` (`device`: the phone's event cache; `server`: the merged list, the phone's and /search's, each event once, newest first; `server_more`: a later page's new hits), `hits`: `{room_id, room_name, event_id, sender, sender_name, ts, body}` (an edited message under its own id with its newest text; `body` at most 2000 characters), `rooms` (with `device`: rooms read), `next_batch` (null: no more), `failed` (the server did not search) |
 | `search_results` | `term`, `users`: `{user_id, name}`, `rooms`: `{room_id, name, alias, topic, member_count, joined}` |
 | `verification` | `flow_id`, `state`, `other_user`, `we_started`, `self_verification`; `requested` and `ready` add `other_device`, `other_device_name`, `ready` adds `qr_show` (they can scan this device's code) and `qr_scan` (they can show one to scan; with neither, the requester starts the emoji at once), `requested` from another person adds `requested` from another person `other_user_name` (their profile name, if it came within 5 s) |
 | `sas` | `flow_id`, `state`, `emojis?`, `decimals?`, `reason?` |

@@ -246,6 +246,9 @@ pub(crate) struct Core {
     /// per room whose page is open: who is in an identity violation there
     /// (trust.rs), for the person's page
     identity_warnings: std::sync::Mutex<HashMap<OwnedRoomId, std::collections::BTreeMap<OwnedUserId, &'static str>>>,
+    /// the newest search across rooms (message_search.rs): an older one's
+    /// scan of the phone's rooms stops
+    search_ask: std::sync::atomic::AtomicU64,
 }
 
 mod account;
@@ -260,6 +263,7 @@ mod knock;
 mod link_preview;
 mod location;
 mod media_cache;
+mod message_search;
 mod moderation;
 mod pack_edit;
 mod packs;
@@ -296,7 +300,7 @@ impl Core {
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),
-               identity_warnings: std::sync::Mutex::new(HashMap::new()) }
+               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0) }
     }
 
     #[cfg(test)]

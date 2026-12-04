@@ -141,6 +141,9 @@ QtObject {
     // "Search older messages", and the most results listed
     readonly property int searchMaxPages: 20
     readonly property int searchMaxResults: 200
+    // search across rooms: characters kept before a long message's first
+    // match, so its two lines show the match
+    readonly property int messageSearchLead: 30
     // the original's highlight fades in this long (and stays three times it)
     readonly property int jumpFlashMs: 400
     // members offered while typing an @mention

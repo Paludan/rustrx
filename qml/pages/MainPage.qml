@@ -971,6 +971,13 @@ Page {
                         //% "Marking all as read"
                         onClicked: markAllRemorse.execute(qsTrId("rustrx-re-mark-all-read"), page.markAllRead)
                     }
+                    // the messages of all rooms (all accounts' in the merged view)
+                    MenuItem {
+                        //: main page pulley: searches the messages of all rooms
+                        //% "Search"
+                        text: qsTrId("rustrx-me-message-search")
+                        onClicked: pageStack.push(Qt.resolvedUrl("MessageSearchPage.qml"))
+                    }
                     MenuItem {
                         //% "Settings"
                         text: qsTrId("rustrx-me-settings")
