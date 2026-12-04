@@ -571,10 +571,11 @@ Page {
                         id: menuColumn
                         width: parent.width
 
-                        // the inbox's items, newest first: an icon for the kind
-                        // where the row above has its bell, who and where, and
-                        // the mention's text or the room; the filter menu's
-                        // font and icon size
+                        // the inbox's items, newest first: right-aligned as the
+                        // filter menu's items (the author, 12-04), the icon for
+                        // the kind under the row's bell, who and where, and the
+                        // mention's text or the room; the filter menu's font and
+                        // icon size
                         Repeater {
                             model: page.shownMenu === "inbox" ? page.inboxItems : []
                             BackgroundItem {
@@ -591,7 +592,7 @@ Page {
                                 }
                                 Image {
                                     id: kindIcon
-                                    x: Math.round((Theme.itemSizeSmall - width) / 2)
+                                    x: parent.width - Theme.itemSizeSmall + Math.round((Theme.itemSizeSmall - width) / 2)
                                     anchors.verticalCenter: parent.verticalCenter
                                     source: "image://theme/" + page.inboxIcon(modelData.kind) + "?"
                                             + (inboxItemRow.highlighted ? Theme.highlightColor : Theme.secondaryColor)
@@ -599,9 +600,10 @@ Page {
                                     sourceSize.height: Theme.iconSizeSmall
                                 }
                                 Column {
-                                    anchors { left: parent.left; leftMargin: Theme.itemSizeSmall; right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                                    anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: parent.right; rightMargin: Theme.itemSizeSmall; verticalCenter: parent.verticalCenter }
                                     Label {
                                         width: parent.width
+                                        horizontalAlignment: Text.AlignRight
                                         truncationMode: TruncationMode.Fade
                                         text: page.inboxTitle(modelData)
                                         font.pixelSize: Theme.fontSizeSmall
@@ -610,6 +612,7 @@ Page {
                                     Label {
                                         width: parent.width
                                         visible: text.length > 0
+                                        horizontalAlignment: Text.AlignRight
                                         truncationMode: TruncationMode.Fade
                                         maximumLineCount: 1
                                         text: page.inboxDetail(modelData)
