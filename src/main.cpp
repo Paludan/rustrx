@@ -56,6 +56,7 @@
 #include "KeyboardSlide.h"
 #include "Twemoji.h"
 #include "PrivateSettings.h"
+#include "AppLock.h"
 #include "DconfOld.h"
 #include <QSettings>
 #include "RoomModel.h"
@@ -164,6 +165,7 @@ int main(int argc, char *argv[])
     qmlRegisterUncreatableType<Presence>("Rustrx", 1, 0, "Presence", "owned by rustrx");
     // the settings other apps must not reach (components/Settings.qml)
     qmlRegisterType<PrivateSettings>("Rustrx", 1, 0, "PrivateSettings");
+    qmlRegisterType<AppLock>("Rustrx", 1, 0, "AppLock");
     qmlRegisterType<ComposerKeys>("Rustrx", 1, 0, "ComposerKeys");
     // the tuned numbers (import Rustrx 1.0): one registration serves the
     // window's engine and Service.qml's

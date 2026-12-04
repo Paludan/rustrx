@@ -94,6 +94,8 @@ class PrivateSettings : public QObject
     Q_PROPERTY(QString linkPreviews READ linkPreviews WRITE setLinkPreviews NOTIFY linkPreviewsChanged)
     Q_PROPERTY(bool autoSave READ autoSave WRITE setAutoSave NOTIFY autoSaveChanged)
     Q_PROPERTY(qlonglong autoSaveSince READ autoSaveSince WRITE setAutoSaveSince NOTIFY autoSaveSinceChanged)
+    Q_PROPERTY(bool appLock READ appLock WRITE setAppLock NOTIFY appLockChanged)
+    Q_PROPERTY(bool appLockIdle READ appLockIdle WRITE setAppLockIdle NOTIFY appLockIdleChanged)
 public:
     explicit PrivateSettings(QObject *parent = nullptr);
 
@@ -137,6 +139,10 @@ public:
     void setAutoSave(bool v) { set("autoSave", v); }
     qlonglong autoSaveSince() const { return get("autoSaveSince").toLongLong(); }
     void setAutoSaveSince(qlonglong v) { set("autoSaveSince", v); }
+    bool appLock() const { return get("appLock").toBool(); }
+    void setAppLock(bool v) { set("appLock", v); }
+    bool appLockIdle() const { return get("appLockIdle").toBool(); }
+    void setAppLockIdle(bool v) { set("appLockIdle", v); }
 
 signals:
     void sendReceiptsChanged();
@@ -159,6 +165,8 @@ signals:
     void linkPreviewsChanged();
     void autoSaveChanged();
     void autoSaveSinceChanged();
+    void appLockChanged();
+    void appLockIdleChanged();
 
 private:
     QVariant get(const char *key) const;

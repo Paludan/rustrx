@@ -54,7 +54,7 @@ Item {
         // every account's rooms notify (account: whose); not the shown
         // account's room in front of you
         onNewMessages: {
-            if (!rustrx.standIn && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked
+            if (!rustrx.standIn && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked && !service.appLocked
                     && account === rustrx.accountKey && roomId === rustrx.openRoomId) return
             service.notify(account, roomId, roomName, count)
         }
@@ -125,6 +125,9 @@ Item {
     }
     // the stand-in has no window, and without one Qt reports it active
     readonly property bool inFront: !rustrx.windowless && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked
+                                    && !appLocked
+    // the window's app lock shield is up (harbour-rustrx.qml sets it)
+    property bool appLocked: false
     // to every logged-in account; a setting changed goes out at once (the
     // status message kept), the app's coming and going with the next sync
     function sendPresence(immediate) {

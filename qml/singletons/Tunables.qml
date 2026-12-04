@@ -258,6 +258,9 @@ QtObject {
     // the app-wide error line stays this long (a tap closes it sooner);
     // longer than a notice, it is read rather than glanced at
     readonly property int errorNoticeMs: 6000
+    // the app lock's "Lock after 30 sec idle": Rustrx locks again after
+    // this long out of front (harbour-rustrx.qml; the switch's text says 30)
+    readonly property int appLockGraceMs: 30000
     // the longest raw reason shown after "... did not work."
     readonly property int errorReasonChars: 120
     // the sync mark on the account picture waits this long, so a short

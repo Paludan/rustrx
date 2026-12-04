@@ -62,6 +62,12 @@ static const QList<Entry> &entries()
         { "autoSave", false },
         // when autoSave last went on (ms since 1970; Rustrx sets it)
         { "autoSaveSince", qlonglong(0) },
+        // the app lock (Privacy, AppLock.h): the phone's own unlock when
+        // Rustrx opens and after a while in the background. Here, not in
+        // dconf: another app must not be able to switch it off
+        { "appLock", false },
+        // with it: locked again after Tunables.appLockGraceMs out of front
+        { "appLockIdle", false },
     };
     return list;
 }

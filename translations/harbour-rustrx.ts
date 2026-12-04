@@ -5349,5 +5349,54 @@
         <source>Messages that mention you wait in the inbox above the lists until you read them. Invitations and requests to join are always there.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-app-lock">
+        <source>Lock Rustrx</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-hint2">
+        <source>Rustrx asks for the phone&apos;s security code or fingerprint once, when it starts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-idle">
+        <source>Lock after 30 sec idle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-idle-hint">
+        <source>Asks again when Rustrx was out of sight for 30 seconds: in the background, under another app or with the screen off.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-no-code">
+        <source>Needs a security code on the phone (Settings, Device lock).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-unavailable">
+        <source>This phone does not let Rustrx ask for the security code.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-turn-on-prompt">
+        <source>Turn on the lock for Rustrx</source>
+        <extracomment>the line in the phone&apos;s security code prompt when the app lock is turned on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-unlock-prompt">
+        <source>Unlock Rustrx</source>
+        <extracomment>the line in the phone&apos;s security code prompt when Rustrx is locked</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-locked">
+        <source>Rustrx is locked</source>
+        <extracomment>the app lock&apos;s cover over Rustrx</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-app-lock-problem">
+        <source>The phone did not ask for the security code.</source>
+        <extracomment>the app lock: the phone&apos;s security code prompt did not come</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-app-unlock">
+        <source>Unlock</source>
+        <extracomment>the app lock&apos;s cover: asks for the phone&apos;s security code again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

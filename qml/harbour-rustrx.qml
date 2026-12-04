@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "pages"
 import "call-gate.js" as CallGate
+import "app-lock.js" as AppLockRules
 import "components"
 import "sender-colours.js" as SenderColours
 
@@ -50,6 +51,104 @@ ApplicationWindow {
     // app.showError(text) for an error that has no place of its own
     ErrorNotice { id: errorNotice }
     function showError(text) { errorNotice.show(text) }
+
+    // The app lock (Settings > Privacy > Screen; src/AppLock.h): the
+    // phone's own prompt, the security code or a fingerprint, once per run
+    // when Rustrx opens (the author, 12-04); with "Lock after 30 sec idle"
+    // (cfg.appLockIdle) also when it comes back after Tunables.appLockGraceMs
+    // out of front. Locked, the shield covers the window and the cover shows
+    // neither names nor counts; notifications stay as set. Fail closed
+    // until the phone's answer about its code is in; a phone without a
+    // code, or without the service, is not locked (its prompt would only
+    // ask for a tap, or never come).
+    property alias appLockService: appLock
+    AppLock {
+        id: appLock
+        onGranted: {
+            if (app.appLockTurningOn) {
+                app.appLockTurningOn = false
+                cfg.appLock = true
+                return
+            }
+            app.appLocked = false
+            app.appLockProblem = false
+            app.appLockLeftAt = 0
+        }
+        onRefused: app.appLockTurningOn = false
+        onFailed: {
+            if (app.appLockTurningOn) { app.appLockTurningOn = false; return }
+            app.appLockProblem = true
+        }
+        // known now, or the code changed: ask, or let go
+        onCodeSetChanged: if (app.appLockOn) app.askUnlock()
+        // locked from the first frame (a binding would also lock at once
+        // when the switch is turned on)
+        Component.onCompleted: app.appLocked = cfg.appLock
+    }
+    readonly property bool appLockOn: AppLockRules.lockOn(cfg.appLock, appLock.known, appLock.available, appLock.codeSet)
+    property bool appLocked: false
+    // the last prompt did not come (the shield says so)
+    property bool appLockProblem: false
+    // Service (another engine): no room counts as in front, and no presence
+    // as online, behind the shield
+    Binding { target: service; property: "appLocked"; value: app.appLocked }
+    // the switch was tapped: on once the phone says yes
+    property bool appLockTurningOn: false
+    onAppLockOnChanged: {
+        if (appLockOn) return
+        appLocked = false
+        appLockGrace.stop()
+        if (!appLockTurningOn) appLock.cancel()
+    }
+    function turnOnAppLock() {
+        if (appLock.asking) return
+        appLockTurningOn = true
+        //: the line in the phone's security code prompt when the app lock is turned on
+        //% "Turn on the lock for Rustrx"
+        appLock.ask(qsTrId("rustrx-la-app-lock-turn-on-prompt"))
+    }
+    function lockApp() {
+        if (!appLockOn || appLocked) return
+        appLocked = true
+    }
+    // nothing typed lands under the shield (a slide-out keyboard too): it
+    // holds the focus while up (AppLockShield takes it back)
+    onAppLockedChanged: if (appLocked) { Qt.inputMethod.hide(); appLockShield.forceActiveFocus() }
+    // when Rustrx last left the front while unlocked (ms; 0: not since)
+    property real appLockLeftAt: 0
+    function askUnlock() {
+        if (!AppLockRules.shouldAsk(appLocked, appLock.known, appLock.asking, Qt.application.active)) return
+        appLockProblem = false
+        //: the line in the phone's security code prompt when Rustrx is locked
+        //% "Unlock Rustrx"
+        appLock.ask(qsTrId("rustrx-la-app-unlock-prompt"))
+    }
+    Timer { id: appLockGrace; interval: Tunables.appLockGraceMs; onTriggered: if (cfg.appLockIdle) app.lockApp() }
+    Connections {
+        target: Qt.application
+        onActiveChanged: {
+            // the prompt itself takes Rustrx out of front: no new count then
+            if (appLock.asking) return
+            if (Qt.application.active) {
+                appLockGrace.stop()
+                // by the clock: the timer stands still while the phone sleeps
+                if (AppLockRules.relockOnReturn(cfg.appLockIdle, app.appLockLeftAt, Date.now(), Tunables.appLockGraceMs)) app.lockApp()
+                app.appLockLeftAt = 0
+                app.askUnlock()
+            } else if (app.appLockOn && cfg.appLockIdle && !app.appLocked) {
+                app.appLockLeftAt = Date.now()
+                // the cover and a peek are covered in time too, the phone awake
+                appLockGrace.restart()
+            }
+        }
+    }
+    AppLockShield {
+        id: appLockShield
+        visible: app.appLocked
+        asking: appLock.asking
+        problem: app.appLockProblem
+        onUnlock: app.askUnlock()
+    }
 
     // the debug log into the Rustrx testing room (LogPostDialog): here, as
     // the post goes on after its dialog and Settings are gone
@@ -508,7 +607,9 @@ ApplicationWindow {
             return
         }
         rustrx.perf("ring_page")
-        if (rustrx.screenLocked) { showCallWindow(ring); return }
+        // the app lock's shield would cover the ring page: the call window,
+        // as over the phone's lock screen
+        if (rustrx.screenLocked || app.appLocked) { showCallWindow(ring); return }
         if (!Qt.application.active) app.activate()
         if (ring) showRing(ring)
         else showVoip()
@@ -565,7 +666,7 @@ ApplicationWindow {
     property var callWindow: null
     // the user sees this window: Qt counts the call window as the app's
     // too, and the chat behind the lock screen is not being read
-    readonly property bool mainActive: Qt.application.active && !rustrx.screenLocked
+    readonly property bool mainActive: Qt.application.active && !rustrx.screenLocked && !appLocked
                                        && !(callWindow && callWindow.active)
     Component { id: callWindowComponent; CallWindow { onDone: app.closeCallWindow() } }
     function showCallWindow(ring) {

@@ -160,6 +160,7 @@ fi
 %{_datadir}/dbus-1/services/org.unifiedpush.Connector.rustrx.service
 %{_datadir}/lipstick/notificationcategories/x-harbour-rustrx.*.conf
 %config %{_sysconfdir}/pulse/xpolicy.conf.d/harbour-rustrx-xpolicy.conf
+%{_sysconfdir}/sailjail/permissions/harbour-rustrx.profile
 %{_userunitdir}/harbour-rustrx.service
 %{_userunitdir}/harbour-rustrx-open.service
 %{_userunitdir}/harbour-rustrx-standin.path

@@ -226,6 +226,46 @@ SilicaFlickable {
             onClicked: service.chatDetails = !service.chatDetails
         }
 
+        // the phone's own unlock for Rustrx (harbour-rustrx.qml, src/AppLock.h):
+        // turned on only after the phone said yes once, so a prompt that
+        // never comes cannot lock one out
+        TextSwitch {
+            objectName: "app-lock"
+            readonly property bool possible: app.appLockService.available && app.appLockService.codeSet
+            //% "Lock Rustrx"
+            text: qsTrId("rustrx-la-app-lock")
+            //% "Rustrx asks for the phone's security code or fingerprint once, when it starts."
+            description: possible || app.settings.appLock ? qsTrId("rustrx-la-app-lock-hint2")
+                //% "Needs a security code on the phone (Settings, Device lock)."
+                : app.appLockService.available ? qsTrId("rustrx-la-app-lock-no-code")
+                //% "This phone does not let Rustrx ask for the security code."
+                : qsTrId("rustrx-la-app-lock-unavailable")
+            enabled: possible || app.settings.appLock
+            checked: app.settings.appLock
+            busy: app.appLockTurningOn
+            automaticCheck: false
+            onClicked: {
+                if (app.settings.appLock) app.settings.appLock = false
+                else app.turnOnAppLock()
+            }
+        }
+
+        // it depends on the switch above: indented as "Say so under the
+        // message field" under typing
+        TextSwitch {
+            objectName: "app-lock-idle"
+            leftMargin: Theme.horizontalPageMargin + Theme.itemSizeExtraSmall
+                        + (palette.colorScheme === Theme.DarkOnLight ? Theme.paddingMedium : 0)
+            //% "Lock after 30 sec idle"
+            text: qsTrId("rustrx-la-app-lock-idle")
+            //% "Asks again when Rustrx was out of sight for 30 seconds: in the background, under another app or with the screen off."
+            description: qsTrId("rustrx-la-app-lock-idle-hint")
+            enabled: app.settings.appLock
+            checked: app.settings.appLockIdle
+            automaticCheck: false
+            onClicked: app.settings.appLockIdle = !app.settings.appLockIdle
+        }
+
         //% "People"
         SectionHeader { text: qsTrId("rustrx-se-people") }
 

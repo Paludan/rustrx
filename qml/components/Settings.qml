@@ -113,6 +113,11 @@ QtObject {
     // when it last went on (ms; src/Rustrx.cpp sets it): only what came
     // after is saved
     property alias autoSaveSince: own.autoSaveSince
+    // the app lock: the phone's own security code or fingerprint when
+    // Rustrx opens (Privacy > Screen; harbour-rustrx.qml, src/AppLock.h)
+    property alias appLock: own.appLock
+    // and again after 30 s out of front (the sub-switch)
+    property alias appLockIdle: own.appLockIdle
     // a link's preview card, fetched by the server: "off", "unencrypted"
     // (rooms without encryption only), "everywhere"; Privacy,
     // app.linkPreviewsIn (the core checks it again)

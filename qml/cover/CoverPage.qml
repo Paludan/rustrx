@@ -29,6 +29,8 @@ CoverBackground {
     id: cover
 
     readonly property var call: rustrx.voip
+    // the app lock (harbour-rustrx.qml): no names, no counts, no messages
+    readonly property bool locked: app.appLocked
     readonly property bool inCall: call.state !== "idle"
     property int callSeconds
     Timer {
@@ -40,7 +42,7 @@ CoverBackground {
     }
 
     // the open chat on the cover, unless names stay inside Rustrx (Privacy)
-    readonly property bool inChat: !inCall && app.chatDetails && rustrx.loggedIn && rustrx.openRoomId.length > 0
+    readonly property bool inChat: !inCall && !locked && app.chatDetails && rustrx.loggedIn && rustrx.openRoomId.length > 0
     property var chat: ({})
     function refreshChat() { chat = inChat ? (rustrx.roomInfo(rustrx.openRoomId) || {}) : {} }
     onInChatChanged: refreshChat()
@@ -97,7 +99,7 @@ CoverBackground {
     }
 
     Column {
-        visible: !cover.inChat && !cover.inCall
+        visible: !cover.inChat && !cover.inCall && !cover.locked
         anchors {
             left: parent.left
             right: parent.right
@@ -234,7 +236,7 @@ CoverBackground {
         Label {
             width: parent.width
             //% "Call"
-            text: app.chatDetails ? cover.call.peerName : qsTrId("rustrx-la-cover-call")
+            text: app.chatDetails && !cover.locked ? cover.call.peerName : qsTrId("rustrx-la-cover-call")
             font.pixelSize: Theme.fontSizeMedium
             color: Theme.highlightColor
             wrapMode: Text.Wrap
@@ -268,7 +270,7 @@ CoverBackground {
     // which is the usual case; otherwise what is wrong. With several
     // accounts, the shown one's name in its place, unless the merged view
     // counts them all (0.8 audit: the cover never said which account)
-    readonly property string accountName: inChat || !rustrx.mergedView ? service.accountLabel(rustrx.accountKey) : ""
+    readonly property string accountName: locked ? "" : inChat || !rustrx.mergedView ? service.accountLabel(rustrx.accountKey) : ""
     Label {
         id: chatState
         anchors {

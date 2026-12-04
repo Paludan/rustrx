@@ -39,7 +39,8 @@ SOURCES += src/main.cpp \
     src/Voip.cpp \
     src/VideoFrames.cpp \
     src/CallRoute.cpp \
-    src/PrivateSettings.cpp
+    src/PrivateSettings.cpp \
+    src/AppLock.cpp
 
 HEADERS += src/Rustrx.h \
     src/BusLeave.h \
@@ -86,6 +87,7 @@ HEADERS += src/Rustrx.h \
     src/ShareJob.h \
     src/SaveFolder.h \
     src/PrivateSettings.h \
+    src/AppLock.h \
     src/DconfOld.h \
     src/StoreKeyGuard.h \
     src/NameProof.h \
@@ -107,6 +109,12 @@ INSTALLS += corelib
 # notifications open their room through this service, also when the app is closed
 # and a push (UnifiedPush) wakes it through its connector name, without a window
 # Rustrx's call streams as calls for Sailfish's audio policy (CallRoute.h)
+# the sandbox's own lines for this app, which sailjail adds by its name:
+# the app lock's calls to the device lock service (src/AppLock.h)
+sailjailprofile.files = rpm/harbour-rustrx.profile
+sailjailprofile.path = /etc/sailjail/permissions
+INSTALLS += sailjailprofile
+
 xpolicy.files = rpm/harbour-rustrx-xpolicy.conf
 xpolicy.path = /etc/pulse/xpolicy.conf.d
 INSTALLS += xpolicy
