@@ -3231,7 +3231,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-chat-details-hint2">
-        <source>Notifications and the cover name the chat, who wrote and who is calling. Off: only Rustrx, the counts and "Call".</source>
+        <source>Notifications and the cover name the chat, who wrote and who is calling. Off: only Rustrx, the counts and “Call”.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-cover-call">

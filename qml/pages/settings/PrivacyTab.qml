@@ -219,7 +219,7 @@ SilicaFlickable {
             objectName: "chat-details"
             //% "Chat names outside Rustrx"
             text: qsTrId("rustrx-la-chat-details")
-            //% "Notifications and the cover name the chat, who wrote and who is calling. Off: only Rustrx, the counts and \"Call\"."
+            //% "Notifications and the cover name the chat, who wrote and who is calling. Off: only Rustrx, the counts and “Call”."
             description: qsTrId("rustrx-la-chat-details-hint2")
             checked: service.chatDetails
             automaticCheck: false
