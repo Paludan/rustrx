@@ -315,6 +315,9 @@ static const int kVoipTurnWaitMs = 3000;
 // give up after some 8 s without the caller's replies (browsers wait ~30 s)
 static const int kVoipIceFailGraceMs = 30000;
 static const int kVoipStatsMs = 2000;
+// the stats line in the log: this often, and at once when a drop, gap or
+// warning count moved or the far end's packets stopped or came back
+static const int kVoipStatsLogMs = 30000;
 static const int kVoipLevelMs = 500;
 // the receiving jitter buffer (ms) and the Opus bitrate (bit/s)
 static const int kVoipJitterMs = 100;

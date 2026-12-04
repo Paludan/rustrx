@@ -191,7 +191,8 @@ impl Core {
                     // the first value and the stream's first item are mostly
                     // the same state: sent (and logged) once
                     if sync_state_changed(&mut sent, name, &message) {
-                        tracing::info!(state = name, message, "sync service");
+                        let state = name;
+                        tracing::info!(state, message, "sync service");
                         self.emit(json!({"ev": "sync_state", "state": name, "message": message}));
                     }
                     // the server is reachable again: rooms whose queue a
@@ -416,10 +417,9 @@ impl Core {
             let c = room.unread_notification_counts();
             let (nu, nn) = (room.num_unread_messages(), room.num_unread_notifications());
             if c.notification_count > 0 || c.highlight_count > 0 || nu > 0 || nn > 0 {
-                let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_default();
                 parts.push(format!(
                     "{}:nc{}/hc{}/nu{}/nn{}",
-                    name.chars().take(12).collect::<String>(),
+                    room.room_id(),
                     c.notification_count,
                     c.highlight_count,
                     nu,
@@ -427,7 +427,7 @@ impl Core {
                 ));
             }
         }
-        // room names: debug only, the journal is not the place for them
+        // debug only (RUSTRX_LOG); ids, never the rooms' names
         tracing::debug!(rooms = %parts.join(" "), "counts");
     }
 

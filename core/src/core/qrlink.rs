@@ -58,7 +58,7 @@ impl Core {
                 .await
                 .map(|f| f.iter().any(|x| x.as_str() == "org.matrix.msc4108"))
                 .unwrap_or(false);
-            tracing::info!(device_login, qr_rendezvous, "server features");
+            tracing::debug!(device_login, qr_rendezvous, "server features");
             self.emit(json!({"ev": "server_features", "device_login": device_login, "qr_rendezvous": qr_rendezvous}));
         });
     }

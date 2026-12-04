@@ -103,9 +103,12 @@ and in the stand-in (`CallState`, through `CallKeepAlive`); MCE drops it
 when the process goes. Log: `call: cpu keepalive on` / `off`, and a
 warning if MCE refuses.
 
-**The log.** Every 2 s while connected: `voip: packets in N out M
-dropped up U down D mic gaps G warnings W`. "out" rises by about 100
-per line (20 ms packets); U and D count the times the leaky queues were
+**The log.** While connected, every 30 s, and at once when a count of
+U, D, G or W moved or the far end's packets stopped or came back:
+`voip: packets in N out M dropped up U down D mic gaps G warnings W far
+end level L dB` (`stalled` at its end while no packet comes in; the
+counts are taken every 2 s). "out" rises by about 50 a second (20 ms
+packets); U and D count the times the leaky queues were
 full and dropped (one or more buffers each) before the encoder and on
 the way to the player (some at the start,
 while the link comes up, are normal); G counts capture gaps; W counts

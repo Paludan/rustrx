@@ -1862,3 +1862,158 @@ def test_sender_picture_centres_on_the_name_line():
     name = d[d.index("id: senderName"):]
     name = name[:name.index("MouseArea")]
     assert "font.pixelSize: senderCues ? fontSmall : fontExtraSmall" in name
+
+
+# --- the debug log: no free text from users (Datensparsamkeit, 12-03) ---
+
+# a field or variable that holds what a user typed or named: never in a log call
+FREE_TEXT_FIELDS = {
+    "display_name", "displayname", "displayName", "name", "room_name", "roomName",
+    "sender_name", "senderName", "topic", "body", "formatted_body", "filename",
+    "fileName", "file_name", "caption", "search_term", "searchTerm", "term", "text",
+}
+
+# log calls whose word matches but holds none of that (file, the call's
+# start), each with its reason
+FREE_TEXT_ALLOWED = {
+    ("src/Voip.cpp", 'qWarning() << "voip: remote SDP does not parse, or is too big:" << text.size() << "bytes"'):
+        "the SDP's size only",
+    ("src/Handover.cpp", 'qWarning() << "stand-in: cannot write" << f.fileName() << f.errorString()'):
+        "the app's own handover file",
+    ("src/Handover.cpp", 'qWarning() << "background: cannot write" << f.fileName() << f.errorString()'):
+        "the app's own state file",
+    ("src/PrivateSettings.cpp", 'qWarning() << "settings: cannot write" << m_settings.fileName() << "; dconf kept for the next start"'):
+        "the app's own settings file",
+    ("src/OtherPlayers.cpp", 'qInfo().noquote() << "players: paused" << name'): "a media player's bus name",
+    ("src/OtherPlayers.cpp", 'qInfo().noquote() << "players: resumed" << name'): "a media player's bus name",
+    ("src/UnifiedPush.cpp", 'qInfo().noquote() << "push: distributor" << name << "taken with the user\'s yes"'):
+        "the push distributor's bus name",
+    ("src/UnifiedPush.cpp", 'qInfo() << "push: connector name not taken" << bus.lastError().name() << "- asking its holder"'):
+        "a D-Bus error's name",
+    ("core/src/core/auto_save.rs", 'info!(mode = mode.name(), "auto save: set")'):
+        "the auto save mode's name",
+    ("src/NotifyGate.h", 'qWarning().noquote() << "notification:" << what << "refused: from" << describe(bus, sender)'):
+        "a D-Bus error's name",
+}
+
+LOG_CALLS = {
+    "cpp": re.compile(r"\b(?:qInfo|qWarning|qDebug|qCritical|qCDebug|qCInfo|qCWarning)\s*\("),
+    "qml": re.compile(r"\bconsole\.(?:log|warn|error|info|debug)\s*\("),
+    "rust": re.compile(r"\b(?:info|debug|warn|error|trace)!\s*\("),
+}
+
+
+def _literal_end(s, i):
+    """The index after the string literal that starts at s[i] (a quote)."""
+    q = s[i]
+    i += 1
+    while i < len(s) and s[i] != q:
+        i += 2 if s[i] == "\\" else 1
+    return i + 1
+
+
+def log_statements(text, lang):
+    """Every log call in `text`: the call with its arguments, to its `;`
+    (C++, where << chains go on after the call's parentheses) or its
+    closing parenthesis (QML and Rust); literals are skipped while counting."""
+    out = []
+    for m in LOG_CALLS[lang].finditer(text):
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        if text[line_start:m.start()].lstrip().startswith("//"):
+            continue
+        i, depth = m.end() - 1, 0
+        while i < len(text):
+            c = text[i]
+            if c in "\"'" and not (lang == "rust" and c == "'"):
+                i = _literal_end(text, i)
+                continue
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0 and lang != "cpp":
+                    i += 1
+                    break
+            elif c == ";" and depth == 0:
+                break
+            i += 1
+        out.append(text[m.start():i])
+    return out
+
+
+def free_text_in(stmt, lang):
+    """The free-text words a log statement interpolates: its code outside
+    the literals, and in Rust the {captures} inside its format string."""
+    words = []
+    code_part = []
+    i = 0
+    while i < len(stmt):
+        c = stmt[i]
+        if c in "\"'" and not (lang == "rust" and c == "'"):
+            end = _literal_end(stmt, i)
+            # a field read by its name: ev.value("name"), ev["body"]
+            if stmt[i + 1:end - 1] in FREE_TEXT_FIELDS:
+                words.append(stmt[i + 1:end - 1])
+            if lang == "rust":
+                words += re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)", stmt[i:end])
+            code_part.append(" ")
+            i = end
+            continue
+        code_part.append(c)
+        i += 1
+    words += re.findall(r"[A-Za-z_][A-Za-z0-9_]*", "".join(code_part))
+    return sorted({w for w in words if w in FREE_TEXT_FIELDS})
+
+
+def test_log_scanner_finds_planted_free_text():
+    """The scanner itself, against planted bugs in each language: a room
+    name, a body through a {capture}, a topic as a field, a file's name in a
+    << chain, a display name in console.log; and what it must let pass."""
+    planted = [
+        ('tracing::info!(room = %room.room_id(), name = %room.name(), "x");', "rust"),
+        ('tracing::info!("sent: {body}");', "rust"),
+        ('tracing::warn!(topic = ?ev.topic, "x");', "rust"),
+        ('qInfo() << "upload"\n            << info.fileName() << "done";', "cpp"),
+        ('console.log("member", m.displayName, "joined")', "qml"),
+        ('qInfo() << "joined" << ev.value("name").toString();', "cpp"),
+        ('console.log("row", row["body"])', "qml"),
+        ('tracing::info!(t = %ev["topic"], "x");', "rust"),
+    ]
+    for stmt, lang in planted:
+        found = log_statements(stmt, lang)
+        assert len(found) == 1 and free_text_in(found[0], lang), (stmt, found)
+    clean = [
+        ('tracing::info!(room = %room_id, "the room name is not logged");', "rust"),
+        ('qInfo() << "command" << cmd << "account" << key;', "cpp"),
+        ('console.log("error:", cmd)', "qml"),
+    ]
+    for stmt, lang in clean:
+        found = log_statements(stmt, lang)
+        assert len(found) == 1 and not free_text_in(found[0], lang), (stmt, found)
+
+
+def test_no_free_text_from_users_in_the_log():
+    """No log call interpolates a display name, room name, topic, message
+    body, file name, caption or search term (the author, 12-03: the best
+    privacy is data not collected; ids alone are mapped at sharing). The
+    scan sees the call only: a value worked out before it (ChatTrace's row
+    text, once) is the reviewer's to catch. Planted-bug: log a room's
+    name, `tracing::info!(name = %room.name(), ...)`, in rooms.rs."""
+    hits = []
+    for paths, lang in ((CPP, "cpp"), (QML_JS, "qml"), (RUST, "rust")):
+        for p in paths:
+            rel = p.relative_to(ROOT).as_posix()
+            for stmt in log_statements(code(p), lang):
+                found = free_text_in(stmt, lang)
+                flat = re.sub(r"\s+", " ", stmt)
+                if found and not any(r == rel and flat.startswith(start) for r, start in FREE_TEXT_ALLOWED):
+                    hits.append(f"{rel}: {found}: {flat[:160]}")
+    assert not hits, "\n".join(hits)
+
+
+def test_allowed_free_text_words_still_exist():
+    """Each allowed call is still in its file, or the allowance goes."""
+    for (rel, flat), why in FREE_TEXT_ALLOWED.items():
+        lang = "rust" if rel.endswith(".rs") else "cpp" if rel.startswith("src/") else "qml"
+        stmts = [re.sub(r"\s+", " ", s) for s in log_statements(code(ROOT / rel), lang)]
+        assert any(st.startswith(flat) for st in stmts), (rel, flat, why)

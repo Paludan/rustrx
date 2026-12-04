@@ -12,6 +12,8 @@
 //!   MAX_SERVER_MESSAGE characters
 //! - serde's echo of a string value (`invalid type: string "..."`) and the
 //!   value of a JSON `"body"` or `"formatted_body"`
+//! - a path in the user's files (`/home/...`, `/run/media/...`): a file's
+//!   name is the user's text (an upload that cannot be read names it)
 
 const REDACTED: &str = "[redacted]";
 
@@ -37,7 +39,40 @@ pub(crate) fn redact(line: &str) -> String {
     let line = cut_error_bodies(&line);
     let line = mask_secrets(&line);
     let line = mask_quoted(&line);
+    let line = cut_user_paths(&line);
     cap_messages(&line)
+}
+
+/// Where a path to the user's files starts: these, at the line's start or
+/// after a space, quote, bracket or `=`.
+const USER_PATHS: [&str; 3] = ["/home/", "/run/media/", "/media/"];
+
+/// A path in the user's files becomes `[path]`, up to `": "`, `" ("`, a
+/// quote or the line's end (a file's name may hold spaces: more goes
+/// rather than less).
+fn cut_user_paths(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    loop {
+        let start = USER_PATHS
+            .iter()
+            .flat_map(|p| rest.match_indices(p).map(|(i, _)| i))
+            .filter(|&i| i == 0 || rest[..i].ends_with([' ', '"', '\'', '(', '[', '=', '{']))
+            .min();
+        let Some(start) = start else { break };
+        let tail = &rest[start..];
+        let end = [": ", " (", "\"", "'"].iter().filter_map(|t| tail.find(t)).min().unwrap_or(tail.len());
+        out.push_str(&rest[..start]);
+        // a panic's place in a crate's source on the build host stays
+        if tail[..end].contains("/.cargo/") || tail[..end].contains("/.rustup/") {
+            out.push_str(&tail[..end]);
+        } else {
+            out.push_str("[path]");
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn is_token_char(c: char) -> bool {
@@ -252,6 +287,17 @@ mod tests {
                 assert!(out.contains(k), "{k:?} lost from {out}");
             }
         }
+        // a file's path in a command's error: its name goes, the reason stays;
+        // a URL's path is not a file's (planted-bug: drop the start check)
+        let out = redact("WARN rustrx::core: cmd=send_file cannot read /home/defaultuser/Pictures/PROBE holiday.jpg: No such file");
+        assert_eq!(out, "WARN rustrx::core: cmd=send_file cannot read [path]: No such file");
+        assert_eq!(redact("x: /run/media/defaultuser/card/PROBE.mp4 is empty"), "x: [path]");
+        // a panic in a crate keeps its place (planted-bug: cut it as well)
+        let panic = "ERROR rustrx: panic: at /home/mo/.cargo/registry/src/index.crates.io-x/rqrr-0.11.0/src/lib.rs:42: oops";
+        assert_eq!(redact(panic), panic);
+        let url = "x: https://example.org/home/a and \"/media/PROBE\" end";
+        assert_eq!(redact(url), "x: https://example.org/home/a and \"[path]\" end");
+
         // the SDK's standard error: errcode and message stay, a long one is cut
         let standard = "ERROR matrix_sdk::http_client: Error while sending request: Api(Server(MatrixError(Error { status_code: 403, body: Standard(StandardErrorBody { kind: Forbidden, message: \"You are not invited to this room.\" }) })))";
         assert_eq!(redact(standard), standard);

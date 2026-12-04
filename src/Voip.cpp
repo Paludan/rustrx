@@ -572,7 +572,9 @@ void Voip::finish(const QString &reason, bool tellPeer, const QString &wireReaso
 {
     if (m_state == QLatin1String("idle"))
         return;
-    qInfo().noquote() << "voip: call ends," << reason << "packets in" << m_packetsIn << "out" << m_packetsOut;
+    qInfo().noquote() << "voip: call ends," << reason << "packets in" << m_packetsIn << "out" << m_packetsOut
+                      << "dropped up" << m_dropsUp.load() << "down" << m_dropsDown.load() << "mic gaps" << m_micGaps.load()
+                      << "warnings" << m_warnings;
     if (tellPeer) {
         QVariantMap content;
         if (!wireReason.isEmpty())
@@ -612,6 +614,9 @@ void Voip::reset()
     m_connectedAt = 0;
     m_lastLevel = -100;
     m_packetsIn = m_packetsOut = 0;
+    m_lastStatsLog = 0;
+    m_statsTrouble.clear();
+    m_statsStalled = false;
     m_candidatesAdded = 0;
     m_remoteMlines = 0;
     m_localTypes.clear();
@@ -2165,12 +2170,8 @@ void Voip::onIceState(int state, int gen)
 
 void Voip::onRemoteLevel(double rms)
 {
+    // in the stats line (onStats)
     m_lastLevel = rms;
-    const qint64 now = nowMs();
-    if (now - m_lastLevelLog >= Keys::kVoipStatsMs) {
-        m_lastLevelLog = now;
-        qInfo() << "voip: far end level" << qRound(rms) << "dB";
-    }
 }
 
 void Voip::onStats(int packetsIn, int packetsOut, const QString &pair, int gen)
@@ -2182,10 +2183,22 @@ void Voip::onStats(int packetsIn, int packetsOut, const QString &pair, int gen)
         m_pairTypes = pair;
         qInfo().noquote() << "voip: ICE pair" << (pair.isEmpty() ? QStringLiteral("unknown") : pair);
     }
+    // every kVoipStatsLogMs, and at once when something went wrong (one
+    // line every 2 s was most of a call's log)
+    const bool stalled = m_packetsIn > 0 && packetsIn == m_packetsIn;
     m_packetsIn = packetsIn;
     m_packetsOut = packetsOut;
+    const QString trouble = QStringLiteral("%1 %2 %3 %4").arg(m_dropsUp.load()).arg(m_dropsDown.load())
+            .arg(m_micGaps.load()).arg(m_warnings);
+    const qint64 now = nowMs();
+    if (!statsLineDue(now - m_lastStatsLog, trouble != m_statsTrouble, stalled != m_statsStalled))
+        return;
+    m_lastStatsLog = now;
+    m_statsTrouble = trouble;
+    m_statsStalled = stalled;
     qInfo() << "voip: packets in" << packetsIn << "out" << packetsOut << "dropped up" << m_dropsUp.load()
-            << "down" << m_dropsDown.load() << "mic gaps" << m_micGaps.load() << "warnings" << m_warnings;
+            << "down" << m_dropsDown.load() << "mic gaps" << m_micGaps.load() << "warnings" << m_warnings
+            << "far end level" << qRound(m_lastLevel) << "dB" << (stalled ? "stalled" : "");
     if (m_video)
         qInfo() << "voip: video frames in" << m_remoteFrames->frames() << "camera" << m_localFrames->frames();
 }

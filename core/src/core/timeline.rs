@@ -1250,7 +1250,7 @@ impl Core {
             match handle.abort().await {
                 Ok(true) => {}
                 Ok(false) => {
-                    tracing::info!(room = %room_id, "notification reply: went out while it was given up");
+                    tracing::info!("notification reply: went out while it was given up");
                     return Ok(());
                 }
                 Err(a) => tracing::warn!(room = %room_id, "notification reply: not taken back out of the queue: {a}"),
@@ -1581,7 +1581,7 @@ impl Core {
                 let client = self.client().await?;
                 let url = OwnedMxcUri::from(mxc);
                 if url.validate().is_err() {
-                    tracing::info!(%mxc, "emote: not an mxc address");
+                    tracing::info!("emote: not an mxc address");
                     return Ok(());
                 }
                 // small: it is drawn at the height of a line
@@ -1594,7 +1594,7 @@ impl Core {
                 let bytes = match client.media().get_media_content(&request, true).await {
                     Ok(b) => b,
                     Err(e) => {
-                        tracing::info!(%mxc, "emote: {e}");
+                        tracing::info!("emote: {e}");
                         return Ok(());
                     }
                 };
@@ -1603,7 +1603,7 @@ impl Core {
                 let ext = match picture_extension(&bytes) {
                     Some(ext) if bytes.len() <= EMOTE_MAX_BYTES => ext,
                     found => {
-                        tracing::info!(%mxc, bytes = bytes.len(), picture = found.is_some(), "emote: not kept");
+                        tracing::info!(bytes = bytes.len(), picture = found.is_some(), "emote: not kept");
                         if let Ok(mut r) = emotes_refused().lock() {
                             r.insert(mxc.to_owned());
                         }

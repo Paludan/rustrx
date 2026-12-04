@@ -434,10 +434,11 @@ and a message's long-press menu can be put in your own order.
   Settings > Account > Debug log > "Share the debug log" hands it to the
   share sheet, so nobody has to make
   it happen again; no copy goes to Downloads. A line under it says how
-  far back the log reaches. It holds room and user IDs,
-  never message texts or passwords, and URL queries, tokens and server
-  bodies are cut from every line. During a call it also holds Element
-  Call's own warnings, with query strings and long ids cut out.
+  far back the log reaches. It holds room and user IDs, never room or
+  people's names, topics, message texts or passwords; URL queries, tokens
+  and server bodies are cut from every line, and paths to your files from
+  the core's. During a call it notes when Element Call reports an error,
+  not its text.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
 

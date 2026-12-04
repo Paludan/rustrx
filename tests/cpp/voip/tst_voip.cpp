@@ -959,6 +959,20 @@ private slots:
         QCOMPARE(Voip::mids(out), QStringList{ QStringLiteral("audio0") });
     }
 
+    // The stats line: the first at once, then every 30 s, and at once when
+    // something went wrong. Planted-bug: log every 2 s again (due always);
+    // ignore a moved trouble count.
+    void theStatsLineIsSparse()
+    {
+        const qint64 first = QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(Voip::statsLineDue(first, false, false));
+        QVERIFY(!Voip::statsLineDue(Keys::kVoipStatsMs, false, false));
+        QVERIFY(!Voip::statsLineDue(Keys::kVoipStatsLogMs - 1, false, false));
+        QVERIFY(Voip::statsLineDue(Keys::kVoipStatsLogMs, false, false));
+        QVERIFY(Voip::statsLineDue(Keys::kVoipStatsMs, true, false));
+        QVERIFY(Voip::statsLineDue(Keys::kVoipStatsMs, false, true));
+    }
+
     // The log names candidate types, never addresses.
     // Planted-bug: candidateType takes the token after the address.
     void candidateTypes()

@@ -65,6 +65,8 @@ WebViewPage {
     // ended (Element Call hung up, the driver stopped) while the chat was
     // above: the page goes when it is shown again
     property bool ended
+    // Element Call's own errors: the first logged, the rest counted
+    property int pageErrors
     // after the transition (a pop inside it is refused)
     Timer { id: popEnded; interval: 0; onTriggered: if (page.status === PageStatus.Active) pageStack.pop() }
     function close() {
@@ -91,6 +93,7 @@ WebViewPage {
         WebEngineSettings.setPreference("media.autoplay.blocking_policy", 0)
     }
     Component.onDestruction: {
+        if (pageErrors > 1) console.log("call page:", pageErrors, "errors from Element Call")
         app.elementCallPages--
         if (app.elementCallPage === page) app.elementCallPage = null
         rustrx.command({ cmd: "call_end" })
@@ -111,13 +114,15 @@ WebViewPage {
         return true
     }
 
-    // the widget API's flow for the debug log: who sent which action, a
-    // request or an answer; never the contents (keys and tokens travel there)
+    // the widget API's flow for the debug log, in dev mode only (dozens of
+    // lines a call): who sent which action, a request or an answer; never
+    // the contents (keys and tokens travel there)
     function trace(from, json) {
+        if (!rustrx.devMode) return
         try {
             var m = JSON.parse(json)
             console.log("call widget", from + ":", m.api, m.action, m.response !== undefined ? "answer" : "request",
-                        m.response && m.response.error ? "error " + JSON.stringify(m.response.error).slice(0, 200) : "")
+                        m.response && m.response.error ? "error" : "")
         } catch (e) {
             console.log("call widget", from + ": unreadable message")
         }
@@ -126,7 +131,7 @@ WebViewPage {
     WebView {
         id: web
         anchors.fill: parent
-        onLoadingChanged: console.log("call page loading", loading, "progress", loadProgress, url.toString().split("?")[0])
+        onLoadingChanged: if (rustrx.devMode) console.log("call page loading", loading, "progress", loadProgress, url.toString().split("?")[0])
         onViewInitialized: {
             web.loadFrameScript(Qt.resolvedUrl("../call-bridge.js"))
             web.addMessageListener("rustrx:fromWidget")
@@ -144,8 +149,12 @@ WebViewPage {
                 if (!page.answerLocally(data.data))
                     rustrx.command({ cmd: "call_message", data: data.data })
             }
-            else if (message === "rustrx:console")
-                console.log("call page", data.level + ":", data.text)
+            // the call page's own console: its text is the web page's,
+            // names among it, and stays out of the log; an error is noted
+            else if (message === "rustrx:console") {
+                if (data.level === "error" && page.pageErrors++ === 0) console.log("call page: an error from Element Call")
+                else if (data.level === "bridge") console.log("call page: the bridge's polyfill failed")
+            }
             else if (message === "rustrx:close")
                 page.close()
             else if (message === "rustrx:minimise")

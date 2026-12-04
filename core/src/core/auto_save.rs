@@ -224,7 +224,7 @@ impl Core {
             let Ok(ev) = raw.deserialize() else { return };
             self.rt.spawn(async move {
                 if let Err(e) = self.auto_save_received(&room, &ev, false).await {
-                    tracing::info!(room = %room.room_id(), event = %ev.event_id, "auto save: {e:#}");
+                    tracing::info!(event = %ev.event_id, "auto save: {e:#}");
                 }
             });
         });
@@ -264,9 +264,9 @@ impl Core {
                     tracing::debug!(room = %room_id, event = %event_id, "auto save: decrypted late, too old");
                     continue;
                 }
-                tracing::info!(room = %room_id, event = %event_id, "auto save: decrypted late");
+                tracing::info!(event = %event_id, "auto save: decrypted late");
                 if let Err(e) = self.auto_save_received(&room, &ev, false).await {
-                    tracing::info!(room = %room_id, event = %event_id, "auto save: {e:#}");
+                    tracing::info!(event = %event_id, "auto save: {e:#}");
                 }
             }
         }
@@ -346,7 +346,7 @@ impl Core {
         .context("media not available")?;
         if bytes.len() as u64 > cfg.max_bytes {
             // (stays marked: it would be just as large again)
-            tracing::info!(room = %room.room_id(), event = %event_id, bytes = bytes.len(), "auto save: larger than it said, not saved");
+            tracing::info!(event = %event_id, bytes = bytes.len(), "auto save: larger than it said, not saved");
             return Ok(());
         }
         self.same_login(generation).await?;
@@ -356,7 +356,7 @@ impl Core {
         let path = tokio::task::spawn_blocking(move || export_new_file(&dir, &[&first, &second], &bytes))
             .await
             .map_err(|e| anyhow!("auto save: {e}"))??;
-        tracing::info!(room = %room.room_id(), event = %event_id, "auto save: staged");
+        tracing::info!(event = %event_id, "auto save: staged");
         self.emit(json!({"ev": "auto_saved", "room_id": room.room_id().as_str(), "event_id": event_id,
                          "path": path.to_string_lossy(), "voice": voice}));
         Ok(())
@@ -412,7 +412,7 @@ impl Core {
             kept.insert(room.room_id().to_string(), Choice { mode, since: now_ms() });
             client.state_store().set_custom_value_no_read(AUTO_SAVE_STORE_KEY, serde_json::to_vec(&kept)?).await?;
         }
-        tracing::info!(room = %room.room_id(), mode = mode.name(), "auto save: set");
+        tracing::info!(mode = mode.name(), "auto save: set");
         self.auto_save(room_id).await
     }
 

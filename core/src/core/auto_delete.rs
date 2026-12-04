@@ -130,7 +130,7 @@ impl Core {
             }
             client.state_store().set_custom_value_no_read(AUTO_DELETE_STORE_KEY, serde_json::to_vec(&kept)?).await?;
         }
-        tracing::info!(room = %room.room_id(), after, "auto delete: set");
+        tracing::info!(after, "auto delete: set");
         if ms > 0 {
             self.auto_delete.wake.notify_one();
         }
@@ -185,7 +185,7 @@ impl Core {
             let cutoff = now_ms().saturating_sub(policy.after_ms);
             match self.auto_delete_room(client, &room, &me, policy, cutoff).await {
                 Ok(removed) => {
-                    tracing::info!(room = %room_id, removed, "auto delete: room done");
+                    tracing::info!(removed, "auto delete: room done");
                     self.auto_delete_done(client, &room_id, policy, cutoff).await;
                 }
                 Err(e) => tracing::info!(room = %room_id, "auto delete: {e:#}"),

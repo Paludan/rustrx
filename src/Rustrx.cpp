@@ -1269,18 +1269,19 @@ void Rustrx::commandTo(int key, const QVariantMap &cmd)
     }
     const QByteArray json = QJsonDocument(QJsonObject::fromVariantMap(cmd)).toJson(QJsonDocument::Compact);
     const int rc = rustrx_command_to(a->core, json.constData());
-    // one line per command in the journal, the frequent ones (the core's
-    // FREQUENT_COMMANDS) only when they fail; the password is not part of the message
+    // one line per command in the log (the core's own is at debug), the
+    // frequent ones only when they fail; the password is not part of the message
     static const QStringList frequent{ QStringLiteral("paginate_back"), QStringLiteral("mark_read"),
                                        QStringLiteral("get_media"), QStringLiteral("typing"),
                                        QStringLiteral("fetch_emote"), QStringLiteral("save_draft"),
                                        QStringLiteral("image_packs"), QStringLiteral("url_preview"),
-                                       QStringLiteral("media_more") };
-    const QString name = cmd.value("cmd").toString();
+                                       QStringLiteral("media_more"), QStringLiteral("room_settings"),
+                                       QStringLiteral("get_presence"), QStringLiteral("set_presence") };
+    const QString command = cmd.value("cmd").toString();
     if (rc)
-        qWarning().noquote() << "command" << name << "account" << key << "rc" << rc;
-    else if (!frequent.contains(name))
-        qInfo().noquote() << "command" << name << "account" << key;
+        qWarning().noquote() << "command" << command << "account" << key << "rc" << rc;
+    else if (!frequent.contains(command))
+        qInfo().noquote() << "command" << command << "account" << key;
 }
 
 void Rustrx::loginPassword(const QString &user, const QString &password, const QString &homeserver)
@@ -1775,7 +1776,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         // the core's own log, routed here because the sandbox drops its stderr
         // the core's own level is in the line (WARN/INFO/...); warn only on its warnings
         const QString line = ev.value("line").toString();
-        if (line.contains(QLatin1String(" WARN ")) || line.contains(QLatin1String(" ERROR ")))
+        // (an ERROR line starts with its level, WARN and INFO with a space)
+        if (line.contains(QLatin1String(" WARN ")) || line.startsWith(QLatin1String("ERROR ")) || line.contains(QLatin1String(" ERROR ")))
             qWarning().noquote() << "core:" << line;
         else if (line.contains(QLatin1String(" rustrx::perf: ")))
             qCDebug(Perf::category).noquote() << "core:" << line;
@@ -2171,7 +2173,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         else if (shown)
             emit mediaExported(ev.value("event_id").toString(), ev.value("path").toString());
     } else if (type == QLatin1String("error")) {
-        qWarning().noquote() << "core error: account" << a->key << ev.value("cmd").toString() << ev.value("message").toString();
+        // the core logged its message already (redacted there: a file's path goes)
+        qWarning().noquote() << "core error: account" << a->key << ev.value("cmd").toString();
         // a call event that did not leave: the call cannot be set up
         if (ev.value("cmd").toString() == QLatin1String("voip_send") && a->key == m_voipKey)
             m_voip->sendFailed();
@@ -2295,7 +2298,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         emit memberJoined(ev.value("room_id").toString(), ev.value("room_name").toString(),
                           ev.value("user_id").toString(), ev.value("name").toString(), a->key);
     } else if (type == QLatin1String("reply_failed")) {
-        qWarning().noquote() << "notification reply not sent: account" << a->key << ev.value("message").toString();
+        // its reason is in the core's own line
+        qWarning().noquote() << "notification reply not sent: account" << a->key;
         emit replyFailed(ev.value("room_id").toString(), ev.value("message").toString(), ev.value("kept").toBool(), a->key);
     } else if (type == QLatin1String("verification_state")) {
         a->verificationState = ev.value("state").toString();

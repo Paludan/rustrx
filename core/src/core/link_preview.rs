@@ -129,7 +129,7 @@ impl Core {
         let mode = PreviewMode::parse(mode).context("unknown preview setting")?;
         let room = self.room(room_id).await?;
         if !preview_allowed(mode, room.encryption_state()) {
-            tracing::info!(room = %room_id, "url preview: not in this room by the setting");
+            tracing::debug!("url preview: not in this room by the setting");
             return Ok(());
         }
         let Some(host) = preview_host(url) else {

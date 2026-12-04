@@ -76,12 +76,12 @@ void CallState::keepAlive(const char *method)
                                                       QStringLiteral("com.nokia.mce.request"), QString::fromLatin1(method));
     msg << QString::fromLatin1(kKeepAliveSession);
     auto *watch = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg), this);
-    const QString name = QString::fromLatin1(method);
-    connect(watch, &QDBusPendingCallWatcher::finished, this, [name](QDBusPendingCallWatcher *w) {
+    const QString request = QString::fromLatin1(method);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [request](QDBusPendingCallWatcher *w) {
         w->deleteLater();
         // refused (the sandbox, no MCE): the call then relies on PulseAudio's
         if (w->isError())
-            qWarning().noquote() << "call: cpu keepalive" << name << "failed:" << w->error().message();
+            qWarning().noquote() << "call: cpu keepalive" << request << "failed:" << w->error().message();
     });
 }
 

@@ -125,7 +125,7 @@ impl Core {
                 emit(rooms, true);
             }
             let rooms: Vec<Value> = list.rooms().await.iter().map(space_room_json).collect();
-            tracing::info!(space = %id, rooms = rooms.len(), "space: rooms");
+            tracing::info!(rooms = rooms.len(), "space: rooms");
             emit(rooms, false);
             while updates.next().await.is_some() {
                 let rooms: Vec<Value> = list.rooms().await.iter().map(space_room_json).collect();
@@ -269,7 +269,7 @@ impl Core {
         let mut via = servers(via);
         let rid = Self::look_up_briefly(&client, &rid, &mut via).await?;
         let room = client.knock(rid, reason.map(str::to_owned), via).await?;
-        tracing::info!(room = %room.room_id(), "knock: asked to join");
+        tracing::info!("knock: asked to join");
         self.emit(json!({"ev": "knocked", "room_id": room.room_id().as_str()}));
         Ok(())
     }

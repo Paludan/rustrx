@@ -678,12 +678,12 @@ impl Core {
                                 Some(serde_json::from_str(r.event_or_content.get()).unwrap_or(Value::Null))
                             }
                             Err(e) if is_missing(&e) => {
-                                tracing::info!(room = %other, key = %key, "packs: enabled pack is gone: {e}");
+                                tracing::info!(room = %other, "packs: enabled pack is gone: {e}");
                                 None
                             }
                             Err(e) => {
                                 // not kept: asked again at the next opening
-                                tracing::info!(room = %other, key = %key, "packs: enabled pack: {e}");
+                                tracing::info!(room = %other, "packs: enabled pack: {e}");
                                 continue;
                             }
                         };

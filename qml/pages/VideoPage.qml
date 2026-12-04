@@ -55,7 +55,7 @@ FullscreenContentPage {
         fillMode: VideoOutput.PreserveAspectFit
         source: page.source.length ? "file://" + page.source : ""
         autoPlay: true
-        onErrorChanged: if (error !== MediaPlayer.NoError) console.warn("video: player error", error, errorString)
+        onErrorChanged: if (error !== MediaPlayer.NoError) console.warn("video: player error", error)
         // it showed frames once: a later error is not "cannot be played"
         property bool played
         onPositionChanged: if (position > 0) played = true

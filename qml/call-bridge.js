@@ -96,7 +96,8 @@ const POLYFILL = "(" + function () {
 // A line for the debug log, which a user shares: capped (a flood would push
 // everything else out), cut short, and without what tends to be private in
 // a call page's messages: query strings (tokens) and long opaque runs (keys,
-// ids). Element Call's own text can still name people; the README says so.
+// ids). Element Call's own text can still name people: CallPage.qml keeps
+// it out of the log and notes only that an error came.
 var sentToLog = 0;
 function forward(level, text) {
     if (sentToLog++ > 2000) return;

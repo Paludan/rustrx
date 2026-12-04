@@ -511,7 +511,7 @@ impl Core {
             let content = match self.read_pack(&client, &target).await {
                 Ok(v) => is_pack(&v).then_some(v),
                 Err(e) => {
-                    tracing::info!(room = %rid, key = %key, "packs: editor, enabled pack: {e}");
+                    tracing::info!(room = %rid, "packs: editor, enabled pack: {e}");
                     None
                 }
             };

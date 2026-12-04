@@ -142,7 +142,7 @@ impl Core {
             old.task_handle().abort();
         }
         drop(st);
-        tracing::info!(room = %room_id, "gallery: open");
+        tracing::info!("gallery: open");
         self.media_more(room_id).await
     }
 

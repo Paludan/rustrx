@@ -434,7 +434,7 @@ impl Core {
                 bail!("the encrypted store's key is not available (sailfish-secrets locked or unreachable)");
             };
             match KeyCheck::of(&dir, &mark, key) {
-                KeyCheck::Fits => tracing::info!("store: encrypted, key from sailfish-secrets"),
+                KeyCheck::Fits => tracing::debug!("store: encrypted, key from sailfish-secrets"),
                 KeyCheck::OldFits => {
                     tracing::info!("store: encrypted, key from sailfish-secrets (old fingerprint)");
                     confirm_store_key(&dir, key);
@@ -538,7 +538,7 @@ impl Core {
                 }
             }
         };
-        tracing::info!("client: built");
+        tracing::debug!("client: built");
         if with_store {
             // the builder opened all four databases with the secret
             if let (true, Some(key)) = (secret.is_some(), crate::store_key()) {

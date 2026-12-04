@@ -221,7 +221,7 @@ impl Core {
     pub(crate) async fn forget_room(&self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;
         room.forget().await?;
-        tracing::info!(room = %room.room_id(), "left room forgotten");
+        tracing::info!("left room forgotten");
         self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
         self.left_rooms().await
     }
@@ -239,7 +239,7 @@ impl Core {
         let client = room.client();
         if Some(inviter.as_ref()) != client.user_id() {
             client.account().ignore_user(&inviter).await?;
-            tracing::info!(room = %room.room_id(), "invitation declined, its sender ignored");
+            tracing::info!("invitation declined, its sender ignored");
         }
         self.ignored_users().await
     }
@@ -264,7 +264,7 @@ impl Core {
         };
         let content = member_content_with(&own_member_content(&room).await?, "displayname", name.as_deref());
         room.send_state_event_raw("m.room.member", room.own_user_id().as_str(), &content).await?;
-        tracing::info!(room = %room.room_id(), "own name in the room set");
+        tracing::info!("own name in the room set");
         self.emit_own_room_profile(&room, &content).await
     }
 
@@ -285,7 +285,7 @@ impl Core {
         };
         let content = member_content_with(&own_member_content(&room).await?, "avatar_url", url.as_deref());
         room.send_state_event_raw("m.room.member", room.own_user_id().as_str(), &content).await?;
-        tracing::info!(room = %room.room_id(), "own picture in the room set");
+        tracing::info!("own picture in the room set");
         self.emit_own_room_profile(&room, &content).await
     }
 

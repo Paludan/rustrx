@@ -515,8 +515,9 @@ bool Media::shrinkVideo(Outgoing &item, const QString &stem)
                 QFile::remove(out);
                 if (!ok) {
                     failed = true;
+                    // not the tool's own output: it names the video's file
                     qWarning() << "video not made smaller:" << proc->exitStatus() << proc->exitCode()
-                               << proc->errorString() << proc->readAllStandardError().right(400);
+                               << proc->errorString();
                 }
                 prepareVideo(o, stem, in);
             }

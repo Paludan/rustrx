@@ -76,7 +76,7 @@ impl Core {
             };
             self.stream_timeline(&room, &tl, &own, emit, page_in, self.threads_read.subscribe(), None, replies, resync).await;
         });
-        tracing::info!(room = %room_id, %root, "thread: open");
+        tracing::info!("thread: open");
         // a close or another open during the build: this one is not wanted
         let mut st = self.state.lock().await;
         if st.thread_seq != seq {
@@ -152,7 +152,7 @@ impl Core {
                 known = emit(&service, true, &mut known).await;
             }
             known = emit(&service, false, &mut known).await;
-            tracing::info!(room = %rid, threads = service.items().len(), "threads: list");
+            tracing::info!(threads = service.items().len(), "threads: list");
             loop {
                 tokio::select! {
                     next = updates.next() => if next.is_none() { break },

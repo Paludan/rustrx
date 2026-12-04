@@ -426,7 +426,7 @@ impl Core {
             let age = event_age_ms(&raw);
             let event_id = raw.get_field::<String>("event_id").ok().flatten().unwrap_or_default();
             if age >= lifetime {
-                tracing::info!(room = %room.room_id(), age, lifetime, "call: ring too old");
+                tracing::info!(age, lifetime, "call: ring too old");
                 return;
             }
             let asked_ring = content
@@ -494,7 +494,7 @@ impl Core {
                 seen.save(&self.data_dir.join(VOIP_SEEN_FILE));
             }
         }
-        tracing::info!(room = %room_id, kind = %ev.kind, call_id = %ev.call_id(), own, age = ev.age, is_dm, ring, "voip: event");
+        tracing::info!(kind = %ev.kind, call_id = %ev.call_id(), own, age = ev.age, is_dm, ring, "voip: event");
         self.emit(ev.json(room_id, room_name, sender_name, own, is_dm, ring));
     }
 
@@ -591,7 +591,7 @@ impl Core {
         if joined_here && ring_default(joined).is_some() {
             let seen = [(room_id.to_owned(), joined)];
             match Self::ring_write(client, &mut kept, |rooms| ring_seed_into(rooms, &seen)).await {
-                Ok(()) => tracing::info!(room = %room_id, joined, on = rings_in(joined), "ring: first value kept"),
+                Ok(()) => tracing::info!(joined, on = rings_in(joined), "ring: first value kept"),
                 Err(e) => tracing::info!("ring: first value not kept: {e}"),
             }
             if let Some(on) = kept.rooms.as_ref().and_then(|r| r.get(room_id)) {
@@ -613,7 +613,7 @@ impl Core {
     pub(crate) async fn set_room_ring(&self, room_id: &str, on: bool) -> Result<()> {
         let room = self.room(room_id).await?;
         self.ring_set(&room.client(), room.room_id().as_str(), on).await?;
-        tracing::info!(room = %room.room_id(), on, "ring: set");
+        tracing::info!(on, "ring: set");
         self.room_ring(room_id).await
     }
 
@@ -639,7 +639,7 @@ impl Core {
         let room = self.room(room_id).await?;
         let sent = room.send_raw(kind, Value::Object(content)).await?;
         let event_id = sent.response.event_id;
-        tracing::info!(room = %room.room_id(), %kind, %call_id, "voip: sent");
+        tracing::info!(%kind, %call_id, "voip: sent");
         self.emit(json!({
             "ev": "voip_sent", "room_id": room.room_id().as_str(), "type": kind,
             "call_id": call_id, "event_id": event_id.as_str(),
@@ -747,7 +747,7 @@ impl Core {
         if !opened {
             return Ok(());
         }
-        tracing::info!(room = %room.room_id(), "call: opened calls to everyone in the room");
+        tracing::info!("call: opened calls to everyone in the room");
         self.emit(json!({"ev": "calls_allowed", "room_id": room.room_id().as_str()}));
         Ok(())
     }
@@ -830,7 +830,7 @@ impl Core {
             let rid = rid.clone();
             async move {
                 let _ = driver.run(room, capabilities).await;
-                tracing::info!(room = %rid, "call widget driver ended");
+                tracing::info!("call widget driver ended");
                 self.emit(json!({"ev": "call_ended", "room_id": rid.as_str()}));
             }
         });
@@ -904,7 +904,7 @@ impl Core {
                 let mine = v.get("sender").and_then(Value::as_str) == Some(own.as_str()) && key.contains(&device);
                 if live && mine {
                     match room.send_state_event_raw(kind, key, json!({})).await {
-                        Ok(_) => tracing::info!(room = %room.room_id(), "call: left a membership of this device"),
+                        Ok(_) => tracing::info!("call: left a membership of this device"),
                         Err(e) => tracing::info!(room = %room.room_id(), "call: leaving a membership: {e}"),
                     }
                 }

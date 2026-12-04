@@ -84,6 +84,7 @@ pub extern "C" fn rustrx_stop() {
 /// on the store: the next Rustrx opens it as soon as the name is gone.
 #[no_mangle]
 pub extern "C" fn rustrx_shutdown(timeout_ms: u32) {
+    QUITTING.store(true, Ordering::Release);
     // a panic cannot leave an extern "C" fn: caught, the process ends normally
     // every account's core at once, each on a thread of its own: all of
     // them within the one limit
@@ -167,7 +168,11 @@ impl std::io::Write for LogWriter {
             let line: Vec<u8> = self.0.drain(..=pos).collect();
             let text = String::from_utf8_lossy(&line);
             let text = text.trim_end();
-            if is_expected_token_expiry(text) || is_expected_missing_account_data(text) {
+            if is_expected_token_expiry(text)
+                || is_expected_missing_account_data(text)
+                || is_other_devices_keys(text)
+                || (QUITTING.load(Ordering::Acquire) && is_expected_at_quit(text))
+            {
                 continue;
             }
             // what servers and serde echo stays out of the log (redact.rs)
@@ -193,6 +198,34 @@ impl std::io::Write for LogWriter {
 fn is_expected_token_expiry(line: &str) -> bool {
     line.contains("matrix_sdk::http_client") && line.contains("UnknownToken")
 }
+
+/// Set when rustrx_shutdown begins: what the SDK says about its tasks
+/// ending from then on is the quit itself.
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// The SDK's tasks for the room list's latest events and the redecryptor
+/// say "stopped", "channel closed" and "lagged" when the client goes at a
+/// quit: two to three lines at every quit of the app and the stand-in,
+/// nothing Rustrx can act on. Before the quit the same lines stay.
+fn is_expected_at_quit(line: &str) -> bool {
+    line.contains("matrix_sdk::latest_events:")
+        || (line.contains("matrix_sdk::event_cache::redecryptor:") && line.contains("room key stream lagged"))
+}
+
+/// Another person's device whose published keys do not fit (or do not
+/// parse) is skipped by the SDK, with a warning that names that person and
+/// device: hundreds a day in large rooms, nothing Rustrx can act on. Other
+/// warnings of the same module (cross-signing keys, a failed store update)
+/// stay.
+fn is_other_devices_keys(line: &str) -> bool {
+    line.contains("matrix_sdk_crypto::identities::manager:")
+        && (line.contains("Mismatch in the device keys payload") || line.contains("Device keys failed to deserialize"))
+}
+
+/// The tracing filter without RUSTRX_LOG: the SDK and the other crates at
+/// warn, Rustrx's own lines at info (its debug! lines only with RUSTRX_LOG
+/// or, for rustrx::perf, the perf flag).
+pub(crate) const DEFAULT_LOG: &str = "warn,rustrx=info,matrix_sdk_crypto::backups=error";
 
 /// Account data that is not there yet is answered with a 404, which the SDK
 /// logs as an ERROR before it hands back "none": the custom emoji packs ask
@@ -252,7 +285,7 @@ pub extern "C" fn rustrx_start(data_dir: *const c_char, cb: EventCallback, ctx: 
     // hands them to the journal. Once per process.
     // RUSTRX_PERF=1 (set by the app for its perf-log flag too): the perf: lines
     let perf = if std::env::var("RUSTRX_PERF").as_deref() == Ok("1") { ",rustrx::perf=debug" } else { "" };
-    let rules = std::env::var("RUSTRX_LOG").unwrap_or_else(|_| "warn,rustrx=info,matrix_sdk_crypto::backups=error".into());
+    let rules = std::env::var("RUSTRX_LOG").unwrap_or_else(|_| DEFAULT_LOG.into());
     let filter = tracing_subscriber::EnvFilter::new(format!("{rules}{perf}"));
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -390,6 +423,32 @@ mod tests {
         assert!(!is_expected_token_expiry("WARN rustrx::core::session: token refresh failed: UnknownToken"));
     }
 
+    /// Only the warning about another person's device keys is left out;
+    /// a cross-signing mismatch from the same module stays. Planted-bug:
+    /// match the module alone.
+    #[test]
+    fn only_other_devices_keys_are_hidden() {
+        let mismatch = "WARN matrix_sdk_crypto::identities::manager: Mismatch in the device keys payload user_id=\"@a:b\" device_id=\"D\"";
+        let unparsable = "WARN matrix_sdk_crypto::identities::manager: Device keys failed to deserialize user_id=\"@a:b\"";
+        let cross = "WARN matrix_sdk_crypto::identities::manager: User ID mismatch in one of the cross signing keys user_id=\"@a:b\"";
+        assert!(is_other_devices_keys(mismatch));
+        assert!(is_other_devices_keys(unparsable));
+        assert!(!is_other_devices_keys(cross));
+        assert!(!is_other_devices_keys("WARN rustrx::core: Mismatch in the device keys payload"));
+    }
+
+    /// At a quit only the SDK's task-end lines go; a failed redecryption
+    /// stays, and the filter is not applied before the quit (LogWriter).
+    /// Planted-bug: match the redecryptor's module alone.
+    #[test]
+    fn only_task_ends_are_hidden_at_quit() {
+        assert!(is_expected_at_quit("WARN matrix_sdk::latest_events: `listen_to_updates_task` has stopped"));
+        assert!(is_expected_at_quit("WARN matrix_sdk::latest_events: `room_info_updates` channel has been closed"));
+        assert!(is_expected_at_quit("WARN matrix_sdk::event_cache::redecryptor: The room key stream lagged, reporting the lag to our listeners"));
+        assert!(!is_expected_at_quit("WARN matrix_sdk::event_cache::redecryptor: Failed to redecrypt an event despite receiving a room key"));
+        assert!(!is_expected_at_quit("WARN rustrx::core::sync: sync ended"));
+    }
+
     /// A missing account data read in its span is left out, as the log's
     /// format writes it; a 404 outside the span, and a 503 inside it, stay.
     /// Planted-bugs: match the 404 alone, or the span name alone; rename
@@ -412,7 +471,7 @@ mod tests {
         let out = buf.clone();
         // as rustrx_start sets it up
         let subscriber = tracing_subscriber::fmt()
-            .with_env_filter(tracing_subscriber::EnvFilter::new("warn,rustrx=info"))
+            .with_env_filter(tracing_subscriber::EnvFilter::new(DEFAULT_LOG))
             .with_ansi(false)
             .without_time()
             .with_writer(move || out.clone())

@@ -45,7 +45,7 @@ impl Core {
             }
             let name = ev.content.displayname.clone().unwrap_or_else(|| ev.state_key.to_string());
             let room_name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| room.room_id().to_string());
-            tracing::info!(room = %room.room_id(), "member joined, we moderate here");
+            tracing::info!("member joined, we moderate here");
             self.emit(json!({"ev": "member_joined", "room_id": room.room_id().as_str(), "room_name": room_name,
                              "user_id": ev.state_key.as_str(), "name": name}));
         });
@@ -91,7 +91,7 @@ impl Core {
                     continue;
                 }
             };
-            tracing::info!(room = %id, space = room.is_space(), "knock: watching requests");
+            tracing::debug!(room = %id, space = room.is_space(), "knock: watching requests");
             let task = self.rt.spawn(async move {
                 let mut stream = std::pin::pin!(stream);
                 while let Some(requests) = stream.next().await {
@@ -110,7 +110,7 @@ impl Core {
                             })
                         })
                         .collect();
-                    tracing::info!(room = %room.room_id(), open = list.len(), "knock: requests");
+                    tracing::info!(open = list.len(), "knock: requests");
                     self.emit(json!({
                         "ev": "knock_requests", "room_id": room.room_id().as_str(), "room_name": name,
                         "is_space": room.is_space(), "requests": list,

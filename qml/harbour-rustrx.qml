@@ -804,8 +804,9 @@ ApplicationWindow {
             // the running app, said by the notice below (Rustrx.cpp)
             if (rustrx.outdated && String(message).indexOf("unknown variant ") === 0) return
             // in words, in the error look; the core's own text stays in the
-            // log (0.8 audit, item 5)
-            console.log("error:", cmd, message)
+            // log (0.8 audit, item 5), written there by the core; here only
+            // the command (the text can name a file)
+            console.log("error:", cmd)
             errorNotice.show(friendlyError(cmd, message))
         }
         // a tapped notification: bring the window up and show the room

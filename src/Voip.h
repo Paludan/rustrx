@@ -163,6 +163,13 @@ public:
     // a candidate's type (host, srflx, prflx, relay), "" for none or another word;
     // the log counts them, never their addresses
     static QString candidateType(const QString &candidate);
+    // the stats line goes into the log (onStats): the first one, then every
+    // kVoipStatsLogMs, or at once when a trouble count moved or the far
+    // end's packets stopped or came back
+    static bool statsLineDue(qint64 sinceLastMs, bool troubleMoved, bool stallChanged)
+    {
+        return troubleMoved || stallChanged || sinceLastMs >= Keys::kVoipStatsLogMs;
+    }
     // the far end's limits: a bigger SDP is refused as one that does not
     // parse, candidates past the cap are dropped (a few dozen is a lot)
     static const int kMaxRemoteSdp = 64 * 1024;
@@ -366,7 +373,10 @@ private:
     int m_remoteMlines = 0;     // the remote description's m-lines, 0 before it
     // the far end's audio has its player; another pad goes to a fakesink
     QAtomicInt m_farLinked;
-    qint64 m_lastLevelLog = 0;
+    // the stats line's last time, its trouble counts, whether packets stalled
+    qint64 m_lastStatsLog = 0;
+    QString m_statsTrouble;
+    bool m_statsStalled = false;
     // sound the leaky queues dropped (before the encoder, before the
     // player), counted on GStreamer's threads; warnings logged sparingly
     QAtomicInt m_dropsUp, m_dropsDown;

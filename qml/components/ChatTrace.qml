@@ -138,7 +138,8 @@ Item {
         var tb = ""
         if (top >= 0) {
             var r = model.get(top)
-            tb = r.kind === "event" ? (r.body || "").replace(/\s+/g, " ").slice(0, 16) : r.kind
+            // the row's kind and its text's length, never the text
+            tb = r.kind === "event" ? "event " + String(r.body || "").length : r.kind
         }
         var f = app.activeFocusItem
         var fn = f === undefined ? "n/a" : f ? (f.objectName || String(f).split("(")[0]) : "none"

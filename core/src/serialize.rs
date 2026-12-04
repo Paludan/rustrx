@@ -765,13 +765,13 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                         } else if let Some(st) = ev.content.as_sticker() {
                             put(&mut r, "body", st.content().body.as_str());
                         } else {
-                            tracing::info!(event = %reply.event_id, "reply: the original is not a message");
+                            tracing::debug!(event = %reply.event_id, "reply: the original is not a message");
                         }
                     }
                     // fetched by the timeline task; the quote says so meanwhile
                     TimelineDetails::Unavailable | TimelineDetails::Pending => put(&mut r, "pending", true),
                     TimelineDetails::Error(e) => {
-                        tracing::info!(event = %reply.event_id, "reply: original not available: {e}");
+                        tracing::debug!(event = %reply.event_id, "reply: original not available: {e}");
                         put(&mut r, "missing", true);
                     }
                 }
