@@ -461,6 +461,17 @@ SilicaFlickable {
             onClicked: app.separateSpaces = !app.separateSpaces
         }
 
+        TextSwitch {
+            objectName: "inbox-mentions"
+            //% "Mentions in the inbox"
+            text: qsTrId("rustrx-la-inbox-mentions-switch")
+            //% "Messages that mention you wait in the inbox above the lists until you read them. Invitations and requests to join are always there."
+            description: qsTrId("rustrx-la-inbox-mentions-switch-hint")
+            checked: app.inboxMentions
+            automaticCheck: false
+            onClicked: app.inboxMentions = !app.inboxMentions
+        }
+
         // several accounts: their rooms in one list (dodoradio's idea), each
         // marked with its account's colour unless that is switched off
         TextSwitch {

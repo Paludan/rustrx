@@ -45,6 +45,9 @@ QtObject {
     property alias separateLists: look.separateLists
     property alias separateFavs: look.separateFavs
     property alias separateSpaces: look.separateSpaces
+    // mentions in the inbox's row over the lists (0.9, on by default; off:
+    // only invitations and requests to join are there)
+    property alias inboxMentions: look.inboxMentions
     // GIFs in the chat move by themselves while in view (else at a tap),
     // and play once unless looping is on (App > Behaviour; the author, 0.8)
     property alias gifAutoplay: look.gifAutoplay
@@ -159,6 +162,7 @@ QtObject {
         property bool separateLists: true
         property bool separateFavs: true
         property bool separateSpaces: true
+        property bool inboxMentions: true
         property bool gifAutoplay: true
         property bool gifLoop: false
         property bool hideChanges: false

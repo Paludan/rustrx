@@ -507,6 +507,8 @@ Page {
             BannerItem {
                 visible: page.knocks > 0
                 onClicked: pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
+                //: %n open requests to join rooms or spaces
+                //% "%n requests to join. Tap to answer."
                 text: qsTrId("rustrx-la-banner-knocks", page.knocks)
             }
             // who reads what was said before they came; a line for everyone,

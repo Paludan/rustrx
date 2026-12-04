@@ -61,6 +61,7 @@ var entries = [
     { key: "separate-lists", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-separate-lists", texts: ["rustrx-la-separate-lists-hint"], when: "" },
     { key: "separate-favs", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-separate-favs", texts: ["rustrx-la-separate-favs-hint"], when: "" },
     { key: "separate-spaces", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-separate-spaces", texts: ["rustrx-la-separate-spaces-hint"], when: "" },
+    { key: "inbox-mentions", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-inbox-mentions-switch", texts: ["rustrx-la-inbox-mentions-switch-hint"], when: "" },
     { key: "merged-view", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-merged-view", texts: ["rustrx-la-merged-view-hint"], when: "rustrx.accounts.length > 1" },
     { key: "colour-accounts", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-appearance"], label: "rustrx-la-colour-accounts", texts: ["rustrx-la-colour-accounts-hint"], when: "rustrx.accounts.length > 1 && rustrx.mergedView" },
     { key: "reopen-last", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-behaviour"], label: "rustrx-la-reopen-last", texts: ["rustrx-la-reopen-last-hint"], when: "" },

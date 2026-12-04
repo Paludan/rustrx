@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- the inbox's filled bell (0.9): the outline of the theme's
+       icon-m-browser-notifications, filled; the fill is Tunables.favStarColor -->
+  <path fill="#ffd54a" d="M32 6.5 C22 6.5 16.5 13 16.5 22 L16.5 32 C16.5 42 12 47 8.5 50 L8.5 51.5 L55.5 51.5 L55.5 50 C52 47 47.5 42 47.5 32 L47.5 22 C47.5 13 42 6.5 32 6.5 Z"/>
+  <path fill="#ffd54a" d="M26 53 A6 6 0 0 0 38 53 Z"/>
+</svg>

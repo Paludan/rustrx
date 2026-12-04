@@ -53,6 +53,8 @@ static const char kStripLocationOld[] = "stripLocation";
 static const int kReencodeJpegQuality = 95;
 // the invitations a notification was shown for
 static const char kInvitesNotified[] = "invitesNotified";
+// the inbox's mentions tapped while still unread (RoomLists::dismissInbox)
+static const char kInboxDismissed[] = "inboxDismissed";
 // groups from before 0.4.7, removed at login: drafts/<room id> (moved into
 // the store), threadsSeen/<root id without $> (the receipts tell now)
 static const char kDrafts[] = "drafts";

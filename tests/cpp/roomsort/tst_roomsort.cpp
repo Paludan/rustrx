@@ -982,6 +982,121 @@ private slots:
         QCOMPARE(all.at(2).toMap().value("is_space").toBool(), true);
         QVERIFY(RoomLists::knocksOfAccounts({ { 0, {} } }).isEmpty());
     }
+
+    // --- the inbox (0.9) ---
+
+    static QVariantMap mention(const QString &id, qint64 ts, const QString &name = QString())
+    {
+        return QVariantMap { { "event_id", id }, { "sender", "@ann:x" }, { "name", name }, { "ts", ts }, { "preview", "hi" } };
+    }
+    static QStringList keysOf(const QVariantList &items)
+    {
+        QStringList keys;
+        for (const QVariant &v : items)
+            keys << v.toMap().value("key").toString();
+        return keys;
+    }
+
+    // Every kind in one list, newest first, an invitation without a time
+    // on top; a mention carries its room, sender and preview, a request
+    // its reason.
+    // Planted-bug: leave out the rows' "inbox" (only invitations and
+    // requests show), or sort oldest first.
+    void inboxCollectsEveryKind()
+    {
+        Lists l(dir("inbox-kinds"), { QString(), QVariant(), QVariant() });
+        l.lists->setRooms({
+            room("!r", { { "name", "Room" }, { "inbox", QVariantList { mention("$m2", 200, "Ann"), mention("$m1", 100) } } }),
+            room("!i", { { "state", "invited" }, { "inviter", "Bob" } }),
+            room("!q"),
+        });
+        l.lists->setKnockRequests({ { "room_id", "!q" }, { "room_name", "Q" }, { "is_space", false },
+                                    { "requests", QVariantList { QVariantMap { { "event_id", "$k" }, { "user_id", "@eve:y" },
+                                                                               { "reason", "let me in" }, { "ts", 150 } } } } });
+        const QVariantList items = l.lists->inbox();
+        QCOMPARE(keysOf(items), QStringList({ "invite/!i", "mention/$m2", "knock/!q/@eve:y", "mention/$m1" }));
+        const QVariantMap m = items.at(1).toMap();
+        QCOMPARE(m.value("kind").toString(), QStringLiteral("mention"));
+        QCOMPARE(m.value("room_id").toString(), QStringLiteral("!r"));
+        QCOMPARE(m.value("room_name").toString(), QStringLiteral("Room"));
+        QCOMPARE(m.value("name").toString(), QStringLiteral("Ann"));
+        QCOMPARE(m.value("preview").toString(), QStringLiteral("hi"));
+        // no name looked up yet: the id
+        QCOMPARE(items.at(3).toMap().value("name").toString(), QStringLiteral("@ann:x"));
+        QCOMPARE(items.at(0).toMap().value("name").toString(), QStringLiteral("Bob"));
+        QCOMPARE(items.at(2).toMap().value("preview").toString(), QStringLiteral("let me in"));
+        QCOMPARE(items.at(2).toMap().value("name").toString(), QStringLiteral("@eve:y"));
+    }
+
+    // Read: the core's next row has no mention, and the inbox empties at
+    // once, with its signal; a request answered goes the same way.
+    // Planted-bug: update the inbox only when the requests change (a
+    // mention read stays in the inbox).
+    void inboxEmptiesWhenRead()
+    {
+        Lists l(dir("inbox-read"), { QString(), QVariant(), QVariant() });
+        QSignalSpy changed(l.lists.get(), &RoomLists::inboxChanged);
+        l.lists->setRooms({ room("!r", { { "inbox", QVariantList { mention("$m", 5) } } }) });
+        QCOMPARE(l.lists->inbox().size(), 1);
+        QCOMPARE(changed.count(), 1);
+        l.lists->setRooms({ room("!r", { { "inbox", QVariantList() } }) });
+        QVERIFY(l.lists->inbox().isEmpty());
+        QCOMPARE(changed.count(), 2);
+        // another update with nothing for the inbox: no signal
+        l.lists->setRooms({ room("!r", { { "ts", 9 } }) });
+        QCOMPARE(changed.count(), 2);
+        l.lists->clear();
+        QVERIFY(l.lists->inbox().isEmpty());
+    }
+
+    // A mention tapped leaves at once and stays out across a restart
+    // while the core still lists it; once the core drops it (read), it is
+    // forgotten, so the settings do not grow.
+    // Planted-bug: keep the tapped ids only in memory, or never prune them.
+    void inboxDismissedMentions()
+    {
+        const QString d = dir("inbox-dismiss");
+        const QVariantList rows { room("!r", { { "inbox", QVariantList { mention("$a", 2), mention("$b", 1) } } }) };
+        {
+            Lists l(d, { QString(), QVariant(), QVariant() });
+            l.lists->setRooms(rows);
+            l.lists->dismissInbox("$a");
+            QCOMPARE(keysOf(l.lists->inbox()), QStringList({ "mention/$b" }));
+        }
+        QSettings kept(d + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        QCOMPARE(kept.value(Keys::kInboxDismissed).toStringList(), QStringList({ "$a" }));
+        // a new process, the same settings (Lists clears them: made by hand)
+        QSettings settings(d + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        RoomLists again(&settings);
+        again.setRooms(rows);
+        QCOMPARE(keysOf(again.inbox()), QStringList({ "mention/$b" }));
+        again.setRooms({ room("!r", { { "inbox", QVariantList { mention("$b", 1) } } }) });
+        QVERIFY(!settings.contains(Keys::kInboxDismissed));
+    }
+
+    // The merged view's inbox: every account's items with their account,
+    // newest first across the accounts.
+    // Planted-bug: put the accounts one after the other (an old mention of
+    // the first account above a new one of the second), or drop "account".
+    void inboxOfAccountsMerges()
+    {
+        Lists a(dir("inbox-a"), { QString(), QVariant(), QVariant() });
+        Lists b(dir("inbox-b"), { QString(), QVariant(), QVariant() });
+        a.lists->setRooms({ room("!r", { { "inbox", QVariantList { mention("$old", 10) } } }) });
+        b.lists->setRooms({ room("!s", { { "inbox", QVariantList { mention("$new", 20) } } }),
+                            room("!i", { { "state", "invited" } }) });
+        const QVariantList all = RoomLists::inboxOfAccounts({ { 0, a.lists->inbox() }, { 4, b.lists->inbox() } });
+        QCOMPARE(keysOf(all), QStringList({ "invite/!i", "mention/$new", "mention/$old" }));
+        QCOMPARE(all.at(0).toMap().value("account").toInt(), 4);
+        QCOMPARE(all.at(1).toMap().value("account").toInt(), 4);
+        QCOMPARE(all.at(2).toMap().value("account").toInt(), 0);
+        QVERIFY(RoomLists::inboxOfAccounts({ { 0, {} } }).isEmpty());
+        // the merged list itself keeps no inbox (each account's has it)
+        Lists merged(dir("inbox-merged"), { QString(), QVariant(), QVariant() });
+        merged.lists->setDisplayOnly(true);
+        merged.lists->setRooms(RoomLists::mergeAccounts({ { 0, { room("!r", { { "inbox", QVariantList { mention("$x", 1) } } }) } } }));
+        QVERIFY(merged.lists->inbox().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRoomSort)

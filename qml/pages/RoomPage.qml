@@ -71,6 +71,10 @@ Page {
     property bool focused
 
     Component.onCompleted: {
+        // opened from the inbox: its mention, landed on once the room has opened
+        if (app.jumpRoom === roomId && app.jumpEvent.length) landOn = app.jumpEvent
+        app.jumpRoom = ""
+        app.jumpEvent = ""
         rustrx.openRoom(roomId, app.settings.hideChanges)
         if (readOnly) return
         rustrx.command({ cmd: "image_packs", room_id: roomId })
@@ -602,11 +606,16 @@ Page {
             // wherever the seek's pages put the view (Matrix HQ was reported
             // opening at its start, 12-02)
             viewAtBeginning("readmarker not found")
-            if (seekPages > 0)
+            if (seekPages > 0 && !landOn.length)
                 //% "Older unread messages are further back"
                 Notices.show(qsTrId("rustrx-no-unread-further-back"), Notice.Short)
         }
         readOnArrival()
+        if (landOn.length) {
+            var target = landOn
+            landOn = ""
+            jumpTo(target, true)
+        }
     }
     // the read marker's row (-1: none), and the first unread message's row
     // when it is above the view (-1: not): then a pill at the top goes back
@@ -1208,9 +1217,15 @@ Page {
     property string jumpTarget
     property int jumpPages
     property string flashEventId
-    function jumpTo(eventId) {
+    // An inbox mention to land on (app.showEvent): once the room has
+    // positioned, a jump as a reply's; beyond the pages a jump goes back,
+    // the history around it, focused, as a date's (openFocusedAt)
+    property string landOn
+    property bool jumpFocusing
+    function jumpTo(eventId, focusing) {
         jumpTarget = eventId
         jumpPages = 0
+        jumpFocusing = focusing === true
         tryJump()
     }
     function tryJump() {
@@ -1225,6 +1240,12 @@ Page {
             flashEventId = jumpTarget
             flashOff.restart()
             jumpTarget = ""
+            return
+        }
+        if (jumpFocusing && !focused && !atStart && jumpPages >= Tunables.jumpMaxPages) {
+            var far = jumpTarget
+            jumpTarget = ""
+            openFocusedAt(far)
             return
         }
         if (atStart || jumpPages >= Tunables.jumpMaxPages) {
@@ -1325,19 +1346,7 @@ Page {
                 page.landOnDate(rustrx.timeline.rowAtTime(page.dateAsked).row)
                 return
             }
-            // nothing is read in the old messages, what was waiting goes now
-            page.sendReceipt()
-            page.focused = true
-            page.focusWaiting = true
-            page.focusTarget = answer.event_id
-            page.forwardTouched = false
-            focusGiveUp.restart()
-            page.atStart = false
-            page.paginating = false
-            page.forwarding = false
-            openGrace.restart()
-            page.firstPage = false
-            rustrx.openRoomAt(page.roomId, answer.event_id, app.settings.hideChanges)
+            page.openFocusedAt(answer.event_id)
         }
         onErrorOccurred: {
             if (cmd === "event_at_time") page.dateAsked = 0
@@ -1355,21 +1364,38 @@ Page {
             else if (list.atYEnd) forwardLater.restart()
         }
     }
-    // the focused rows came: to the day's first message. Known by the
-    // event asked for, or by rows reaching back past the day (the event
-    // itself may be one the chat hides); a late full list of the live
-    // timeline is neither
+    // the history around an event: nothing is read in the old messages,
+    // what was waiting goes now
+    function openFocusedAt(eventId) {
+        sendReceipt()
+        focused = true
+        focusWaiting = true
+        focusTarget = eventId
+        forwardTouched = false
+        focusGiveUp.restart()
+        atStart = false
+        paginating = false
+        forwarding = false
+        openGrace.restart()
+        firstPage = false
+        rustrx.openRoomAt(roomId, eventId, app.settings.hideChanges)
+    }
+    // the focused rows came: to the day's first message (or the inbox's
+    // mention). Known by the event asked for, or by rows reaching back past
+    // the day (the event itself may be one the chat hides); a late full
+    // list of the live timeline is neither
     property string focusTarget
     function landFocused() {
         page.focusWaiting = false
         focusGiveUp.stop()
-        page.landOnDate(rustrx.timeline.rowAtTime(page.dateAsked).row)
+        if (page.dateAsked > 0) page.landOnDate(rustrx.timeline.rowAtTime(page.dateAsked).row)
+        else page.jumpTo(page.focusTarget)
     }
     Connections {
         target: rustrx.timeline
         onCountChanged: if (page.focusWaiting && rustrx.timeline.count > 0
                             && (rustrx.timeline.rowOfEvent(page.focusTarget) >= 0
-                                || rustrx.timeline.rowAtTime(page.dateAsked).covered))
+                                || (page.dateAsked > 0 && rustrx.timeline.rowAtTime(page.dateAsked).covered)))
             page.landFocused()
     }
     // neither ever came (the room's start, the event hidden): what is there

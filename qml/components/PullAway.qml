@@ -20,8 +20,9 @@ import Sailfish.Silica 1.0
 // A swipe up closes what lies in it, the emoji panel's recipe turned over:
 // a Flickable as tall as its content, dragged past its bounds, so the
 // content follows the finger. Its rows keep their taps; only a drag is
-// taken. Let go more than a row's height up (or half its own), it says so;
-// less springs back.
+// taken. Let go more than a row's height up (or half its own) past the
+// end, it says so; less springs back. Content taller than it (the inbox's
+// many items) scrolls first: past its end the swipe closes as above.
 Flickable {
     // let go past the mark: the share of its height it was pulled up by
     // (the content is put back at once, for the user to move on from there)
@@ -33,10 +34,12 @@ Flickable {
 
     onDraggingChanged: {
         if (dragging || height <= 0) return
-        if (contentY > Math.min(Theme.itemSizeSmall, height / 2)) {
-            var share = Math.min(1, contentY / height)
+        var end = Math.max(0, contentHeight - height)
+        var over = contentY - end
+        if (over > Math.min(Theme.itemSizeSmall, height / 2)) {
+            var share = Math.min(1, over / height)
             // before the release's own spring back starts
-            contentY = 0
+            contentY = end
             pulledAway(share)
         }
     }

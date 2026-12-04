@@ -122,6 +122,8 @@ ApplicationWindow {
     property alias separateLists: cfg.separateLists
     property alias separateFavs: cfg.separateFavs
     property alias separateSpaces: cfg.separateSpaces
+    // mentions in the inbox's row over the lists (MainPage)
+    property alias inboxMentions: cfg.inboxMentions
     // privacy: what others learn from us
     property alias sendReceipts: cfg.sendReceipts
     property alias readWhenShown: cfg.readWhenShown
@@ -311,6 +313,16 @@ ApplicationWindow {
     // the merged view marks rows and accounts with their colour: it is on,
     // its colours are, and there is more than one account to tell apart
     readonly property bool accountChips: rustrx.mergedView && rustrx.colourAccounts && rustrx.accounts.length > 1
+
+    // a message to land on in the room that opens next (an inbox mention):
+    // the room's page takes it once it has opened (RoomPage.landOn)
+    property string jumpRoom
+    property string jumpEvent
+    function showEvent(account, roomId, eventId) {
+        jumpRoom = roomId
+        jumpEvent = eventId
+        openIn(account, roomId)
+    }
 
     // a room (or space) of the merged view: its account comes to the front
     // first, then the room opens there, as a notification's tap does it

@@ -5272,5 +5272,57 @@
         <extracomment>%1 the shortcode an image got in a room&apos;s pack (the pack editor)</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-inbox-mention-in">
+        <source>%1 in %2</source>
+        <extracomment>the inbox: someone mentioned the user in a room; %1 who, %2 the room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-invite-from">
+        <source>Invitation from %1</source>
+        <extracomment>the inbox: an invitation to a room or chat; %1 who sent it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-invite">
+        <source>Invitation</source>
+        <extracomment>the inbox: an invitation to a room or chat, its sender not known</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-knock-from">
+        <source>%1 asks to join</source>
+        <extracomment>the inbox: someone asks to join a room the user moderates; %1 who</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-mentions" numerus="yes">
+        <source>%n mentions</source>
+        <extracomment>the inbox&apos;s row: unread mentions of the user</extracomment>
+        <translation>
+            <numerusform>%n mention</numerusform>
+            <numerusform>%n mentions</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-inbox-invites" numerus="yes">
+        <source>%n invitations</source>
+        <extracomment>the inbox&apos;s row: invitations to rooms and chats</extracomment>
+        <translation>
+            <numerusform>%n invitation</numerusform>
+            <numerusform>%n invitations</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-inbox-knocks" numerus="yes">
+        <source>%n requests to join</source>
+        <extracomment>the inbox&apos;s row: requests to join rooms the user moderates</extracomment>
+        <translation>
+            <numerusform>%n request to join</numerusform>
+            <numerusform>%n requests to join</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-inbox-mentions-switch">
+        <source>Mentions in the inbox</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-mentions-switch-hint">
+        <source>Messages that mention you wait in the inbox above the lists until you read them. Invitations and requests to join are always there.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

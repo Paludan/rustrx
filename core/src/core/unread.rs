@@ -83,6 +83,9 @@ pub(crate) struct Seen {
     pub(crate) unread: bool,
     pub(crate) notifies: bool,
     pub(crate) mentions: bool,
+    /// a message of someone else's that mentions the user: what the inbox
+    /// keeps of it (inbox.rs; its sender's name looked up later)
+    pub(crate) mention: Option<super::inbox::Mention>,
 }
 
 /// The last count of a room: for which receipt, up to which event, and
@@ -216,7 +219,48 @@ fn seen(ev: &TimelineEvent, own: &UserId) -> Seen {
             mentions |= a.is_highlight();
         }
     }
-    Seen { id: ev.event_id().map(ToOwned::to_owned), own: is_own, unread: marks_unread(&v, own), notifies, mentions }
+    let unread = marks_unread(&v, own);
+    let id = ev.event_id().map(ToOwned::to_owned);
+    // an edit or a redacted message is not one of the inbox's
+    let mention = match &id {
+        Some(id) if mentions && unread => Some(super::inbox::Mention {
+            event_id: id.to_string(),
+            sender: v.get("sender").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            name: String::new(),
+            ts: v.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(0),
+            preview: super::inbox::short_preview(&crate::serialize::raw_message_preview(ev.raw())),
+        }),
+        _ => None,
+    };
+    Seen { id, own: is_own, unread, notifies, mentions, mention }
+}
+
+/// The inbox's mentions among the walked events (newest first): those
+/// before the receipt or an own message, each with its sender's name.
+async fn walked_mentions(room: &Room, walked: &[Seen], receipt: Option<&OwnedEventId>) -> Vec<super::inbox::Mention> {
+    let own = room.own_user_id().to_owned();
+    let kept = super::inbox::kept(&own, room.room_id());
+    let mut out = Vec::new();
+    for s in walked {
+        if s.own || (s.id.is_some() && s.id.as_ref() == receipt) {
+            break;
+        }
+        let Some(m) = &s.mention else { continue };
+        let mut m = m.clone();
+        match kept.iter().find(|k| k.event_id == m.event_id && !k.name.is_empty()) {
+            Some(k) => m.name = k.name.clone(),
+            None => {
+                if let Ok(user) = UserId::parse(&m.sender) {
+                    m.name = match room.get_member_no_sync(&user).await {
+                        Ok(Some(member)) => crate::serialize::shown_name(member.name(), &user, member.name_ambiguous()),
+                        _ => user.localpart().to_owned(),
+                    };
+                }
+            }
+        }
+        out.push(m);
+    }
+    out
 }
 
 /// The last counts by account and room, for the life of the process.
@@ -240,14 +284,21 @@ pub(crate) async fn counts(room: &Room) -> Unread {
     let own = room.own_user_id().to_owned();
     let key = (own.clone(), room.room_id().to_owned());
     let prev = ANCHORS.lock().ok().and_then(|a| a.get(&key).cloned());
-    // nothing unread and nothing kept: no walk (most rooms)
+    // nothing unread and nothing kept: no walk (most rooms), no mention
+    // either (one kept from before a restart, read elsewhere meanwhile)
     if prev.is_none() && sdk == Counts::default() {
+        super::inbox::update(&own, room.room_id(), &[], true, 0);
         return Unread { counts: sdk, floor: false };
     }
     let receipt = room.read_receipts().latest_active.map(|r| r.event_id);
     let client = room.client();
-    let Some(cache) = client.event_cache() else { return Unread { counts: sdk, floor: false } };
-    let Ok((room_cache, _)) = cache.room(room.room_id()).await else { return Unread { counts: sdk, floor: false } };
+    // no cache to walk: the kept mentions, as many as the SDK counts
+    let not_walked = || {
+        super::inbox::update(&own, room.room_id(), &[], false, sdk.mentions);
+        Unread { counts: sdk, floor: false }
+    };
+    let Some(cache) = client.event_cache() else { return not_walked() };
+    let Ok((room_cache, _)) = cache.room(room.room_id()).await else { return not_walked() };
     let stop_newest = stop_short(prev.as_ref(), receipt.as_ref());
     let mut walked = Vec::new();
     let _ = room_cache
@@ -259,6 +310,8 @@ pub(crate) async fn counts(room: &Room) -> Unread {
         })
         .await;
     let (counts, anchor, found) = settle(prev.as_ref(), receipt.as_ref(), &walked, sdk);
+    let mentions = walked_mentions(room, &walked, receipt.as_ref()).await;
+    super::inbox::update(&own, room.room_id(), &mentions, found == Found::Receipt, counts.mentions);
     let floor = is_floor(anchor.as_ref());
     if let Ok(mut all) = ANCHORS.lock() {
         match anchor {

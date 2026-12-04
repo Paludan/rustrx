@@ -141,6 +141,22 @@ public:
     const QVariantList &lastRooms() const { return m_lastRooms; }
     // the core's `knock_requests` event
     void setKnockRequests(const QVariantMap &ev);
+    // The inbox (0.9): what waits for the user personally, newest first:
+    // the unread mentions (each row's "inbox", core/inbox.rs), the
+    // invitations and the requests to join. An item: { kind ("mention",
+    // "invite", "knock"), key, room_id, room_name, event_id, user_id,
+    // name, preview, ts, is_dm, is_space }.
+    QVariantList inbox() const { return m_inbox; }
+    // the same from rows and requests as given; a mention in `dismissed`
+    // (by event id) is left out
+    static QVariantList inboxItems(const QVariantList &rows, const QVariantList &knocks, const QSet<QString> &dismissed);
+    // every account's inbox in one, each item with its account's key as
+    // "account", newest first
+    static QVariantList inboxOfAccounts(const QList<QPair<int, QVariantList>> &accounts);
+    // a mention tapped in the inbox leaves it at once, read or not (a
+    // jump past unread messages holds the receipt back), and stays out
+    // until the core drops it; kept in the settings across a restart
+    void dismissInbox(const QString &eventId);
     // logged out: the lists, requests and banners go (the unread totals in
     // clearUnread, which Rustrx calls after its own reset)
     void clear();
@@ -155,6 +171,7 @@ signals:
     void spaceFilterChanged();
     void unreadChanged();
     void knockRequestsChanged();
+    void inboxChanged();
     void newKnock(const QString &roomId, const QString &roomName, bool isSpace,
                   const QString &name, const QString &reason);
     void newMessages(const QString &roomId, const QString &roomName, int count);
@@ -211,6 +228,8 @@ private:
     void takeRows(const QVariantList &kept, const QVector<QString> &keys, const QVector<QString> &touched,
                   const QVector<Row> &old, bool inOrder, bool full);
     void notifyInvites();
+    // the inbox anew from the rows and requests, inboxChanged when it differs
+    void updateInbox();
     void updateTargets();
     void flushSignals();
     // a tab's ("rooms", "people", "favs", "all", "spaces") own setting; one
@@ -261,6 +280,10 @@ private:
     // per room: { room_name, is_space, requests }
     QMap<QString, QVariantMap> m_knocks;
     QSet<QString> m_knocksNotified;
+    QVariantList m_inbox;
+    // the mentions tapped (dismissInbox), in the settings under m_inboxKey
+    QSet<QString> m_inboxDismissed;
+    QString m_inboxKey;
     int m_unreadTotal = 0;
     int m_unreadChats = 0;
     int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor

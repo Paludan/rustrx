@@ -219,6 +219,11 @@ class Rustrx : public QObject, protected QDBusContext
     // every logged-in account's, each with its account's key ("account"):
     // the merged view's requests to join
     Q_PROPERTY(QVariantList allKnockRequests READ allKnockRequests NOTIFY allKnockRequestsChanged)
+    // the inbox (RoomLists::inbox): the shown account's unread mentions,
+    // invitations and requests to join, newest first; allInbox: every
+    // logged-in account's in one, each item with its account ("account")
+    Q_PROPERTY(QVariantList inbox READ inbox NOTIFY inboxChanged)
+    Q_PROPERTY(QVariantList allInbox READ allInbox NOTIFY allInboxChanged)
     Q_PROPERTY(QString coreVersion READ coreVersion CONSTANT)
     Q_PROPERTY(bool downscaleImages READ downscaleImages WRITE setDownscaleImages NOTIFY settingsChanged)
     Q_PROPERTY(int metadataLevel READ metadataLevel WRITE setMetadataLevel NOTIFY settingsChanged)
@@ -376,6 +381,8 @@ public:
     Q_INVOKABLE QVariantMap linkPreview(const QString &roomId, const QString &url);
     QVariantList knockRequests() const;
     QVariantList allKnockRequests() const;
+    QVariantList inbox() const;
+    QVariantList allInbox() const;
     // a start-up step from QML on the perf: clock (Perf.h)
     Q_INVOKABLE void perf(const QString &step);
     QString coreVersion() const;
@@ -567,6 +574,9 @@ public:
     Q_INVOKABLE void shareTo(int key, const QString &roomId, const QStringList &files, const QString &text);
     // how many requests to join an account has open (its notification goes at none)
     Q_INVOKABLE int knockCountIn(int key) const;
+    // a mention tapped in the inbox leaves it (RoomLists::dismissInbox);
+    // account: its key, or -1 for the shown one
+    Q_INVOKABLE void dismissInbox(int account, const QString &eventId);
     Q_INVOKABLE QString formatTime(const QVariant &ms) const;
     Q_INVOKABLE QString formatDate(const QVariant &ms) const;
     // unsent text per room, kept across pages and restarts
@@ -615,6 +625,8 @@ signals:
     // any account's requests to join changed (knockCountIn)
     void accountKnocksChanged(int account);
     void allKnockRequestsChanged();
+    void inboxChanged();
+    void allInboxChanged();
     // a pushed message, fetched (the woken process shows it); account: whose
     void pushNotification(const QString &roomId, const QString &eventId, const QString &roomName, const QString &senderName,
                           const QString &body, bool isDm, bool noisy, int account);

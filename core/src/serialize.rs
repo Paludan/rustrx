@@ -219,6 +219,16 @@ fn event_preview(event: &AnySyncTimelineEvent) -> Option<String> {
     })
 }
 
+/// A message's text as the room list previews it (decrypted already), ""
+/// for anything that is not a message.
+pub(crate) fn raw_message_preview(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> String {
+    use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent as M, SyncMessageLikeEvent};
+    match raw.deserialize() {
+        Ok(AnySyncTimelineEvent::MessageLike(M::RoomMessage(SyncMessageLikeEvent::Original(e)))) => message_preview(&e.content.msgtype),
+        _ => String::new(),
+    }
+}
+
 fn message_preview(msg: &MessageType) -> String {
     // the text, line breaks kept, up to PREVIEW_CHARS characters: the list shows as
     // many lines as the user set (1 to 3) and fades the last
@@ -399,6 +409,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         // for a room set to "all messages")
         "notifications": counts.notification_count.max(ours.notifications),
         "highlights": counts.highlight_count.max(ours.mentions),
+        // the unread mentions the inbox lists (core/inbox.rs), newest first
+        "inbox": crate::core::inbox::row_items(room.own_user_id(), room.room_id()),
         "ts": room.latest_event_timestamp().map(ms),
         // what a notification's reaction answers
         "latest_event_id": latest_event_id(room).map(|e| e.to_string()),

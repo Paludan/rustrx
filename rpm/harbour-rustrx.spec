@@ -23,6 +23,8 @@ Requires:   libngf-qt5-declarative
 Requires:   qt5-qtdeclarative-import-positioning
 Requires:   gstreamer1.0-tools
 Requires:   nemo-qml-plugin-configuration-qt5
+# the inbox's bell (qml/components/inbox-bell.svg)
+Requires:   qt5-qtsvg-plugin-imageformat-svg
 Requires:   sailfish-components-webview-qt5
 Requires:   sailfishshare-components
 # calls: webrtcbin, DTLS and SRTP (bad), ICE (libnice), Opus and RTP (base, good)

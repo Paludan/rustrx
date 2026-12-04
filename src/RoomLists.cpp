@@ -53,6 +53,7 @@ RoomLists::RoomLists(QSettings *settings, const QString &prefix, QObject *parent
     : QObject(parent)
     , m_settings(settings)
     , m_invitesKey(prefix + QLatin1String(Keys::kInvitesNotified))
+    , m_inboxKey(prefix + QLatin1String(Keys::kInboxDismissed))
     , m_rooms(new RoomModel(this))
     , m_people(new RoomModel(this))
     , m_favourites(new RoomModel(this))
@@ -61,6 +62,7 @@ RoomLists::RoomLists(QSettings *settings, const QString &prefix, QObject *parent
     , m_targets(new RoomModel(this))
 {
     m_invitesNotified = m_settings->value(m_invitesKey).toStringList();
+    m_inboxDismissed = QSet<QString>::fromList(m_settings->value(m_inboxKey).toStringList());
 }
 
 void RoomLists::reloadSettings()
@@ -417,6 +419,125 @@ void RoomLists::setKnockRequests(const QVariantMap &ev)
                       r.value("name").toString(), r.value("reason").toString());
     }
     emit knockRequestsChanged();
+    updateInbox();
+}
+
+// newest first; one without a time (an invitation the server sent none
+// with) on top, as invitations top the lists
+static bool inboxNewer(const QVariant &a, const QVariant &b)
+{
+    const qint64 ta = a.toMap().value(QStringLiteral("ts")).toLongLong();
+    const qint64 tb = b.toMap().value(QStringLiteral("ts")).toLongLong();
+    if ((ta <= 0) != (tb <= 0))
+        return ta <= 0;
+    return ta > tb;
+}
+
+QVariantList RoomLists::inboxItems(const QVariantList &rows, const QVariantList &knocks, const QSet<QString> &dismissed)
+{
+    QVariantList out;
+    for (const QVariant &v : rows) {
+        const QVariantMap m = v.toMap();
+        const QString roomId = m.value(QStringLiteral("room_id")).toString();
+        const QVariant roomName = m.value(QStringLiteral("name"));
+        const bool dm = m.value(QStringLiteral("is_dm")).toBool(), space = m.value(QStringLiteral("is_space")).toBool();
+        if (isInvited(m)) {
+            out << QVariantMap { { "kind", "invite" }, { "key", QStringLiteral("invite/") + roomId },
+                                 { "room_id", roomId }, { "room_name", roomName }, { "event_id", QString() },
+                                 { "user_id", QString() }, { "name", m.value(QStringLiteral("inviter")).toString() },
+                                 { "preview", QString() }, { "ts", m.value(QStringLiteral("ts")).toLongLong() },
+                                 { "is_dm", dm }, { "is_space", space } };
+            continue;
+        }
+        for (const QVariant &e : m.value(QStringLiteral("inbox")).toList()) {
+            const QVariantMap mention = e.toMap();
+            const QString id = mention.value(QStringLiteral("event_id")).toString();
+            if (id.isEmpty() || dismissed.contains(id))
+                continue;
+            const QString sender = mention.value(QStringLiteral("sender")).toString();
+            const QString name = mention.value(QStringLiteral("name")).toString();
+            out << QVariantMap { { "kind", "mention" }, { "key", QStringLiteral("mention/") + id },
+                                 { "room_id", roomId }, { "room_name", roomName }, { "event_id", id },
+                                 { "user_id", sender }, { "name", name.isEmpty() ? sender : name },
+                                 { "preview", mention.value(QStringLiteral("preview")).toString() },
+                                 { "ts", mention.value(QStringLiteral("ts")).toLongLong() },
+                                 { "is_dm", dm }, { "is_space", space } };
+        }
+    }
+    for (const QVariant &v : knocks) {
+        const QVariantMap k = v.toMap();
+        const QString roomId = k.value(QStringLiteral("room_id")).toString();
+        const QString user = k.value(QStringLiteral("user_id")).toString();
+        const QString name = k.value(QStringLiteral("name")).toString();
+        out << QVariantMap { { "kind", "knock" }, { "key", QStringLiteral("knock/") + roomId + QLatin1Char('/') + user },
+                             { "room_id", roomId }, { "room_name", k.value(QStringLiteral("room_name")) },
+                             { "event_id", k.value(QStringLiteral("event_id")).toString() }, { "user_id", user },
+                             { "name", name.isEmpty() ? user : name },
+                             { "preview", k.value(QStringLiteral("reason")).toString() },
+                             { "ts", k.value(QStringLiteral("ts")).toLongLong() },
+                             { "is_dm", false }, { "is_space", k.value(QStringLiteral("is_space")).toBool() } };
+    }
+    std::stable_sort(out.begin(), out.end(), inboxNewer);
+    return out;
+}
+
+QVariantList RoomLists::inboxOfAccounts(const QList<QPair<int, QVariantList>> &accounts)
+{
+    QVariantList out;
+    for (const auto &a : accounts) {
+        for (const QVariant &v : a.second) {
+            QVariantMap item = v.toMap();
+            item.insert(QStringLiteral("account"), a.first);
+            out << item;
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), inboxNewer);
+    return out;
+}
+
+void RoomLists::dismissInbox(const QString &eventId)
+{
+    if (eventId.isEmpty() || m_inboxDismissed.contains(eventId))
+        return;
+    m_inboxDismissed.insert(eventId);
+    m_settings->setValue(m_inboxKey, QStringList(m_inboxDismissed.toList()));
+    updateInbox();
+}
+
+void RoomLists::updateInbox()
+{
+    if (m_displayOnly)
+        return;
+    const QVariantList all = inboxItems(m_lastRooms, knockRequests(), QSet<QString>());
+    QVariantList items;
+    QSet<QString> listed;
+    for (const QVariant &v : all) {
+        const QVariantMap item = v.toMap();
+        const QString id = item.value(QStringLiteral("event_id")).toString();
+        if (item.value(QStringLiteral("kind")).toString() == QLatin1String("mention")) {
+            listed.insert(id);
+            if (m_inboxDismissed.contains(id))
+                continue;
+        }
+        items << v;
+    }
+    // a tapped mention the core no longer lists (read, or gone) is
+    // forgotten; only once the lists hold the core's rows
+    if (m_placed && !m_inboxDismissed.isEmpty()) {
+        QSet<QString> kept = m_inboxDismissed;
+        kept.intersect(listed);
+        if (kept != m_inboxDismissed) {
+            m_inboxDismissed = kept;
+            if (kept.isEmpty())
+                m_settings->remove(m_inboxKey);
+            else
+                m_settings->setValue(m_inboxKey, QStringList(kept.toList()));
+        }
+    }
+    if (items != m_inbox) {
+        m_inbox = items;
+        emit inboxChanged();
+    }
 }
 
 RoomModel *RoomLists::targets() const
@@ -1028,6 +1149,7 @@ void RoomLists::flushAwaited()
 
 void RoomLists::flushSignals()
 {
+    updateInbox();
     if (m_pendingSignals.isEmpty()) {
         m_lastSignalsUs = 0;
         return;
@@ -1070,6 +1192,7 @@ void RoomLists::clear()
     m_knocks.clear();
     m_knocksNotified.clear();
     emit knockRequestsChanged();
+    updateInbox();
     m_notificationCounts.clear();
     m_latestSeen.clear();
     m_awaitLatest.clear();
@@ -1082,6 +1205,8 @@ void RoomLists::clear()
     for (const QString &id : notified)
         emit inviteGone(id);
     m_settings->remove(m_invitesKey);
+    m_inboxDismissed.clear();
+    m_settings->remove(m_inboxKey);
 }
 
 void RoomLists::clearUnread()

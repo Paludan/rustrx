@@ -816,6 +816,8 @@ impl Core {
         std::fs::remove_dir_all(self.data_dir.join(STORE_DIR)).ok();
         std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
         std::fs::remove_file(self.relogin_path()).ok();
+        // the inbox's previews are message text
+        std::fs::remove_file(self.data_dir.join(inbox::INBOX_FILE)).ok();
         for dir in [MEDIA_DIR, AVATAR_DIR] {
             std::fs::remove_dir_all(self.data_dir.join(dir)).ok();
             std::fs::create_dir_all(self.data_dir.join(dir)).ok();

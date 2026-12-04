@@ -255,6 +255,7 @@ mod call;
 mod checks;
 mod commands;
 mod gallery;
+pub(crate) mod inbox;
 mod knock;
 mod link_preview;
 mod location;

@@ -19,10 +19,12 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0
 import "../components"
+import "../inbox.js" as Inbox
 
 // Three panels, Rooms, People and Favs, in the tab view Jolla uses for Settings.
 // Each panel is a list with its own pulley menu holding the one item,
-// Settings. Invitations and favourites sit on top as sections.
+// Settings. Invitations sit on top, without a section header: the inbox
+// above the lists names them (0.9, the author's ask).
 Page {
     id: page
     objectName: "main"
@@ -52,6 +54,7 @@ Page {
     property bool searching
     DebugValue { id: debugSortOpen; name: "debugSortOpen"; defaultValue: false; onValueChanged: page.sortOpen = value === true }
     DebugValue { id: debugAccountsOpen; name: "debugAccountsOpen"; defaultValue: false; onValueChanged: page.accountsOpen = value === true }
+    DebugValue { id: debugInboxOpen; name: "debugInboxOpen"; defaultValue: false; onValueChanged: page.inboxOpen = value === true }
     property bool debugDone
     // the room list's picture rounding (Tunables.avatarRounding) for A/B
     // runs: "layer", "texture", "provider" or "off"
@@ -95,6 +98,7 @@ Page {
             dropLooseFilter()
             sortOpen = false
             accountsOpen = false
+            inboxOpen = false
         }
         if (debugOpenRoom.value.length || debugMarkRead.value.length || debugNavigate.value.length) debugTimer.start()
     }
@@ -174,17 +178,21 @@ Page {
     property bool sortOpen
     // the accounts under the tabs, opened by the account button
     property bool accountsOpen
-    onSortOpenChanged: { if (sortOpen) accountsOpen = false; updateMenu() }
-    onAccountsOpenChanged: { if (accountsOpen) sortOpen = false; updateMenu() }
-    // The menu whose rows exist ("sort", "accounts" or ""), and how far it
-    // is out from under the tabs (0 to 1). Its rows are made while it is
-    // still hidden above the tabs' lower edge, then it slides down; closing
-    // slides it back up first and drops the rows after. From one menu to
-    // the other: the first goes up, then the other comes down.
+    // the inbox's items under its row, opened by the row (0.9)
+    property bool inboxOpen
+    onSortOpenChanged: { if (sortOpen) { accountsOpen = false; inboxOpen = false } updateMenu() }
+    onAccountsOpenChanged: { if (accountsOpen) { sortOpen = false; inboxOpen = false } updateMenu() }
+    onInboxOpenChanged: { if (inboxOpen) { sortOpen = false; accountsOpen = false } updateMenu() }
+    // The menu whose rows exist ("sort", "accounts", "inbox" or ""), and
+    // how far it is out from under the tabs (0 to 1); the inbox's comes
+    // out from under its row. Its rows are made while it is still hidden
+    // above that lower edge, then it slides down; closing slides it back
+    // up first and drops the rows after. From one menu to the other: the
+    // first goes up, then the other comes down.
     property string shownMenu
     property real menuDrop
     function updateMenu() {
-        var wanted = sortOpen ? "sort" : accountsOpen ? "accounts" : ""
+        var wanted = sortOpen ? "sort" : accountsOpen ? "accounts" : inboxOpen ? "inbox" : ""
         if (wanted !== shownMenu && shownMenu !== "") { slideMenu(0); return }
         if (wanted === "") return
         shownMenu = wanted
@@ -217,6 +225,7 @@ Page {
         if (sortOpen) dropLooseFilter()
         sortOpen = false
         accountsOpen = false
+        inboxOpen = false
         // already on its way up (by its button): on from where the finger left it
         updateMenu()
     }
@@ -226,6 +235,62 @@ Page {
         for (var i = 0; i < all.length; i++) if (all[i].shown) return all[i]
         return ({})
     }
+
+    // The inbox (0.9, the author's spec): what waits for the user
+    // personally, unread mentions, invitations and requests to join
+    // (RoomLists::inbox), all accounts' in the merged view. A row under the
+    // tabs while it holds anything; a tap rolls its items out below it.
+    readonly property var inboxItems: Inbox.shownItems(rustrx.mergedView ? rustrx.allInbox : rustrx.inbox, app.inboxMentions)
+    // emptied while open (read elsewhere): the menu goes with its row
+    onInboxItemsChanged: if (!Inbox.shown(inboxItems)) inboxOpen = false
+    // the inbox's menu shows this many rows, then scrolls
+    readonly property int inboxRowsMax: 6
+    function inboxIcon(kind) {
+        return kind === "mention" ? "icon-m-chat" : kind === "invite" ? "icon-m-mail" : "icon-m-person"
+    }
+    // an item's first line: who, and where
+    function inboxTitle(item) {
+        if (item.kind === "mention")
+            //: the inbox: someone mentioned the user in a room; %1 who, %2 the room
+            //% "%1 in %2"
+            return item.is_dm ? item.name : qsTrId("rustrx-la-inbox-mention-in").arg(item.name).arg(item.room_name)
+        if (item.kind === "invite")
+            return item.name.length
+                   //: the inbox: an invitation to a room or chat; %1 who sent it
+                   //% "Invitation from %1"
+                   ? qsTrId("rustrx-la-inbox-invite-from").arg(item.name)
+                   //: the inbox: an invitation to a room or chat, its sender not known
+                   //% "Invitation"
+                   : qsTrId("rustrx-la-inbox-invite")
+        //: the inbox: someone asks to join a room the user moderates; %1 who
+        //% "%1 asks to join"
+        return qsTrId("rustrx-la-inbox-knock-from").arg(item.name)
+    }
+    // its second line: the mention's text, else the room
+    function inboxDetail(item) {
+        return item.kind === "mention" ? item.preview : item.room_name
+    }
+    // a tap: the mention's message in its room, the invitation in its list,
+    // the requests on their page; a mention leaves the inbox as it is tapped
+    function openInboxItem(item) {
+        var account = item.account !== undefined ? item.account : -1
+        var kind = item.kind, room = item.room_id, event = item.event_id
+        if (kind === "mention") rustrx.dismissInbox(account, event)
+        inboxOpen = false
+        if (kind === "knock") pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
+        else if (kind === "invite") app.openIn(account, room)
+        else app.showEvent(account, room, event)
+    }
+
+    // The open menus' pane (filter, accounts, inbox), nearly opaque and
+    // near the ambience: Silica's context menu tint (highlightBackgroundColor
+    // at highlightBackgroundOpacity) over the ambience's own ground, its
+    // dimmer colour on a dark ambience, its overlay background (near white)
+    // on a light one (the author's pick, 12-04)
+    readonly property color menuPaneColor: Theme.rgba(Qt.tint(Theme.colorScheme === Theme.DarkOnLight
+                                                              ? Theme.overlayBackgroundColor : Theme.highlightDimmerColor,
+                                                              Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)),
+                                                      Tunables.menuPaneOpacity)
 
     // the room search of the filter menu (see the search row there)
     property string filterText
@@ -264,10 +329,11 @@ Page {
         // order below them
         header: Item {
             width: parent ? parent.width : page.width
-            // as tall as the tab bar alone: the open menus hang below it over
-            // the rooms instead of pushing them down (the header's height is
-            // what the TabView keeps free above the lists)
-            height: tabBar.height
+            // as tall as the tab bar and the inbox's row: the open menus hang
+            // below them over the rooms instead of pushing them down (the
+            // header's height is what the TabView keeps free above the
+            // lists); the inbox's row pushes them down while it is there
+            height: tabBar.height + inboxRow.height
 
             Item {
                 width: parent.width
@@ -396,35 +462,159 @@ Page {
                 }
             }
 
+            // The inbox's row, directly under the tabs, only while it holds
+            // something (mentions only while "Mentions in the inbox" is on in
+            // Settings > App > Appearance; invitations and requests always):
+            // set off from the left-aligned rooms by standing at the right,
+            // the yellow of the favourite stars on a bell whose centre is
+            // the filter icon's, the count of each kind right-aligned before
+            // it. A tap rolls the items out below it.
+            BackgroundItem {
+                id: inboxRow
+                y: tabBar.height
+                width: parent.width
+                // the smallest item height: slim for its one line (the author, 12-04)
+                height: Inbox.rowHeight(page.inboxItems, Theme.itemSizeExtraSmall)
+                visible: height > 0
+                onClicked: page.inboxOpen = !page.inboxOpen
+                readonly property var counts: Inbox.counts(page.inboxItems)
+                readonly property var texts: Inbox.parts(counts, {
+                    //: the inbox's row: unread mentions of the user
+                    //% "%n mentions"
+                    mention: qsTrId("rustrx-la-inbox-mentions", counts.mention),
+                    //: the inbox's row: invitations to rooms and chats
+                    //% "%n invitations"
+                    invite: qsTrId("rustrx-la-inbox-invites", counts.invite),
+                    //: the inbox's row: requests to join rooms the user moderates
+                    //% "%n requests to join"
+                    knock: qsTrId("rustrx-la-inbox-knocks", counts.knock)
+                })
+                // the shown account's colour, the room rows' bar
+                Rectangle {
+                    visible: rustrx.colourAccounts && rustrx.accounts.length > 1
+                    width: Math.round(Theme.paddingSmall * 0.75)
+                    height: parent.height
+                    color: app.accountColour(rustrx.accountKey)
+                }
+                // as wide as the filter button and at the same place: the
+                // bell's centre under the filter icon's
+                Item {
+                    id: inboxBell
+                    anchors.right: parent.right
+                    width: Theme.itemSizeSmall
+                    height: parent.height
+                    // a filled bell (the author's ask): the theme has only an
+                    // outlined upright one (icon-m-browser-notifications), so its
+                    // outline comes filled with the app (components/inbox-bell.svg,
+                    // the favourite stars' yellow), a tenth larger than the
+                    // account button's picture; it does not dim while the menu
+                    // is out
+                    Image {
+                        id: bellImage
+                        anchors.centerIn: parent
+                        source: "../components/inbox-bell.svg"
+                        sourceSize.width: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_ * 1.1)
+                        sourceSize.height: sourceSize.width
+                    }
+                }
+                // the kinds on one line, right-aligned against the bell
+                Label {
+                    anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: inboxBell.left; verticalCenter: parent.verticalCenter }
+                    horizontalAlignment: Text.AlignRight
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    text: inboxRow.texts.join(", ")
+                }
+            }
+
             // the open menus lie over the first rooms: a pane of the
             // ambience's dimmer colour, see-through a little, so the rooms
             // behind still show (the author's wish: glass, or 90 %). They come
             // out from under the tabs: nothing shows above the bar's lower edge
             Item {
-                y: tabBar.height
+                y: tabBar.height + (page.shownMenu === "inbox" ? inboxRow.height : 0)
                 width: parent.width
                 height: page.height
                 clip: true
                 visible: page.shownMenu !== ""
                 // a swipe up takes the menu along with the finger, then the
-                // rest of the way up
+                // rest of the way up. The inbox's shows inboxRowsMax rows and
+                // scrolls the rest; a swipe up past its end closes it.
                 PullAway {
+                    id: menuPull
                     width: parent.width
-                    height: menuColumn.height
+                    height: page.shownMenu === "inbox" ? Math.min(menuColumn.height, page.inboxRowsMax * Theme.itemSizeMedium) : menuColumn.height
+                    contentHeight: menuColumn.height
                     y: -(1 - page.menuDrop) * height
                     onPulledAway: { page.menuDrop = Math.max(0, page.menuDrop - share); page.closeMenus() }
+                    // each menu opens at its top
+                    Connections {
+                        target: page
+                        onShownMenuChanged: menuPull.contentY = 0
+                    }
+                    VerticalScrollDecorator { z: 1 }
                     // a tap between the menu's rows stays on the pane, not on a
                     // room behind it (the Flickable takes it); the pane reaches
-                    // up too, for a pull down
+                    // up too, for a pull down, and ends with the last row
                     Rectangle {
-                        y: -parent.height
-                        width: parent.width
-                        height: 2 * parent.height
-                        color: Theme.rgba(Theme.highlightDimmerColor, Tunables.menuPaneOpacity)
+                        y: -menuPull.height
+                        width: menuPull.width
+                        height: menuPull.height + menuColumn.height
+                        color: page.menuPaneColor
                     }
                     Column {
                         id: menuColumn
                         width: parent.width
+
+                        // the inbox's items, newest first: an icon for the kind
+                        // where the row above has its bell, who and where, and
+                        // the mention's text or the room; the filter menu's
+                        // font and icon size
+                        Repeater {
+                            model: page.shownMenu === "inbox" ? page.inboxItems : []
+                            BackgroundItem {
+                                id: inboxItemRow
+                                width: page.width
+                                height: Theme.itemSizeMedium
+                                onClicked: page.openInboxItem(modelData)
+                                // the item's account, the room rows' bar (merged view)
+                                Rectangle {
+                                    visible: app.accountChips && modelData.account !== undefined
+                                    width: Math.round(Theme.paddingSmall * 0.75)
+                                    height: parent.height
+                                    color: app.accountColour(modelData.account)
+                                }
+                                Image {
+                                    id: kindIcon
+                                    x: Math.round((Theme.itemSizeSmall - width) / 2)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    source: "image://theme/" + page.inboxIcon(modelData.kind) + "?"
+                                            + (inboxItemRow.highlighted ? Theme.highlightColor : Theme.secondaryColor)
+                                    sourceSize.width: Theme.iconSizeSmall
+                                    sourceSize.height: Theme.iconSizeSmall
+                                }
+                                Column {
+                                    anchors { left: parent.left; leftMargin: Theme.itemSizeSmall; right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                                    Label {
+                                        width: parent.width
+                                        truncationMode: TruncationMode.Fade
+                                        text: page.inboxTitle(modelData)
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: inboxItemRow.highlighted ? Theme.highlightColor : Theme.primaryColor
+                                    }
+                                    Label {
+                                        width: parent.width
+                                        visible: text.length > 0
+                                        truncationMode: TruncationMode.Fade
+                                        maximumLineCount: 1
+                                        text: page.inboxDetail(modelData)
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: inboxItemRow.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                                    }
+                                }
+                            }
+                        }
 
                         // the accounts: a tap shows one. Logging in to one more is the
                         // Account page's pulley only: a line for it here was tapped by
@@ -745,15 +935,9 @@ Page {
                     }
                 }
 
-                section.property: isFavs || isSpaces ? "" : "section"
-                // a fixed height: one taken from the text's layout settled after
-                // the list had placed the rows, and the row under "Invitations"
-                // overlapped the next one until the list was rebuilt
-                section.delegate: SectionHeader {
-                    text: section
-                    visible: section.length > 0
-                    height: visible ? Theme.itemSizeExtraSmall : 0
-                }
+                // no "Invitations" section header (0.9): the invitations are in
+                // the inbox; their rows stay on top of the list, where a tap
+                // answers them
 
                 PullDownMenu {
                     MenuItem {
@@ -793,24 +977,20 @@ Page {
                 // the tab bar is drawn over the list; content starts below it
                 header: Column {
                     width: list.width
+                    // grown by the inbox's row (or a banner): a list at its top
+                    // stays there once the column has its new height (the tab
+                    // bar's change alone came before it, and the first row
+                    // ended up under the row)
+                    onHeightChanged: list.keepTop()
 
-                    Item { width: 1; height: tabs.tabBarHeight + Theme.paddingMedium }
+                    // the rows start right at the lower edge of the tabs, or of
+                    // the inbox's row under them (the author's ask, 0.9)
+                    Item { width: 1; height: tabs.tabBarHeight }
 
                     // each banner is made only while it shows
 
-                    // people asking to join a room or space we may invite to;
-                    // every account's in the merged view
-                    Loader {
-                        readonly property int knocks: rustrx.mergedView ? rustrx.allKnockRequests.length : rustrx.knockRequests.length
-                        width: parent.width
-                        active: knocks > 0
-                        sourceComponent: BannerItem {
-                            onClicked: pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
-                            //: %n open requests to join rooms or spaces
-                            //% "%n requests to join. Tap to answer."
-                            text: qsTrId("rustrx-la-banner-knocks", parent.knocks)
-                        }
-                    }
+                    // people asking to join a room or space we may invite to
+                    // are in the inbox (its row above the lists)
 
                     // the server notifies of nothing for this account (its
                     // rule switched off elsewhere): the Account tab says

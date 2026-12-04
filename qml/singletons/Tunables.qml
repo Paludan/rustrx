@@ -73,8 +73,8 @@ QtObject {
     // emoji picker background, opacity of highlightDimmerColor
     readonly property real panelOpacity: 0.9
     // the pane behind the main page's open menus: the rooms behind show
-    // just a little (the author's pick on the phone)
-    readonly property real menuPaneOpacity: 0.95
+    // just a little (the author's pick on the phone, 0.93 since 0.9)
+    readonly property real menuPaneOpacity: 0.93
     // emoji picker height before the keyboard's is known, of the page's height
     readonly property real emojiPanelPortrait: 0.36
     readonly property real emojiPanelLandscape: 0.5

@@ -259,10 +259,17 @@ impl Core {
         let avatar_dir = self.data_dir.join(AVATAR_DIR);
         let t = std::time::Instant::now();
         let mut seen = ListSeen::default();
+        // the inbox's mentions kept from before (inbox.rs), saved after
+        // each pass that changed them
+        let inbox_path = self.data_dir.join(inbox::INBOX_FILE);
+        let own = client.user_id().map(ToOwned::to_owned);
         let mut cache: HashMap<OwnedRoomId, Value> = {
             // the push rules once per pass, not once per room
             let settings = client.notification_settings().await;
             let rooms: Vec<Room> = client.rooms().into_iter().filter(crate::serialize::listed).collect();
+            if let Some(own) = &own {
+                inbox::load(&inbox_path, own, &rooms.iter().map(|r| r.room_id().to_owned()).collect());
+            }
             build_rows(rooms, &avatar_dir, &settings, &HashMap::new()).await.into_iter().collect()
         };
         tracing::info!(ms = t.elapsed().as_millis() as u64, rooms = cache.len(), "startup: first room list");
@@ -354,6 +361,9 @@ impl Core {
             // nothing the list shows changed: nothing is sent (RoomsDiff
             // compares the order; a removal is the order alone)
             self.emit_rooms_list(&mut diff, &cache, &differ, built, full, rebuilt);
+            if let Some(own) = &own {
+                inbox::save_if_changed(&inbox_path, own, &cache.keys().cloned().collect());
+            }
             if full {
                 self.ring_seed(&client, cache.keys()).await;
             } else {

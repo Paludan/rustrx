@@ -951,6 +951,21 @@ QVariantList Rustrx::allKnockRequests() const
             all.append({ a->key, a->lists->knockRequests() });
     return RoomLists::knocksOfAccounts(all);
 }
+QVariantList Rustrx::inbox() const { return m_cur->lists->inbox(); }
+QVariantList Rustrx::allInbox() const
+{
+    QList<QPair<int, QVariantList>> all;
+    for (const Account *a : m_accounts)
+        if (a->loggedIn)
+            all.append({ a->key, a->lists->inbox() });
+    return RoomLists::inboxOfAccounts(all);
+}
+void Rustrx::dismissInbox(int key, const QString &eventId)
+{
+    Account *a = key < 0 ? m_cur : account(key);
+    if (a)
+        a->lists->dismissInbox(eventId);
+}
 QString Rustrx::currentTab() const { return shownLists()->currentTab(); }
 void Rustrx::setCurrentTab(const QString &kind) { shownLists()->setCurrentTab(kind); }
 QString Rustrx::sortOrder() const { return shownLists()->sortOrder(); }
@@ -2382,6 +2397,11 @@ Account *Rustrx::startAccount(int key, const QString &dir)
         emit accountKnocksChanged(a->key);
         emit allKnockRequestsChanged();
     });
+    connect(lists, &RoomLists::inboxChanged, this, [this, a]() {
+        if (a == m_cur)
+            emit inboxChanged();
+        emit allInboxChanged();
+    });
     connect(lists, &RoomLists::newKnock, this,
             [this, a](const QString &roomId, const QString &roomName, bool isSpace, const QString &name, const QString &reason) {
         emit newKnock(roomId, roomName, isSpace, name, reason, a->key);
@@ -2560,6 +2580,8 @@ void Rustrx::emitAllChanged()
     emit roomsLoadedChanged();
     emit unreadChanged();
     emit knockRequestsChanged();
+    emit inboxChanged();
+    emit allInboxChanged();
     emit settingsChanged();
     emit roomFilterChanged();
     emit openRoomChanged();
