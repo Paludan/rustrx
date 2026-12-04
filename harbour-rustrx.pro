@@ -56,6 +56,7 @@ HEADERS += src/Rustrx.h \
     src/UnifiedPush.h \
     src/VoiceRecorder.h \
     src/DebugLog.h \
+    src/LogAnonymiser.h \
     src/FrameStats.h \
     src/ComposerKeys.h \
     src/KeyboardSlide.h \

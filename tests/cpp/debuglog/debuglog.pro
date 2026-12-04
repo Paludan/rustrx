@@ -2,4 +2,4 @@
 include(../common.pri)
 TARGET = tst_debuglog
 SOURCES += tst_debuglog.cpp $$ROOT/src/DebugLog.cpp
-HEADERS += $$ROOT/src/DebugLog.h
+HEADERS += $$ROOT/src/DebugLog.h $$ROOT/src/LogAnonymiser.h

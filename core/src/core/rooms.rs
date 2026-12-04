@@ -340,6 +340,14 @@ impl Core {
     /// The join itself is bounded: a room on a far server may take a while,
     /// but the SDK alone retried a refusal for as long as the app ran.
     pub(crate) async fn join_by_id_or_alias(&self, id: &str, via: &Option<Vec<String>>) -> Result<()> {
+        let room = self.join_quietly(id, via).await?;
+        self.emit(json!({"ev": "joined", "room_id": room.room_id().as_str()}));
+        Ok(())
+    }
+
+    /// join_by_id_or_alias's join without its "joined", which pages take
+    /// as their own join (post_log's).
+    async fn join_quietly(&self, id: &str, via: &Option<Vec<String>>) -> Result<Room> {
         let client = self.client().await?;
         let id = RoomOrAliasId::parse(id.trim())?;
         let mut servers = spaces::servers(via);
@@ -347,7 +355,47 @@ impl Core {
         let room = tokio::time::timeout(JOIN_TIMEOUT, client.join_room_by_id_or_alias(&target, &servers))
             .await
             .map_err(|_| anyhow!("joining {id}: your server did not finish the join in time"))??;
-        self.emit(json!({"ev": "joined", "room_id": room.room_id().as_str()}));
+        Ok(room)
+    }
+
+    /// The debug log (anonymised by the UI) into the testing room: joined
+    /// first where the account is no member yet, then sent as a text file
+    /// with the user's note as its caption. Awaited, not through the send
+    /// queue: the UI says it was posted only once it was, and why not
+    /// otherwise; an error's message begins with "joining:" or "upload:".
+    /// Answered by "log_posted".
+    pub(crate) async fn post_log(&self, target: &str, path: &str, caption: Option<&str>) -> Result<()> {
+        use std::future::IntoFuture;
+        // read first: a file that cannot be sent must not leave the user
+        // joined to a public room with nothing posted
+        let path = std::path::Path::new(path);
+        let data = tokio::fs::read(path).await.map_err(|e| anyhow!("upload: cannot read {}: {e}", path.display()))?;
+        if data.is_empty() {
+            bail!("upload: {} is empty", path.display());
+        }
+        let client = self.client().await?;
+        let id = RoomOrAliasId::parse(target.trim()).map_err(|e| anyhow!("joining: {e}"))?;
+        let mut servers = Vec::new();
+        let resolved = Self::look_up_briefly(&client, &id, &mut servers).await.map_err(|e| anyhow!("joining: {e:#}"))?;
+        let room_id = RoomId::parse(resolved.as_str()).map_err(|e| anyhow!("joining: {e}"))?;
+        let room = match client.get_room(&room_id).filter(|r| r.state() == RoomState::Joined) {
+            Some(room) => room,
+            None => {
+                tracing::info!(room = %room_id, "post_log: joining first");
+                let via: Vec<String> = servers.iter().map(|s| s.to_string()).collect();
+                self.join_quietly(room_id.as_str(), &Some(via)).await.map_err(|e| anyhow!("joining: {e:#}"))?
+            }
+        };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "rustrx-log.txt".to_owned());
+        let caption = caption.map(str::trim).filter(|c| !c.is_empty()).map(TextMessageEventContent::markdown);
+        let config = matrix_sdk::attachment::AttachmentConfig::new().caption(caption);
+        // bounded: the SDK retries a failing request without end
+        let sent = tokio::time::timeout(POST_LOG_TIMEOUT, room.send_attachment(name, &mime::TEXT_PLAIN_UTF_8, data, config).into_future())
+            .await
+            .map_err(|_| anyhow!("upload: timed out"))?
+            .map_err(|e| anyhow!("upload: {e}"))?;
+        tracing::info!(room = %room.room_id(), "post_log: posted");
+        self.emit(json!({"ev": "log_posted", "room_id": room.room_id().as_str(), "event_id": sent.event_id.as_str()}));
         Ok(())
     }
 

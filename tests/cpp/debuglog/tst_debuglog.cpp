@@ -109,7 +109,7 @@ private slots:
     {
         QTemporaryDir tmp;
         const QString shared = tmp.filePath(QStringLiteral("cache/shared-log"));
-        const QString first = DebugLog::collect(shared, QStringLiteral("header"));
+        const QString first = DebugLog::collect(shared, QStringLiteral("header"), QStringList());
         QVERIFY(!first.isEmpty());
         QCOMPARE(QFileInfo(first).path(), shared);
         QVERIFY(QFileInfo(first).fileName().startsWith(QStringLiteral("rustrx-log-")));
@@ -131,6 +131,39 @@ private slots:
         QVERIFY(QFile::exists(target));
         QCOMPARE(DebugLog::removeCopies(shared), 1);
         QVERIFY(!QFile::exists(first));
+    }
+
+    // what goes out is anonymised, the header above it as given, and the
+    // log on the phone stays as it was; one ID has one number across the
+    // older file and the newer.
+    // Planted-bug: collect() writes the parts as they are read.
+    void sharedIsAnonymised()
+    {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QLatin1Char('/') + QLatin1String(Keys::kLogDir);
+        QVERIFY(QDir().mkpath(dir));
+        const QString app = dir + QLatin1Char('/') + QLatin1String(Keys::kLogApp) + QStringLiteral(".log");
+        const QByteArray older = "2026-12-03 10:00:00.000 I from @eve:example.com in !AbCdEfGhIjKlMnOpQrStUv\n";
+        const QByteArray newer = "2026-12-03 10:00:01.000 I me @self:example.net, @eve:example.com again, at 10.0.0.7\n";
+        for (const auto &part : { qMakePair(app + QStringLiteral(".1"), older), qMakePair(app, newer) }) {
+            QFile f(part.first);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(part.second);
+        }
+        QTemporaryDir tmp;
+        const QString path = DebugLog::collect(tmp.path(), QStringLiteral("Rustrx 0.8.9, Sailfish OS 5.0.0.67, anonymised"),
+                                               { QStringLiteral("@self:example.net") });
+        QFile shared(path);
+        QVERIFY(shared.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(shared.readAll());
+        QVERIFY(text.startsWith(QLatin1String("Rustrx 0.8.9, Sailfish OS 5.0.0.67, anonymised\n")));
+        QVERIFY(text.contains(QLatin1String("I from user1 in room1\n")));
+        QVERIFY(text.contains(QLatin1String("I me me, user1 again, at [ip]\n")));
+        QVERIFY(!text.contains(QLatin1String("example.")));
+        QFile kept(app);
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), newer);
+        QFile::remove(app);
+        QFile::remove(app + QStringLiteral(".1"));
     }
 };
 

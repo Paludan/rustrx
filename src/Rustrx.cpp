@@ -835,16 +835,26 @@ QString Rustrx::shareableLog()
         for (const QByteArray &line : release.readAll().split('\n'))
             if (line.startsWith("VERSION=")) device = QString::fromUtf8(line.mid(8)).remove('"');
     }
-    const QString header = QStringLiteral("Rustrx %1, core %2, Sailfish OS %3\nwritten %4")
+    // the first line says what it is (the author, 12-03)
+    const QString header = QStringLiteral("Rustrx %1 debug log, anonymised: IDs as numbers (me, user1, room1, ...), addresses left out\n"
+                                          "core %2, Sailfish OS %3, written %4")
             .arg(QStringLiteral(APP_VERSION), coreVersion(), device,
                  QDateTime::currentDateTime().toString(Qt::ISODate));
+    // one's own accounts become me, me2, ...: the shown one first
+    QStringList own;
+    if (m_cur)
+        own << (m_cur->loggedIn ? m_cur->userId : m_cur->keptUser);
+    for (const Account *a : m_accounts)
+        own << (a->loggedIn ? a->userId : a->keptUser);
+    own.removeAll(QString());
+    own.removeDuplicates();
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
             + QLatin1Char('/') + QLatin1String(Keys::kSharedLogDir);
     DebugLog::removeCopies(dir);
     const int old = DebugLog::removeCopies(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     if (old)
         qInfo() << "debug log:" << old << "copies of earlier builds removed from Downloads";
-    return DebugLog::collect(dir, header);
+    return DebugLog::collect(dir, header, own);
 }
 
 int Rustrx::clearLog()
@@ -1939,6 +1949,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit dmReady(ev.value("room_id").toString(), ev.value("user_id").toString());
     } else if (type == QLatin1String("joined")) {
         emit joined(ev.value("room_id").toString());
+    } else if (type == QLatin1String("log_posted")) {
+        emit logPosted(ev.value("room_id").toString(), ev.value("event_id").toString());
     } else if (type == QLatin1String("qr_login")) {
         // a scanned code took this login on: the login page waits for it
         if (ev.value("state").toString() == QLatin1String("check") && !m_cur->loggingIn) {

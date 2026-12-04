@@ -2120,6 +2120,52 @@
         <extracomment>%1 the date and time of the oldest line the debug log still holds</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-bt-post-log">
+        <source>Send to the Rustrx testing room</source>
+        <extracomment>opens the dialog that posts the anonymised debug log into the public testing room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-share-log-other">
+        <source>Share another way</source>
+        <extracomment>the debug log through the system&apos;s share sheet (mail, Bluetooth, ...) instead of the testing room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-log-note">
+        <source>What happened?</source>
+        <extracomment>optional; goes with the debug log as its caption</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-log-post-public">
+        <source>Names and addresses in the log are replaced by numbers. The Rustrx testing room is public: everyone in it can read the log.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-log-no-account">
+        <source>Not posted: no account is logged in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-log-not-collected">
+        <source>Not posted: the debug log could not be put together.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-join-testing">
+        <source>Joining the Rustrx testing room</source>
+        <extracomment>what was tried, in an error&apos;s lead-in: the join before the debug log is posted</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-post-log">
+        <source>Posting the debug log</source>
+        <extracomment>what was tried, in an error&apos;s lead-in</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-log-posted">
+        <source>Log posted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-log-posted-where">
+        <source>In the Rustrx testing room</source>
+        <extracomment>under &quot;Log posted&quot;: where it went; a tap opens that room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-bt-share-log">
         <source>Share the debug log</source>
         <translation type="unfinished"></translation>
@@ -3710,6 +3756,11 @@
     </message>
     <message id="rustrx-no-err-sign-in-page">
         <source>The sign-in page in the browser was not finished. Tap Remove to try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-err-testing-room">
+        <source>The room could not be reached. Try again later, or use Share another way.</source>
+        <extracomment>after &quot;Joining the Rustrx testing room did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-no-err-lead">

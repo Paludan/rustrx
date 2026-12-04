@@ -131,6 +131,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `forget_room` | `room_id` (a left room: the Matrix forget, it goes from the store too) | `forgotten`, then `left_rooms` |
 | `decline_and_block` | `room_id` (an invitation: declined, and its sender as the invitation names them ignored) | `ignored_users` |
 | `join_by_id_or_alias` | `room_or_alias`, `via?` | `joined` |
+| `post_log` | `target` (a room id or alias), `path` (the anonymised debug log, a text file), `caption?` (the user's note) | `log_posted`; joined first where the account is no member (without `joined`), the file read first (nothing is joined for a file that cannot go), then sent as an `m.file` (text/plain) with the note as its caption, awaited rather than through the send queue and given up after 5 minutes (`upload: timed out`); an `error`'s message begins with `joining:` or `upload:` |
 | `create_dm` | `user_id` | `dm_ready` |
 | `create_room` | `name?`, `topic?`, `public?`, `alias?`, `encrypted?` (not public), `space?` (a space instead of a room), `parent?` (the space it goes into), `join_rule?` (invite, knock, public, restricted) | `joined` |
 | `room_members` | `room_id` | `members` |
@@ -289,6 +290,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `password_changed` | |
 | `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls` (whether those rules are on; null where the server has none), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
 | `joined` | `room_id` |
+| `log_posted` | `room_id`, `event_id` (`post_log`'s file, sent) |
 | `dm_ready` | `room_id`, `user_id` |
 | `room_search_results` | `term`, `server`, `rooms`: `{room_id, name, alias, topic, member_count, avatar_mxc, is_space, joined}` |
 | `search_results` | `term`, `users`: `{user_id, name}`, `rooms`: `{room_id, name, alias, topic, member_count, joined}` |

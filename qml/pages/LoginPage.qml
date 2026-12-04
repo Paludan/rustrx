@@ -233,9 +233,12 @@ Page {
             }
 
             // a login that fails: the log from right here, since Settings
-            // (where it is shared otherwise) needs a login first
+            // (where it is shared otherwise) needs a login first; through the
+            // share sheet, anonymised as every shared log (no account here
+            // to post with)
             PageButton {
                 visible: errorText.length > 0 && rustrx.debugLog
+                //% "Share the debug log"
                 text: qsTrId("rustrx-bt-share-log")
                 onClicked: {
                     var path = rustrx.shareableLog()

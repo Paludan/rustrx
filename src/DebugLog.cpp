@@ -16,6 +16,7 @@
  */
 #include "DebugLog.h"
 #include "Keys.h"
+#include "LogAnonymiser.h"
 
 #include <QAtomicInt>
 #include <QDateTime>
@@ -192,11 +193,29 @@ qint64 DebugLog::oldestEntry()
     return 0;
 }
 
-QString DebugLog::collect(const QString &dir, const QString &header)
+QString DebugLog::collect(const QString &dir, const QString &header, const QStringList &ownUsers)
 {
     QDir().mkpath(dir);
     const QString out = dir + QStringLiteral("/rustrx-log-")
             + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-hhmm")) + QStringLiteral(".txt");
+    QByteArray body;
+    {
+        QMutexLocker locker(&s_lock);
+        for (const QString &name : { QString::fromLatin1(Keys::kLogApp), QString::fromLatin1(Keys::kLogBackground),
+                                     QString::fromLatin1(Keys::kLogPush) }) {
+            for (const QString &suffix : { QStringLiteral(".log.1"), QStringLiteral(".log") }) {
+                QFile part(logDir() + QLatin1Char('/') + name + suffix);
+                if (!part.open(QIODevice::ReadOnly))
+                    continue;
+                body += "\n===== " + name.toUtf8() + suffix.toUtf8() + " =====\n";
+                body += part.readAll();
+            }
+        }
+    }
+    // all parts at once: one number for one ID across them; the header
+    // after it, as its versions look like IP addresses
+    const QByteArray shared = header.toUtf8() + "\n"
+            + LogAnonymiser::anonymise(QString::fromUtf8(body), ownUsers).toUtf8();
     // written beside and renamed into place: a link planted under that
     // name (Downloads is open to other apps) is replaced, never written
     // through into Rustrx's own files
@@ -204,17 +223,6 @@ QString DebugLog::collect(const QString &dir, const QString &header)
     file.setDirectWriteFallback(false);
     if (!file.open(QIODevice::WriteOnly))
         return QString();
-    file.write(header.toUtf8() + "\n");
-    QMutexLocker locker(&s_lock);
-    for (const QString &name : { QString::fromLatin1(Keys::kLogApp), QString::fromLatin1(Keys::kLogBackground),
-                                 QString::fromLatin1(Keys::kLogPush) }) {
-        for (const QString &suffix : { QStringLiteral(".log.1"), QStringLiteral(".log") }) {
-            QFile part(logDir() + QLatin1Char('/') + name + suffix);
-            if (!part.open(QIODevice::ReadOnly))
-                continue;
-            file.write("\n===== " + name.toUtf8() + suffix.toUtf8() + " =====\n");
-            file.write(part.readAll());
-        }
-    }
+    file.write(shared);
     return file.commit() ? out : QString();
 }

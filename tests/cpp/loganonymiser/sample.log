@@ -1,0 +1,46 @@
+2026-12-03 21:14:02.114 D kb: status=2 y=0 top=0 src=composer oy=0 lift=0 kb=0 inp=0 hdr=110 h=1520 focus=1 ch=0 bot=0
+2026-12-03 21:14:02.200 D chatpos: ch y=-1748 oy=-12923 ch=13055 h=1485 hdr=132 kb=0 lift=0 top=16 "Carol Winterbott" bot=2 status=active focus=n/a inp=0 src=drag
+2026-12-03 21:14:02.311 W file:///usr/share/harbour-rustrx/qml/pages/RoomPage.qml:465:13: QML : Binding loop detected for property "height"
+2026-12-03 21:14:03.020 I startup: 2 accounts, cores started after 41 ms, 380 ms since main
+2026-12-03 21:14:03.021 I core:  INFO rustrx::core::session: client: building server=https://matrix.home-example.net/ with_store=true known=Some(true)
+2026-12-03 21:14:03.400 I core:  INFO rustrx::core::session: startup: session restored ms=212
+2026-12-03 21:14:03.977 I core:  INFO rustrx::core::rooms: push rules of the account enabled=true dm="all" group="all" rules={"calls": Bool(true), "invites": Bool(true), "room_mention": Bool(true)} keywords=0
+2026-12-03 21:14:04.210 I command open_room account 0
+2026-12-03 21:14:04.211 I core:  INFO rustrx::core::commands: command cmd=open_room room=!QwErTyUiOpAsDfGhJkLzXcVbNm1234567890-_AbCdE
+2026-12-03 21:14:04.215 I core:  INFO rustrx::core::commands: command cmd=room_settings room=!LegacyRoomOpaq:chat.friends-example.org
+2026-12-03 21:14:04.880 W core:  WARN matrix_sdk::http_client::native: Error Api(Server(MatrixError(Error { status_code: 500, body: Standard(StandardErrorBody { kind: Unknown, message: "Internal server error" }) }))) received, will retry in 1000ms
+2026-12-03 21:14:05.102 W core:  WARN matrix_sdk::http_client: error sending request for url (https://matrix.home-example.net/_matrix/client/v3/rooms/%21QwErTyUiOpAsDfGhJkLzXcVbNm1234567890-_AbCdE/send/m.room.message/txn17?[cut]): timeout
+2026-12-03 21:14:05.300 I notification: message from @carol.w:chat.friends-example.org (this user)
+2026-12-03 21:14:05.300 I core:  INFO rustrx::core::sync: invite from @info:chat.friends-example.org and @core:chat.friends-example.org, sync info kept
+2026-12-03 21:14:05.301 I voip: invite from @carol.w:chat.friends-example.org, in !LegacyRoomOpaq:chat.friends-example.org.
+2026-12-03 21:14:05.302 I voip: answer to $EvEnTiDaBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789ab in room=!LegacyRoomOpaq:chat.friends-example.org call_id=1764790000123abc
+2026-12-03 21:14:05.303 I core:  INFO rustrx::core::call: call: member event=$EvEnTiDaBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789ab sender=@dave_99:matrix.org
+2026-12-03 21:14:05.400 I core:  INFO rustrx::core::media: get_media mxc=mxc://chat.friends-example.org/MeDiAiD0123456789abc thumb=true
+2026-12-03 21:14:05.401 W core:  WARN matrix_sdk::media: fetch https://matrix.home-example.net/_matrix/client/v1/media/thumbnail/chat.friends-example.org/MeDiAiD0123456789abc?[cut] failed
+2026-12-03 21:14:05.500 I core:  INFO matrix_sdk_crypto::machine: keys for device_id=FIXTUREDEV1 user_id=@me-fixture:home-example.net
+2026-12-03 21:14:05.501 I core:  INFO matrix_sdk_crypto::identities: new device DeviceId("OTHERDEVICE2") of @dave_99:matrix.org
+2026-12-03 21:14:05.502 I core:  INFO matrix_sdk_crypto::session_manager: claiming keys device_ids=["OTHERDEVICE2", "THIRDDEVICE3"]
+2026-12-03 21:14:05.503 W core:  WARN matrix_sdk_crypto::identities::manager: Mismatch in the device keys payload user_id="@dave_99:matrix.org" device_id="OTHERDEVICE2" device_key_user="@dave_99:matrix.org" device_key_device_id="FOURTHDEVICE4"
+2026-12-03 21:14:05.504 I core: DEBUG rustrx::core::sync: counts rooms=#garden-club:nc0/hc0/nu3/nn0 Garden Club:nc1/hc0/nu20/nn1 dave_99:nc0/hc0/nu2/nn0
+2026-12-03 21:14:05.505 D RRTEST rows 0:rr-5 23:53:3(own) ev=$811sbA8 rb=["Carol Winterbottom", "dave_99"] OWNREAD
+2026-12-03 21:14:05.600 I voip: candidate 192.168.17.23:50000 typ host, 2a02:8108:1234:5600::1 typ host, relay [fd00::abcd]:3478
+2026-12-03 21:14:05.700 I profile: contact alice.fixture@mail-example.com, phone +49 151 23456789
+2026-12-03 21:14:05.701 I core:  INFO rustrx::core::account: threepid msisdn="4915123456789"
+2026-12-03 21:14:05.800 I share: sending /home/defaultuser/Pictures/Camera/20261201_120000.jpg to the room
+2026-12-03 21:14:05.801 I open file:///home/defaultuser/Downloads/Holiday plans.pdf
+2026-12-03 21:14:05.802 I save: placed ~/Documents/report-final.odt
+2026-12-03 21:14:05.900 I core:  INFO rustrx::core::rooms: profile display_name: Some("Carol Winterbottom") topic="Secret garden club"
+2026-12-03 21:14:05.901 I join: #fixture-room:chat.friends-example.org via https://matrix.to/#/%23fixture-room%3Achat.friends-example.org?via=chat.friends-example.org
+2026-12-03 21:14:06.000 I core:  INFO rustrx::core::rooms: join by alias (#fixture-room:chat.friends-example.org) done
+2026-12-03 21:14:06.100 I command send_text account 1
+2026-12-03 21:14:06.101 I core:  INFO rustrx::core::commands: command cmd=send_text room=!SecondAccountRoomOpaque0123456789AbCdEfGhIj
+2026-12-03 21:14:06.102 I accounts: @me-fixture:home-example.net and @second-own:other-example.org
+2026-12-03 21:14:06.200 I secrets: collection rustrx-me-fixture ready, me-fixture logged in
+2026-12-03 21:14:06.300 I join: your server (home-example.net) cannot reach chat.friends-example.org
+2026-12-03 21:14:06.301 I core:  INFO rustrx::core::spaces: preview host=chat.friends-example.org server=matrix.org
+2026-12-03 21:14:06.400 I perf: startup main=12 app=40 twemoji=51 bus=60 cores=102 rustrx=130 qml=880 show=990 settled=1400 ms
+2026-12-03 21:14:06.401 I perf: room_open t=5231 open_ms=212
+2026-12-03 21:14:06.500 W core:  WARN matrix_sdk::latest_events: `listen_to_updates_task` has stopped
+2026-12-03 21:14:06.501 I sdk 0.20.0, ruma 0.18, Qt 5.6.3; nothing to do with 1.2.3.4.5
+2026-12-03 21:14:06.600 I core:  INFO rustrx::core::session: tokens refreshed, session saved
+2026-12-03 21:14:06.700 I effect $1 and !=0 and #ff0000 and &#35; stay

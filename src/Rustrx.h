@@ -404,7 +404,8 @@ public:
     void setDebugLog(bool on);
     bool callsRelayOnly() const;
     void setCallsRelayOnly(bool on);
-    // the logs in one text file in Downloads, for the share sheet; its path
+    // the logs in one text file in the app's cache, anonymised, for the
+    // testing room (post_log) and the share sheet; its path
     Q_INVOKABLE QString shareableLog();
     // how far back the debug log reaches: its oldest line's time (ms), 0 if none
     Q_INVOKABLE qint64 logSince() const;
@@ -697,6 +698,8 @@ signals:
     void profile(const QVariantMap &profile);
     void dmReady(const QString &roomId, const QString &userId);
     void joined(const QString &roomId);
+    // the debug log was posted (post_log): its room and event
+    void logPosted(const QString &roomId, const QString &eventId);
     void paginated(const QString &roomId, bool atStart);
     // the open room's first page of history is in (ok) or could not be had
     void firstPage(const QString &roomId, bool ok);

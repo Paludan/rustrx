@@ -17,6 +17,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // A debug log in the app's data folder, on unless switched off (until 1.0):
 // every line Rustrx writes to the system log (the core's included) also goes
@@ -30,8 +31,10 @@ void install(const QString &name);
 void setEnabled(bool on);
 bool enabled();
 // the app's and the stand-in's logs in one text file in `dir`, with a
-// header (versions, device); returns its path, empty on failure
-QString collect(const QString &dir, const QString &header);
+// header (versions, device) above them, anonymised (LogAnonymiser.h:
+// `ownUsers` become me, me2, ...); the logs themselves stay as they are.
+// Returns its path, empty on failure. The only way a log leaves the app
+QString collect(const QString &dir, const QString &header, const QStringList &ownUsers);
 // the logs emptied (the open one keeps writing, from the start) and the
 // copies shared to `dir` before removed; returns how many copies went
 int clear(const QString &dir);

@@ -329,6 +329,10 @@ pub(crate) enum Command {
     /// A room id or alias (and the servers that know it, from a link);
     /// answered by "joined".
     JoinByIdOrAlias { room_or_alias: String, via: Option<Vec<String>> },
+    /// The anonymised debug log (`path`) into a room by its id or alias
+    /// (`target`), joined first where needed, with the user's note as the
+    /// file's caption. Answered by "log_posted".
+    PostLog { target: String, path: String, caption: Option<String> },
     /// What a room or space not joined is; answered by "room_preview".
     RoomPreview { room_or_alias: String, via: Option<Vec<String>> },
     /// Ask to join a room or space whose join rule is "knock"; answered by "knocked".
@@ -607,7 +611,7 @@ mod tests {
         "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
         "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
-        "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "room_preview", "knock", "room_link",
+        "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
         "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
@@ -628,7 +632,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 244;
+    const REQUIRED_FIELDS: usize = 246;
 
 
     /// The names serde knows, from its own error for an unknown tag

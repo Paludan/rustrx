@@ -602,13 +602,26 @@ SilicaFlickable {
             automaticCheck: false
             onClicked: rustrx.debugLog = !rustrx.debugLog
         }
+        // the way to share it: straight into the public testing room, after
+        // a dialog that says what goes (the author, 12-03); the target read
+        // here once, the dialog logs it
         PageButton {
+            objectName: "post-log"
+            //: opens the dialog that posts the anonymised debug log into the public testing room
+            //% "Send to the Rustrx testing room"
+            text: qsTrId("rustrx-bt-post-log")
+            onClicked: pageStack.push(Qt.resolvedUrl("../LogPostDialog.qml"), { target: app.logPost.target })
+        }
+        // the share sheet, still offered but secondary (the author, 12-03):
+        // a smaller line under the button. The bundle, anonymised as the
+        // post's, stays in Rustrx's own folder and goes only to the app
+        // picked in the share sheet (audit SEC8)
+        LinkRow {
             objectName: "share-log"
-            //% "Share the debug log"
-            text: qsTrId("rustrx-bt-share-log")
-            // the bundle stays in Rustrx's own folder and goes only to the
-            // app picked in the share sheet (audit SEC8); no hint under it
-            // (the author, 12-03: clutter)
+            secondary: true
+            //: the debug log through the system's share sheet (mail, Bluetooth, ...) instead of the testing room
+            //% "Share another way"
+            text: qsTrId("rustrx-bt-share-log-other")
             onClicked: {
                 var path = rustrx.shareableLog()
                 if (path === "")
@@ -627,8 +640,8 @@ SilicaFlickable {
             Component.onCompleted: update()
             // left-aligned at the text of the switch above (Silica's
             // TextSwitch: its toggle from leftMargin - paddingLarge, the
-            // text after it); the share button's own margin above it (the
-            // author, 12-03)
+            // text after it), under the two ways to share it (the author,
+            // 12-03)
             x: Theme.horizontalPageMargin - Theme.paddingLarge + Theme.itemSizeExtraSmall
             width: parent.width - x - Theme.horizontalPageMargin
             visible: since > 0

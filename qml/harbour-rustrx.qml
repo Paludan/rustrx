@@ -51,6 +51,10 @@ ApplicationWindow {
     ErrorNotice { id: errorNotice }
     function showError(text) { errorNotice.show(text) }
 
+    // the debug log into the Rustrx testing room (LogPostDialog): here, as
+    // the post goes on after its dialog and Settings are gone
+    property LogPost logPost: LogPost { }
+
     // the rows' "3m" age labels follow this clock
     property real now: Date.now()
     Timer { interval: Tunables.ageTickMs; repeat: true; running: Qt.application.active; onTriggered: app.now = Date.now() }
@@ -972,12 +976,30 @@ ApplicationWindow {
         var own = rustrx.userId.indexOf(":") > 0 ? rustrx.userId.slice(rustrx.userId.indexOf(":") + 1) : ""
         var joining = ["join_by_id_or_alias", "join_room", "knock", "room_preview"].indexOf(cmd) >= 0
         var what = actionLabel(cmd)
+        // the debug log's post (LogPost): its join says it as a join does,
+        // its upload as a send
+        if (cmd === "post_log") {
+            joining = /^joining: /.test(m)
+            m = m.replace(/^(joining|upload): /, "")
+            //: what was tried, in an error's lead-in: the join before the debug log is posted
+            //% "Joining the Rustrx testing room"
+            what = joining ? qsTrId("rustrx-la-act-join-testing")
+            //: what was tried, in an error's lead-in
+            //% "Posting the debug log"
+                           : qsTrId("rustrx-la-act-post-log")
+        }
         //: lead-in of an error, %1 what was tried ("Sending", "Joining the room")
         //% "%1 did not work."
         var lead = what.length ? qsTrId("rustrx-no-err-lead").arg(what)
         //: lead-in of an error for an action without its own name
         //% "That did not work."
                                : qsTrId("rustrx-no-err-lead-any")
+        // the testing room could not be joined: its own words, not the join
+        // page's ("No room or space has this address…" made no sense here)
+        if (cmd === "post_log" && joining)
+            //: after "Joining the Rustrx testing room did not work."
+            //% "The room could not be reached. Try again later, or use Share another way."
+            return lead + " " + qsTrId("rustrx-no-err-testing-room")
         // a send the server refused as too large, dropped from the queue so
         // nothing after it waits (the core's send_too_large)
         if (cmd === "send_too_large") return qsTrId("rustrx-la-not-sent-too-large")

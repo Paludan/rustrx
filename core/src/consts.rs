@@ -43,6 +43,10 @@ pub(crate) const SYNC_REST_MAX: Duration = Duration::from_secs(300);
 /// a join that takes longer is given up (a room on another server may
 /// take a while; the SDK alone retried a refusal without end)
 pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long the debug log's upload into the testing room may take (post_log):
+/// the SDK retries a failing request without end, and the UI waits for an
+/// answer. About 2.5 MB, so a slow mobile network has room.
+pub(crate) const POST_LOG_TIMEOUT: Duration = Duration::from_secs(300);
 /// a read receipt that failed (a weak network) is tried again after these
 pub(crate) const MARK_READ_RETRIES: [Duration; 3] =
     [Duration::from_secs(2), Duration::from_secs(5), Duration::from_secs(15)];

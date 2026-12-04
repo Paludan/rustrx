@@ -665,6 +665,34 @@ Item {
         }
     }
 
+    // the debug log posted (LogPost): a line of its own that opens the
+    // room it went to; gone once the popup is (transient), as nothing
+    // waits there to be read
+    function notifyLogPosted(account, roomId) {
+        var n = logPostedComponent.createObject(service, { account: account, roomId: roomId })
+        //% "Log posted"
+        n.summary = qsTrId("rustrx-no-log-posted")
+        n.previewSummary = n.summary
+        //: under "Log posted": where it went; a tap opens that room
+        //% "In the Rustrx testing room"
+        n.body = qsTrId("rustrx-no-log-posted-where")
+        n.previewBody = n.body
+        n.publish()
+    }
+    Component {
+        id: logPostedComponent
+        Notification {
+            property int account
+            property string roomId
+            appName: "Rustrx"
+            appIcon: "harbour-rustrx"
+            category: "x-nemo.messaging.im"
+            isTransient: true
+            remoteActions: [ service.action("default", "openAccountRoom", [ String(account), roomId ]) ]
+            onClosed: destroy()
+        }
+    }
+
     function notifyKnock(account, roomName, isSpace, name, reason) {
         takeOverOld()
         var n = knockNotes[account]

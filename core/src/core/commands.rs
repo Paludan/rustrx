@@ -261,6 +261,7 @@ impl Core {
             ForgetRoom { room_id } => self.forget_room(&room_id).await,
             DeclineAndBlock { room_id } => self.decline_and_block(&room_id).await,
             JoinByIdOrAlias { room_or_alias, via } => self.join_by_id_or_alias(&room_or_alias, &via).await,
+            PostLog { target, path, caption } => self.post_log(&target, &path, given(&caption)).await,
             RoomPreview { room_or_alias, via } => self.room_preview(&room_or_alias, &via).await,
             Knock { room_or_alias, reason, via } => self.knock(&room_or_alias, given(&reason), &via).await,
             RoomLink { room_id } => self.room_link(&room_id).await,
