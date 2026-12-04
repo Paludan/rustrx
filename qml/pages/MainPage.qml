@@ -357,9 +357,10 @@ Page {
                 // account has unread chats
                 MouseArea {
                     id: accountButton
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter; verticalCenterOffset: tabBar.topMargin / 2 }
+                    // the whole height of the tab row, so a tap above or below
+                    // the picture or icon opens its menu, not the tab beside it
+                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                     width: Theme.itemSizeSmall
-                    height: Theme.itemSizeSmall
                     // one account: nothing to switch to, so straight to its
                     // settings (the author's wish); several: the list
                     onClicked: {
@@ -368,7 +369,9 @@ Page {
                     }
                     OwnAvatar {
                         id: accountAvatar
-                        anchors.centerIn: parent
+                        // where it stood: centred on the tabs' row, below the bar's
+                        // top margin for a camera cutout (Jolla Phone 2026)
+                        anchors { centerIn: parent; verticalCenterOffset: tabBar.topMargin / 2 }
                         width: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_)
                         height: width
                         path: page.shownAccount.avatar || ""
@@ -419,9 +422,10 @@ Page {
                     id: filterButton
                     // centred on the tabs' row: the bar adds a top margin for a
                     // camera cutout (Jolla Phone 2026) above it
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: tabBar.topMargin / 2 }
+                    // the whole height of the tab row, so a tap above or below
+                    // the picture or icon opens its menu, not the tab beside it
+                    anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                     width: Theme.itemSizeSmall
-                    height: Theme.itemSizeSmall
                     onClicked: {
                         if (page.sortOpen) page.dropLooseFilter()
                         page.sortOpen = !page.sortOpen
@@ -431,7 +435,7 @@ Page {
                     readonly property real scale_: tabModel.count >= Tunables.crowdedTabCount ? Math.round(Theme.fontSizeMedium * Tunables.crowdedTabScale) / Theme.fontSizeLarge : 1
                     Column {
                         id: filterBars
-                        anchors.centerIn: parent
+                        anchors { centerIn: parent; verticalCenterOffset: tabBar.topMargin / 2 }
                         // half again as tall and wide as at first, the bars as thin
                         spacing: Math.round(Theme.paddingSmall * 1.1 * filterButton.scale_)
                         // blinks while the menu is out, a hint that a tap here closes
