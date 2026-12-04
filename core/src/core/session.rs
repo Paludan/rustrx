@@ -1360,6 +1360,7 @@ impl Core {
         if let Ok(mut shares) = self.live_shares.lock() {
             shares.clear();
         }
+        self.rtc_hangup().await;
         // out of the state first: nothing below may hold the lock, or every
         // other command waits for the server (or its timeout) too
         let (teardown, generation) = {
