@@ -65,6 +65,9 @@ CoverBackground {
 
     // the same number as the room's badge in the list
     readonly property int chatUnread: chat.notifications > 0 ? chat.notifications : (chat.unread || 0)
+    // that number is only a floor (the row's "20+", 0.8.9)
+    readonly property string chatPlus: (chat.notifications > 0 ? chat.notifications_floor === true
+                                                               : chat.unread > 0 && chat.unread_floor === true) ? "+" : ""
 
     Image {
         anchors.fill: parent
@@ -115,7 +118,8 @@ CoverBackground {
             visible: rustrx.loggedIn
             Label {
                 id: countLabel
-                text: rustrx.unreadTotal >= Tunables.coverKiloFrom ? Math.floor(rustrx.unreadTotal / 1000) + "K" : rustrx.unreadTotal
+                text: (rustrx.unreadTotal >= Tunables.coverKiloFrom ? Math.floor(rustrx.unreadTotal / 1000) + "K" : rustrx.unreadTotal)
+                      + (rustrx.unreadFloor ? "+" : "")
                 font.pixelSize: Theme.fontSizeHuge
                 color: Theme.primaryColor
             }
@@ -209,7 +213,8 @@ CoverBackground {
                 spacing: Theme.paddingMedium
                 Label {
                     id: chatCount
-                    text: cover.chatUnread >= Tunables.coverKiloFrom ? Math.floor(cover.chatUnread / 1000) + "K" : cover.chatUnread
+                    text: (cover.chatUnread >= Tunables.coverKiloFrom ? Math.floor(cover.chatUnread / 1000) + "K" : cover.chatUnread)
+                          + cover.chatPlus
                     font.pixelSize: Theme.fontSizeHuge
                 }
                 Label {

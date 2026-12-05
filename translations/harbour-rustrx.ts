@@ -910,6 +910,11 @@
         <extracomment>authenticity cannot be checked (e.g. a key from backup)</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-shared-by">
+        <source>shared by %1</source>
+        <extracomment>a message whose key came with the room&apos;s earlier history, which a member shared when inviting you; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-me-cancel-upload">
         <source>Cancel upload</source>
         <translation type="unfinished"></translation>
@@ -1508,6 +1513,11 @@
     <message id="rustrx-me-directory-other">
         <source>Other server</source>
         <extracomment>opens a field for the name of a server whose public directory is searched</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-directory-forget">
+        <source>Forget %1</source>
+        <extracomment>on a server typed in &quot;Other server&quot; before, held in the join page&apos;s directory box: forgets it, so the box no longer lists it; %1 the server, like example.org</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-directory-server">
@@ -5033,6 +5043,11 @@
     <message id="rustrx-la-details-sent">
         <source>sent</source>
         <extracomment>an own message&apos;s state in its details: on the server, not read yet</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-details-shared-by">
+        <source>shared by %1 when you joined</source>
+        <extracomment>a message&apos;s details: its key came with the room&apos;s earlier history, which a member shared when inviting you; %1 their name and user ID, like Anna (@anna:example.org)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-details-encrypted">

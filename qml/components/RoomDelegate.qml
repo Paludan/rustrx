@@ -345,8 +345,10 @@ ListItem {
                 // centres digits and shadow together (the author's eye)
                 x: shapes.x + pill.x + (pill.width - (mention ? mentionRoom : 0) - width) / 2 + unreadTextX
                 y: shapes.y + pill.y + (pill.height - height) / 2 + unreadTextY
-                // marked unread with no count: the pill alone, one circle
-                text: model.notifications > 0 ? model.notifications : model.unread > 0 ? model.unread : ""
+                // marked unread with no count: the pill alone, one circle;
+                // a count that is only a floor reads "20+" (0.8.9)
+                text: model.notifications > 0 ? model.notifications + (model.notifications_floor === true ? "+" : "")
+                      : model.unread > 0 ? model.unread + (model.unread_floor === true ? "+" : "") : ""
                 // a tenth smaller than the size the pill is measured for: more
                 // room around the digits inside it
                 font.pixelSize: unreadFontSize

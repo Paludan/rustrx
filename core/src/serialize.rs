@@ -67,6 +67,15 @@ pub(crate) fn profile_name(profile: &TimelineDetails<Profile>, user: &UserId) ->
     }
 }
 
+/// Who shared the key of a message decrypted from an MSC4268 key bundle
+/// (the room's history, handed over at the invitation): their user id
+/// and name, for the UI's "shared by" in place of "not verifiable".
+pub(crate) fn shared_by(forwarder: Option<&UserId>, profile: Option<&TimelineDetails<Profile>>) -> Option<(String, String)> {
+    let user = forwarder?;
+    let name = profile.map_or_else(|| user.localpart().to_owned(), |p| profile_name(p, user));
+    Some((user.to_string(), name))
+}
+
 /// A room's cached name, else its id.
 pub(crate) fn room_name(room: &Room) -> String {
     room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| room.room_id().to_string())
@@ -945,6 +954,10 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 TimelineEventShieldState::Grey { code } => put(&mut o, "shield", format!("grey:{code:?}")),
                 TimelineEventShieldState::None => {}
             }
+            if let Some((user, name)) = shared_by(e.forwarder(), e.forwarder_profile()) {
+                put(&mut o, "shared_by", user);
+                put(&mut o, "shared_by_name", name);
+            }
             put(&mut o, "highlight", e.is_highlighted());
             if let Some(EventSendState::NotSentYet { progress: Some(p) }) = e.send_state() {
                 put(&mut o, "upload_done", p.progress.current as u64);
@@ -1719,6 +1732,18 @@ mod tests {
         assert_eq!(profile_name(&TimelineDetails::Ready(Profile::default()), user), "anna");
         assert_eq!(profile_name(&TimelineDetails::Pending, user), "anna");
         assert_eq!(profile_name(&TimelineDetails::Unavailable, user), "anna");
+    }
+
+    /// Planted-bug: the sharer's name taken from the sender's profile, or
+    /// a "shared by" on a message whose key came the usual way.
+    #[test]
+    fn shared_by_the_forwarder() {
+        let bob = user_id!("@bob:example.org");
+        let named = TimelineDetails::Ready(Profile { display_name: Some("Bob B.".to_owned()), ..Default::default() });
+        assert_eq!(shared_by(Some(bob), Some(&named)), Some(("@bob:example.org".to_owned(), "Bob B.".to_owned())));
+        assert_eq!(shared_by(Some(bob), Some(&TimelineDetails::Pending)), Some(("@bob:example.org".to_owned(), "bob".to_owned())));
+        assert_eq!(shared_by(Some(bob), None), Some(("@bob:example.org".to_owned(), "bob".to_owned())));
+        assert_eq!(shared_by(None, Some(&named)), None);
     }
 }
 

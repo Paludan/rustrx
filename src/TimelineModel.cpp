@@ -208,7 +208,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "editable", "highlight", "send_state", "type", "body", "html", "edited",
                             "reactions", "reply_to", "thread_root", "thread", "mime", "size", "w", "h", "has_thumb",
                             "filename", "duration", "geo_uri", "media_path", "thumb_path", "read_by",
-                            "caption", "shield", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
+                            "caption", "shield", "shared_by", "shared_by_name", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
                             "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo",
                             "live", "live_until", "located_at" };

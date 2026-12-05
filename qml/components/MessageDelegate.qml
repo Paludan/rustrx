@@ -389,6 +389,9 @@ ListItem {
     property bool gifDone
     // it moves right now (set from inside the picture's component)
     property bool gifAnimating
+    // its frames once the full file is read (0 before): a GIF of one frame
+    // is a still picture, its tap opens the viewer and it has no mark
+    property int gifFrames
     readonly property bool gifWanted: isGif && inView && !gifDone && (gifTapped || app.settings.gifAutoplay)
     onInViewChanged: if (!inView) { gifTapped = false; gifDone = false }
     // while the chat moves GIFs hold their frame (paused: playing false
@@ -520,7 +523,7 @@ ListItem {
         } else if (largeWaits && !(model.thumb_path && model.thumb_path.length)) {
             // nothing to show yet: the tap loads it here
             loadLarge()
-        } else if (isGif && !gifAnimating) {
+        } else if (isGif && !gifAnimating && gifFrames !== 1) {
             // a GIF standing still plays at a tap; a tap on a moving one opens it
             gifDone = false
             gifTapped = true
@@ -578,8 +581,11 @@ ListItem {
     readonly property bool largeFile: isMedia && msgType !== "video" && !!model.size && model.size > Tunables.mediaAutoLoadMaxBytes
     property bool largeAsked
     readonly property bool largeWaits: largeFile && !largeAsked && !(model.media_path && model.media_path.length)
+    // both loads come from a tap only: on a GIF that tap also plays it,
+    // with "Play GIFs" off too (no second tap after the load)
     function loadLarge() {
         largeAsked = true
+        if (isGif) { gifDone = false; gifTapped = true }
         rustrx.getMedia(roomId, eventId, false)
         fetchGif()
     }
@@ -597,6 +603,7 @@ ListItem {
                                  && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
     function loadHeld() {
         heldAsked = true
+        if (isGif) { gifDone = false; gifTapped = true }
         fetchGif()
         autoSaveLoaded()
     }
@@ -1286,9 +1293,10 @@ ListItem {
                                     }
                                 }
                                 Binding { target: msg; property: "gifAnimating"; value: !!gif.item && gif.item.visible && gif.item.playing && gif.item.frames > 1 }
+                                Binding { target: msg; property: "gifFrames"; value: gif.item ? gif.item.frames : 0 }
                                 // a GIF standing still says what it is, so a tap is expected to play it
                                 Rectangle {
-                                    visible: isGif && !msg.gifAnimating
+                                    visible: isGif && !msg.gifAnimating && msg.gifFrames !== 1
                                     anchors { left: parent.left; bottom: parent.bottom; margins: Theme.paddingSmall }
                                     width: gifMark.implicitWidth + 2 * Theme.paddingSmall
                                     height: gifMark.implicitHeight
@@ -1675,6 +1683,11 @@ ListItem {
                                         //: a message from a device the sender has not verified
                                         //% "unverified device"
                                         t += " · " + qsTrId("rustrx-la-shield-red")
+                                    // its key came with the history shared at the invitation (MSC4268)
+                                    else if (Details.trust(model.shield, null, model.shared_by) === "shared")
+                                        //: a message whose key came with the room's earlier history, which a member shared when inviting you; %1 their name
+                                        //% "shared by %1"
+                                        t += " · " + qsTrId("rustrx-la-shared-by").arg(model.shared_by_name || model.shared_by)
                                     else if (model.shield && model.shield.indexOf("grey") === 0)
                                         //: authenticity cannot be checked (e.g. a key from backup)
                                         //% "not verifiable"
@@ -1870,7 +1883,7 @@ ListItem {
             property QtObject actions: MessageActions { }
             readonly property var readers: app.showReadBy && model.read_by ? model.read_by : []
             // read as they open; the read state again as rows come in
-            readonly property string trust: Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted)
+            readonly property string trust: Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted, model.shared_by)
             // the time line's green checks in words: the model's
             // othersReadFrom moves with every receipt and row
             readonly property bool read: own && model.send_state === "sent" && msg.readFrom >= 0 && index >= msg.readFrom
@@ -1935,10 +1948,16 @@ ListItem {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, detailsColumn.maxWidth)
                     wrapMode: Text.Wrap
+                    // a wrapped line ends at the right, as the others there
+                    horizontalAlignment: Text.AlignRight
                     font.pixelSize: fontExtraSmall
                     color: dimColor
                     text: detailsColumn.trust === "unverified" ? qsTrId("rustrx-la-shield-red")
                           : detailsColumn.trust === "unverifiable" ? qsTrId("rustrx-la-shield-grey")
+                          //: a message's details: its key came with the room's earlier history, which a member shared when inviting you; %1 their name and user ID, like Anna (@anna:example.org)
+                          //% "shared by %1 when you joined"
+                          : detailsColumn.trust === "shared" ? qsTrId("rustrx-la-details-shared-by")
+                                                               .arg((model.shared_by_name || "") + " (" + (model.shared_by || "") + ")")
                           //: a message's details: it was sent encrypted
                           //% "encrypted"
                           : detailsColumn.trust === "encrypted" ? qsTrId("rustrx-la-details-encrypted")

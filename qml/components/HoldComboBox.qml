@@ -32,6 +32,9 @@ ComboBox {
                                      && typeof menu._activatedMenuItem === "function" && !!menu._contentColumn
 
     highlighted: hold.pressed && hold.containsMouse && !hold.dragging
+    // how a tap or a hold opens the choices (ChoiceBox opens its own page
+    // where it has choices to hold)
+    function _openChoices() { _controller.openMenu() }
 
     MouseArea {
         id: hold
@@ -44,11 +47,11 @@ ComboBox {
         // the flickable may scroll the page until the menu is held
         preventStealing: dragging
 
-        onClicked: if (!dragging) box._controller.openMenu()
+        onClicked: if (!dragging) box._openChoices()
         onPressAndHold: {
-            if (!box._canDrag) { box._controller.openMenu(); return }
+            if (!box._canDrag) { box._openChoices(); return }
             dragging = true
-            box._controller.openMenu()
+            box._openChoices()
         }
         onPositionChanged: {
             if (!dragging || !box.menu) return

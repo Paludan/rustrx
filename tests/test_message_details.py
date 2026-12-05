@@ -73,6 +73,41 @@ def test_trust_in_words(shield, encrypted, word):
 
 
 @needs_node
+@pytest.mark.parametrize("shield, shared_by, word", [
+    ("grey:AuthenticityNotGuaranteed", "@bob:example.org", "shared"),
+    (None, "@bob:example.org", "shared"),
+    ("red:UnsignedDevice", "@bob:example.org", "unverified"),
+    ("red:SentInClear", "@bob:example.org", "clear"),
+    ("grey:AuthenticityNotGuaranteed", "", "unverifiable"),
+    ("grey:AuthenticityNotGuaranteed", None, "unverifiable"),
+])
+def test_a_key_from_the_shared_history_says_who_shared_it(shield, shared_by, word):
+    """A message decrypted with a key from an MSC4268 bundle says who
+    shared it in place of "not verifiable" (the author, 12-05); a red
+    warning still wins. Planted-bugs: the sharer checked after the grey
+    shield (never shown), or before the red one (an unverified device
+    hidden behind "shared by")."""
+    assert run("trust(%s, true, %s)" % (json.dumps(shield), json.dumps(shared_by))) == word
+
+
+def test_the_time_line_and_details_name_the_sharer():
+    """Planted-bugs: the time line left on "not verifiable" (no shared_by
+    passed), the details without it, the row's role missing from the
+    model, the core taking the sender's profile for the sharer's."""
+    d = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
+    line = d[d.index('t += " · " + qsTrId("rustrx-la-details-clear")'):d.index('qsTrId("rustrx-la-shield-grey")')]
+    assert 'else if (Details.trust(model.shield, null, model.shared_by) === "shared")' in line
+    assert 'qsTrId("rustrx-la-shared-by").arg(model.shared_by_name || model.shared_by)' in line
+    assert "Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted, model.shared_by)" in d
+    assert 'detailsColumn.trust === "shared" ? qsTrId("rustrx-la-details-shared-by")' in d
+    roles = (ROOT / "src/TimelineModel.cpp").read_text(encoding="utf-8")
+    assert '"shared_by", "shared_by_name"' in roles
+    core = (ROOT / "core/src/serialize.rs").read_text(encoding="utf-8")
+    assert "shared_by(e.forwarder(), e.forwarder_profile())" in core
+    assert "`shared_by`" in (ROOT / "docs/PROTOCOL.md").read_text(encoding="utf-8")
+
+
+@needs_node
 def test_year_shown_from_a_year_back():
     """Jolla Messages' rule. Planted-bug: compare the other way round."""
     day = 24 * 3600 * 1000

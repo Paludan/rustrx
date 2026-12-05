@@ -130,6 +130,15 @@ Page {
         out.unshift({ server: server, account: rustrx.userId })
         kept.directoryServers = JSON.stringify(out)
     }
+    // a remembered server forgotten (a long press on it in the box, 0.9);
+    // the own server and matrix.org are never in the list
+    function forgetServer(server) {
+        var all = allServers(), out = []
+        for (var i = 0; i < all.length; i++)
+            if (all[i].account !== rustrx.userId || all[i].server !== server) out.push(all[i])
+        kept.directoryServers = JSON.stringify(out)
+        if (directory === server) chooseDirectory("")
+    }
     // the servers the last search asked ("" the own one): a late answer
     // from another choice does not mix in
     property var askedServers: []
@@ -344,7 +353,7 @@ Page {
                         list.push({ value: Tunables.bigDirectoryServer, text: Tunables.bigDirectoryServer })
                     }
                     for (var i = 0; i < page.otherServers.length; i++)
-                        list.push({ value: page.otherServers[i], text: page.otherServers[i] })
+                        list.push({ value: page.otherServers[i], text: page.otherServers[i], holdable: true })
                     //: opens a field for the name of a server whose public directory is searched
                     //% "Other server"
                     list.push({ value: "*other*", text: qsTrId("rustrx-me-directory-other") })
@@ -360,6 +369,10 @@ Page {
                     })
                     dialog.rejected.connect(function () { directoryBox.revert() })
                 }
+                //: on a server typed in "Other server" before, held in the join page's directory box: forgets it, so the box no longer lists it; %1 the server, like example.org
+                //% "Forget %1"
+                holdAction: qsTrId("rustrx-me-directory-forget")
+                onHeld: page.forgetServer(value)
             }
 
             // found by part of a name, until one is taken

@@ -46,7 +46,6 @@ def test_the_model_has_the_role():
     assert '"unread_floor"' in m.group(1) and '"notifications_floor"' in m.group(1)
 
 
-@pytest.mark.skip(reason="the pill's '+' waits for the author's review (12-03)")
 def test_the_badge_adds_the_plus_to_the_unread_count_only():
     d = code("qml/components/RoomDelegate.qml")
     m = re.search(r"id: countLabel.*?\n\s*text: (.*?)\n\s*font\.pixelSize", d, re.S)
@@ -55,7 +54,6 @@ def test_the_badge_adds_the_plus_to_the_unread_count_only():
                     ': model.unread > 0 ? model.unread + (model.unread_floor === true ? "+" : "") : ""'), text
 
 
-@pytest.mark.skip(reason="the pill's '+' waits for the author's review (12-03)")
 def test_the_cover_adds_the_plus():
     c = code("qml/cover/CoverPage.qml")
     m = re.search(r"readonly property string chatPlus: (.*?\"\+\" : \"\")", c, re.S)

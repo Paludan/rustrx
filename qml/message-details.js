@@ -36,14 +36,18 @@ function sendMark(m, row, readFrom) {
 }
 
 // the encryption line: "unverified" (a device its owner did not verify),
-// "unverifiable" (no way to check, e.g. a key from backup), "clear" (not
-// encrypted), "encrypted"; "" while the room's state is not known. The
-// shield is the core's (serialize.rs): the SDK gives none in an
-// unencrypted room and red SentInClear for a clear event in an encrypted one
-function trust(shield, roomEncrypted) {
+// "shared" (its key came in the room's history someone shared at the
+// invitation, MSC4268: who, in place of "unverifiable"), "unverifiable"
+// (no way to check, e.g. a key from backup), "clear" (not encrypted),
+// "encrypted"; "" while the room's state is not known. The shield and
+// sharedBy (a user ID) are the core's (serialize.rs): the SDK gives no
+// shield in an unencrypted room and red SentInClear for a clear event in
+// an encrypted one
+function trust(shield, roomEncrypted, sharedBy) {
     var s = String(shield || "")
     if (s === "red:SentInClear") return "clear"
     if (s.indexOf("red") === 0) return "unverified"
+    if (sharedBy && String(sharedBy).length) return "shared"
     if (s.indexOf("grey") === 0) return "unverifiable"
     if (roomEncrypted === true) return "encrypted"
     if (roomEncrypted === false) return "clear"

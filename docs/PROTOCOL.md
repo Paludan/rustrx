@@ -407,6 +407,7 @@ has this display name, so the UI adds the user ID), `sender_avatar` (the sender'
 message our own read receipt is on: the unread count runs from it), `editable`,
 `highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `local_echo` (only when true: still our local echo; with `sent` the server took it (it has its `event_id`) but its copy has not come back through the sync, which makes it a remote item, in the room), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),
+`shared_by` and `shared_by_name` (only on a message whose key came in an MSC4268 key bundle, the room's earlier history handed over at an invitation: the user ID and the name of the member who shared it; the UI says "shared by" in place of "not verifiable"),
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`; a `text` of a msgtype outside the spec's also `msgtype`: Element's six chat effects, e.g. `nic.custom.confetti`, the only custom msgtypes the timeline keeps as rows (`row_filter`), which the UI plays: qml/effects.js), `image`, `video`, `audio`, `file`

@@ -77,3 +77,70 @@ def test_a_gif_sticker_moves_in_the_viewer_too():
     assert 'mime: isGif ? "image/gif" : model.mime || ""' in push
     # and the moving picture in the chat follows isGif, not the row's type
     assert "active: isGif && !!(model.media_path && model.media_path.length)" in s
+
+
+def test_no_binding_reads_frame_count():
+    """Qt 5.6's AnimatedImage.frameCount has no NOTIFY signal: a binding
+    on it wrote "depends on non-NOTIFYable properties" twice per GIF row.
+    It is read only inside the picture's handlers, into `frames`.
+    Planted-bug: `gifAnimating` (or any binding) reading gif.item.frameCount."""
+    lines = [l for l in DELEGATE.read_text(encoding="utf-8").splitlines()
+             if "frameCount" in l and not l.strip().startswith("//")]
+    assert lines and all(re.match(r"\s*(onStatusChanged: frames = frameCount|frames = frameCount)$", l) for l in lines), lines
+    assert "gif.item.frames > 1" in DELEGATE.read_text(encoding="utf-8")
+
+
+def delegate_function(name):
+    s = DELEGATE.read_text(encoding="utf-8")
+    start = s.index("    function %s(" % name)
+    depth, i = 0, s.index("{", start)
+    while True:
+        if s[i] == "{":
+            depth += 1
+        elif s[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return s[start:i + 1]
+        i += 1
+
+
+def after_load(name, gif):
+    script = "\n".join([
+        "var isGif = %s, gifDone = true, gifTapped = false, largeAsked = false, heldAsked = false;" % json.dumps(gif),
+        "var roomId = 'r', eventId = 'e', fetched = 0;",
+        "var rustrx = { getMedia: function () {} };",
+        "function fetchGif() { fetched++ } function autoSaveLoaded() {}",
+        delegate_function(name).strip(),
+        "%s();" % name,
+        "process.stdout.write(JSON.stringify({ tapped: gifTapped, done: gifDone, fetched: fetched }))",
+    ])
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+@needs_node
+@pytest.mark.parametrize("name", ["loadHeld", "loadLarge"])
+def test_the_loading_tap_also_plays_a_gif(name):
+    """A GIF held back by the autoload setting, or a large one, loads at a
+    tap; with "Play GIFs" off that same tap plays it (the author, 12-05:
+    no second tap). Planted-bugs: the load without gifTapped (it loads and
+    stands still), gifDone left from an earlier play (it never starts),
+    gifTapped set on a still picture too."""
+    r = after_load(name, True)
+    assert r["tapped"] is True and r["done"] is False and r["fetched"] == 1
+    assert after_load(name, False)["tapped"] is False
+
+
+def test_a_one_frame_gif_opens_like_a_still_picture():
+    """A GIF of a single frame never moves, so its tap opens the viewer as a
+    still picture's does and it carries no "GIF" mark (the author, 12-05).
+    Planted-bugs: the play branch taking every GIF that is not moving (the
+    tap replays a still for ever, never the viewer), the mark on it, the
+    frame count never handed to the row."""
+    s = DELEGATE.read_text(encoding="utf-8")
+    assert "} else if (isGif && !gifAnimating && gifFrames !== 1) {" in s
+    assert "visible: isGif && !msg.gifAnimating && msg.gifFrames !== 1" in s
+    assert 'Binding { target: msg; property: "gifFrames"; value: gif.item ? gif.item.frames : 0 }' in s
+    tap = s[s.index("} else if (isGif && !gifAnimating && gifFrames !== 1) {"):]
+    # the viewer is the next branch for pictures and stickers
+    assert tap.index('} else if (msgType === "image" || msgType === "sticker") {') < tap.index("ImagePage.qml")
