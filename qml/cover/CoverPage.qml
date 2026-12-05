@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import "../components"
 
 // The overview: the app icon faint in the back; the connection state and
 // the unread count in front. In a chat (dodoradio's design): the room's
@@ -182,7 +183,7 @@ CoverBackground {
         // the latest unread message, or only the count when notifications
         // leave message texts out (Settings > Privacy)
         Column {
-            anchors { top: chatName.bottom; topMargin: Theme.paddingMedium; bottom: parent.bottom; bottomMargin: chatState.height + Theme.paddingSmall }
+            anchors { top: chatName.bottom; topMargin: Theme.paddingMedium; bottom: parent.bottom; bottomMargin: chatState.height + Theme.paddingSmall + cover.liveSpace }
             width: parent.width
             spacing: Theme.paddingSmall
             visible: cover.chatUnread > 0
@@ -267,6 +268,39 @@ CoverBackground {
             //% "Muted"
             text: qsTrId("rustrx-la-cover-muted")
             font.pixelSize: Theme.fontSizeSmall
+            color: Theme.highlightColor
+        }
+    }
+
+    // Our live location share (0.9, the author's wish of 12-05): the
+    // location marker and its end, just above the bottom line; not while
+    // locked (the app lock's cover shows only "Rustrx") nor in a call. No
+    // room name: names stay inside Rustrx unless the chat details show.
+    readonly property bool liveShown: !locked && !inCall && app.liveShare.shown
+    readonly property real liveSpace: liveShown ? liveRow.height + Theme.paddingSmall : 0
+    readonly property real liveUntil: app.liveShare.sharing ? app.liveShare.until
+                                      : app.liveShare.leftovers.length ? app.liveShare.leftovers[0].until : 0
+    Row {
+        id: liveRow
+        visible: cover.liveShown
+        anchors {
+            left: parent.left
+            leftMargin: Theme.paddingLarge
+            bottom: chatState.top
+            bottomMargin: Theme.paddingSmall
+        }
+        spacing: Theme.paddingSmall
+        LivePin {
+            anchors.verticalCenter: parent.verticalCenter
+            size: Theme.iconSizeSmall
+            color: Theme.highlightColor
+        }
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            //: the cover, beside the location marker while our live location is shared; %1 the time it ends, e.g. 14:30
+            //% "until %1"
+            text: qsTrId("rustrx-la-cover-live-until").arg(Format.formatDate(new Date(cover.liveUntil), Formatter.TimeValue))
+            font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.highlightColor
         }
     }

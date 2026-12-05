@@ -992,6 +992,12 @@ ApplicationWindow {
         case "remove_keyword": return qsTrId("rustrx-la-act-notify")
         //% "Voting"
         case "poll_vote": return qsTrId("rustrx-la-act-vote")
+        //: what was tried, in an error's lead-in: starting a live location share
+        //% "Sharing your live location"
+        case "live_location_start": return qsTrId("rustrx-la-act-live-start")
+        //: what was tried, in an error's lead-in: ending a live location share
+        //% "Stopping your live location"
+        case "live_location_stop": return qsTrId("rustrx-la-act-live-stop")
         //% "Searching"
         case "search": return qsTrId("rustrx-la-act-search")
         //% "Loading older messages"
@@ -1147,6 +1153,13 @@ ApplicationWindow {
             //% "Your server (%1) cannot reach %2, so it cannot look up or join rooms there. Some servers do not connect to other servers at all."
             return qsTrId("rustrx-la-join-unreachable").arg(own).arg(addr.split(":").slice(1).join(":") || "?")
         }
+        // a room whose power levels keep members from sharing a live location:
+        // the core's own check (location.rs LIVE_NOT_ALLOWED), or the
+        // server's refusal of the beacon_info state event
+        //: after "Sharing your live location did not work."
+        //% "This room does not let you share a live location."
+        if (cmd === "live_location_start" && /live location: not allowed|M_FORBIDDEN|forbidden|\b403\b/i.test(m))
+            return lead + " " + qsTrId("rustrx-no-err-live-not-allowed")
         // the common cases, for every command
         //% "The server could not be reached. Check the network and try again."
         if (/timed? ?out|timeout|network|offline|dns|error sending request|connection (refused|reset|closed)|failed to connect|unreachable/i.test(m))
@@ -1420,8 +1433,11 @@ ApplicationWindow {
                 devLive.minutes = request.minutes || 0
                 devLive.restart()
             } else if (request.ui === "live_stop") {
-                // TEST ONLY: Stop, as the page's button
-                app.liveShare.stop()
+                // TEST ONLY: Stop, as the page's button; with "room_id" the
+                // stop of the shown account's share there, one an earlier run
+                // left on too, as its banner sends it
+                if (request.room_id) rustrx.commandTo(rustrx.accountKey, { cmd: "live_location_stop", room_id: request.room_id })
+                else app.liveShare.stop()
             } else if (request.ui === "back") {
                 if (pageStack.depth > 1) pageStack.pop()
             } else if (request.ui === "show_account") {

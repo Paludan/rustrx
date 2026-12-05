@@ -24,3 +24,12 @@ function over(now, until) {
 function running(live, until, now) {
     return !!live && until > 0 && now < until
 }
+
+// the shares an earlier run left on whose end is still ahead (the core's
+// room list passes drop them too, but not while the phone sleeps)
+function stillLive(leftovers, now) {
+    var out = []
+    for (var i = 0; leftovers && i < leftovers.length; i++)
+        if (leftovers[i].until > now) out.push(leftovers[i])
+    return out
+}

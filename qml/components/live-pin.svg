@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- live location's pin (0.9): the outline of the theme's icon-m-location,
+       filled, its round hole kept; white, tinted where it is shown (Icon's
+       color), so it follows the ambience -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M32 57.5 C29 53 22 46.5 17.2 40.6 C14 36.8 12 32.4 12 27.5 C12 16.2 21 7.5 32 7.5 C43 7.5 52 16.2 52 27.5 C52 32.4 50 36.8 46.8 40.6 C42 46.5 35 53 32 57.5 Z M32 17.5 C26.8 17.5 23 21.5 23 26.5 C23 31.5 26.8 35.5 32 35.5 C37.2 35.5 41 31.5 41 26.5 C41 21.5 37.2 17.5 32 17.5 Z"/>
+</svg>

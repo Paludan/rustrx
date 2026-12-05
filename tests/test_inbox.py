@@ -130,3 +130,86 @@ def test_only_the_approved_design_remains():
     assert "Inbox.rowHeight(page.inboxItems, Theme.itemSizeExtraSmall)" in main
     assert "Theme.colorScheme === Theme.DarkOnLight" in main and "Theme.highlightBackgroundOpacity" in main
     assert "readonly property real menuPaneOpacity: 0.93" in (ROOT / "qml/singletons/Tunables.qml").read_text(encoding="utf-8")
+
+
+def test_a_live_share_puts_the_row_up_alone():
+    """Our live location share (the author's spec of 12-05): it puts the row
+    up even with nothing else in the inbox, first in the list, the running
+    share on top of those an earlier run left on; one past its end is left
+    out; it adds nothing to the counts' line.
+    Planted-bug: let shown() look at the inbox's own items only (no row
+    with only a share), put the live item last, or count it as a kind."""
+    running = '{account: 0, room_id: "!a:x", until: 2000}'
+    left = '[{account: 1, room_id: "!b:x", until: 3000}, {account: 1, room_id: "!c:x", until: 500}]'
+    live = run("liveItems(%s, %s, 1000)" % (running, left))
+    assert [(i["room_id"], i["leftover"]) for i in live] == [("!a:x", False), ("!b:x", True)]
+    assert all(i["kind"] == "live" for i in live)
+    only = "withLive([], liveItems(%s, [], 1000))" % running
+    assert run("shown(%s)" % only) is True
+    assert run("rowHeight(%s, 90)" % only) == 90
+    assert run("hasLive(%s)" % only) is True
+    assert run("hasLive(%s)" % items("mention")) is False
+    assert run("counts(%s)" % only) == {"mention": 0, "invite": 0, "knock": 0}
+    both = run("withLive(%s, liveItems(%s, [], 1000))" % (items("mention"), running))
+    assert [i["kind"] for i in both] == ["live", "mention"]
+    # its end passed: gone, and with it the row
+    assert run("shown(withLive([], liveItems(%s, [], 2000)))" % running) is False
+    assert run("liveItems(null, null, 0)") == []
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    assert "Inbox.withLive(Inbox.shownItems(" in main
+    # the row's height follows the items with the live ones in them
+    assert "height: Inbox.rowHeight(page.inboxItems" in _block(main, "id: inboxRow")
+
+
+def test_the_marker_stands_under_the_account_picture():
+    """The marker's box is as wide as the account button and the bell's
+    box (Theme.itemSizeSmall), at the left edge as the account button is,
+    the icon centred in it: its centre under the picture's. It blinks
+    exactly as the filter icon does while its menu is out, only while the
+    page is in front and the app active (the author, 12-05).
+    Planted-bug: give the marker a page margin (its centre off the
+    picture's), a width of its own, or another blink."""
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    account = _block(main, "id: accountButton")
+    assert "anchors { left: parent.left; top: parent.top; bottom: parent.bottom }" in account
+    assert "width: Theme.itemSizeSmall" in account
+    assert "anchors { centerIn: parent;" in _block(account, "id: accountAvatar")
+    row = _block(main, "id: inboxRow")
+    marker = _block(row, "id: liveMarker")
+    assert "anchors.left: parent.left" in marker
+    assert "leftMargin" not in marker and "anchors.leftMargin" not in marker
+    assert "width: Theme.itemSizeSmall" in marker
+    assert "width: Theme.itemSizeSmall" in _block(row, "id: inboxBell")
+    image = _block(marker, "id: liveMarkerImage")
+    assert image.lstrip().startswith("LivePin {")
+    assert "anchors.centerIn: parent" in image
+    assert "color: Theme.highlightColor" in image
+    assert "visible: Inbox.hasLive(page.inboxItems)" in marker
+    # the same blink as the filter icon's
+    import re
+    def blink(block):
+        anim = block[block.index("SequentialAnimation on opacity"):]
+        anim = anim[:anim.index("onRunningChanged")]
+        return re.sub(r"running: [^\n]*", "", anim)
+    filt = _block(main, "id: filterBars")
+    assert blink(filt) == blink(image)
+    assert "page.status === PageStatus.Active && Qt.application.active" in image
+    # with a share the counts' line starts after the marker
+    assert "left: liveMarker.visible ? liveMarker.right : parent.left" in row
+
+
+def test_live_entry_opens_its_room():
+    """The live entry's icon is the filled pin in the kind column, in the
+    highlight colour; a tap opens the share's room in its account.
+    Planted-bug: route it as a mention (dismissInbox with no event) or open
+    the room in the shown account."""
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    row = _block(main, "id: inboxItemRow")
+    pin = row[row.index("LivePin {"):]
+    pin = pin[:pin.index("}") + 1]
+    assert 'visible: modelData.kind === "live"' in pin and "color: Theme.highlightColor" in pin
+    assert "x: parent.width - Theme.itemSizeSmall + Math.round((Theme.itemSizeSmall - width) / 2)" in pin
+    fn = main[main.index("function openInboxItem"):]
+    fn = fn[:fn.index("\n    }\n")]
+    assert 'if (kind === "live") app.openIn(account, room)' in fn
+    assert fn.index('kind === "live"') < fn.index("app.showEvent")

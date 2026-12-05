@@ -960,22 +960,30 @@ Page {
             }
 
             // our live location share in this room: until when; a tap stops
-            // it after the usual remorse
+            // it after the usual remorse. Also one an earlier run left live
+            // (a crash, a kill), which sends nothing any more: its stop
             BackgroundItem {
                 id: liveBanner
-                visible: app.liveShare.isHere(rustrx.accountKey, roomId)
+                readonly property var leftover: app.liveShare.leftoverIn(rustrx.accountKey, roomId)
+                visible: app.liveShare.isHere(rustrx.accountKey, roomId) || !!leftover
                 width: parent.width
                 height: visible ? Math.max(Theme.itemSizeSmall, liveLabel.height + 2 * Theme.paddingMedium) : 0
-                //% "Stopping location sharing"
-                onClicked: liveRemorse.execute(qsTrId("rustrx-la-live-stopping"), function () { app.liveShare.stop() })
+                onClicked: {
+                    var left = leftover
+                    //% "Stopping location sharing"
+                    liveRemorse.execute(qsTrId("rustrx-la-live-stopping"), function () {
+                        if (left) app.liveShare.stopLeftover(left.account, left.room_id)
+                        else app.liveShare.stop()
+                    })
+                }
                 Row {
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.paddingMedium
-                    Icon {
+                    // live location's filled pin, coloured as the Icon it replaced
+                    LivePin {
                         anchors.verticalCenter: parent.verticalCenter
-                        source: "image://theme/icon-m-gps"
-                        highlighted: liveBanner.highlighted
+                        color: liveBanner.highlighted ? Theme.highlightColor : Theme.primaryColor
                     }
                     // wraps as BannerItem does: on a phone's width the tap
                     // hint fell to the fade
@@ -986,9 +994,13 @@ Page {
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
                         truncationMode: TruncationMode.Fade
-                        //: %1 the time the share ends, e.g. 14:30
-                        //% "Sharing your location until %1. Tap to stop."
-                        text: qsTrId("rustrx-la-live-banner").arg(Format.formatDate(new Date(app.liveShare.until), Formatter.TimeValue))
+                        text: liveBanner.leftover && !app.liveShare.isHere(rustrx.accountKey, roomId)
+                              //: room banner: a live location share an earlier run of Rustrx left on (a crash); %1 the time it ends, e.g. 14:30
+                              //% "Your live location was left on until %1. Tap to stop."
+                              ? qsTrId("rustrx-la-live-banner-left").arg(Format.formatDate(new Date(liveBanner.leftover.until), Formatter.TimeValue))
+                              //: %1 the time the share ends, e.g. 14:30
+                              //% "Sharing your location until %1. Tap to stop."
+                              : qsTrId("rustrx-la-live-banner").arg(Format.formatDate(new Date(app.liveShare.until), Formatter.TimeValue))
                         color: Theme.highlightColor
                     }
                 }
@@ -1201,7 +1213,7 @@ Page {
                         { location: true, text: qsTrId("rustrx-la-media-location"), icon: "image://theme/icon-m-location" },
                         //: the attachment choice: share where you are for a while (live location)
                         //% "Live location"
-                        { live: true, text: qsTrId("rustrx-la-media-live-location"), icon: "image://theme/icon-m-gps" }
+                        { live: true, text: qsTrId("rustrx-la-media-live-location"), icon: "" }
                     ]
                     BackgroundItem {
                         id: choiceRow
@@ -1215,8 +1227,15 @@ Page {
                             id: choiceIcon
                             x: Theme.horizontalPageMargin
                             anchors.verticalCenter: parent.verticalCenter
+                            // live location's filled pin takes the place (and size) of the icon
+                            width: modelData.live ? Theme.iconSizeMedium : implicitWidth
                             source: modelData.icon
                             highlighted: choiceRow.highlighted
+                        }
+                        LivePin {
+                            visible: !!modelData.live
+                            anchors.centerIn: choiceIcon
+                            color: choiceRow.highlighted ? Theme.highlightColor : Theme.primaryColor
                         }
                         Label {
                             anchors { left: choiceIcon.right; leftMargin: Theme.paddingLarge; verticalCenter: parent.verticalCenter }

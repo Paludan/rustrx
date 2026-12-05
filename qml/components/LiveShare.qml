@@ -29,6 +29,11 @@ import "../live-share.js" as Live
 // fresh fix. The core keeps the share's start and stops it at its end, at
 // a Stop, and when Rustrx closes. No position is logged or kept here
 // beyond the one being sent.
+//
+// Shares this phone started that an earlier run left live (a crash, a
+// kill: the core's "live_location" with `leftover`) are listed apart in
+// `leftovers`: no position goes for them, only their stop (the inbox and
+// the room's banner offer it).
 Item {
     id: share
 
@@ -51,6 +56,40 @@ Item {
     // the wake being served: since when, and whether its position went
     property real wakeAt: 0
     property bool waking
+    // the leftovers: { account, room_id, until }, the window's one list
+    property var leftovers: []
+    // anything of ours live: the inbox's marker and entry, the cover
+    readonly property bool shown: sharing || leftovers.length > 0
+    function leftoverIn(key, room) {
+        for (var i = 0; i < leftovers.length; i++)
+            if (leftovers[i].account === key && leftovers[i].room_id === room) return leftovers[i]
+        return null
+    }
+    function stopLeftover(key, room) {
+        rustrx.commandTo(key, { cmd: "live_location_stop", room_id: room })
+    }
+    // past their end they go by the wall clock: the cover and the banner
+    // show them too, and the core's next pass may be far off
+    function pruneLeftovers() {
+        var live = Live.stillLive(leftovers, Date.now())
+        if (live.length !== leftovers.length) leftovers = live
+    }
+    Timer {
+        interval: Tunables.ageTickMs
+        repeat: true
+        running: share.leftovers.length > 0
+        onTriggered: share.pruneLeftovers()
+    }
+    Connections {
+        target: Qt.application
+        onActiveChanged: share.pruneLeftovers()
+    }
+    function dropLeftover(key, room) {
+        var out = []
+        for (var i = 0; i < leftovers.length; i++)
+            if (leftovers[i].account !== key || leftovers[i].room_id !== room) out.push(leftovers[i])
+        if (out.length !== leftovers.length) leftovers = out
+    }
 
     function start(key, room, durationMs) {
         if (sharing && (key !== account || room !== roomId)) stop()
@@ -161,6 +200,16 @@ Item {
     Connections {
         target: rustrx
         onLiveLocation: {
+            // an earlier run's share: listed for its stop, nothing sent
+            if (state.leftover) {
+                if (!state.live) return
+                share.dropLeftover(account, state.room_id)
+                share.leftovers = share.leftovers.concat([{ account: account, room_id: state.room_id, until: state.until }])
+                console.log("live location: an earlier run's share is live")
+                return
+            }
+            // over, or started anew here: no longer a leftover
+            if (state.sent === undefined) share.dropLeftover(account, state.room_id)
             if (state.live) {
                 if (state.sent !== undefined) {
                     if (account !== share.account || state.room_id !== share.roomId) return

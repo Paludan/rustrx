@@ -972,7 +972,7 @@ ListItem {
                             width: Theme.iconSizeMedium
                             height: width
                             // the file icons keep their own colours, as in the file manager
-                            sourceComponent: msgType === "file" ? fileIcon : placeIcon
+                            sourceComponent: msgType === "file" ? fileIcon : model.live_until ? livePin : placeIcon
                             Component {
                                 id: fileIcon
                                 HighlightImage {
@@ -982,12 +982,21 @@ ListItem {
                                     highlighted: msg.highlighted
                                 }
                             }
+                            // a live location: the filled pin (as the inbox and the room's
+                            // banner have it); a place: the theme's outlined one
+                            Component {
+                                id: livePin
+                                LivePin {
+                                    size: Theme.iconSizeMedium
+                                    color: mainColor
+                                }
+                            }
                             Component {
                                 id: placeIcon
                                 Icon {
                                     sourceSize.width: width
                                     sourceSize.height: height
-                                    source: model.live_until ? "image://theme/icon-m-gps" : "image://theme/icon-m-location"
+                                    source: "image://theme/icon-m-location"
                                     color: mainColor
                                 }
                             }

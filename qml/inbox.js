@@ -48,3 +48,33 @@ function parts(c, texts) {
 function summary(c, texts, separator) {
     return parts(c, texts).join(separator)
 }
+
+// Our live location (0.9, the author's spec of 12-05): while a share runs
+// (`running`: { account, room_id, until } or null) and for each share an
+// earlier run left live (`leftovers`, the same fields), an item of kind
+// "live", first in the list, the running one on top; one whose end has
+// passed (`now`) is left out. They put the row up on their own, with only
+// the bell and the marker in it.
+function liveItems(running, leftovers, now) {
+    var out = []
+    if (running && running.room_id && running.until > now)
+        out.push({ kind: "live", account: running.account, room_id: running.room_id, until: running.until, leftover: false })
+    for (var i = 0; leftovers && i < leftovers.length; i++) {
+        var l = leftovers[i]
+        if (l.until > now)
+            out.push({ kind: "live", account: l.account, room_id: l.room_id, until: l.until, leftover: true })
+    }
+    return out
+}
+
+// the inbox's items with the live ones first
+function withLive(items, live) {
+    return (live || []).concat(items || [])
+}
+
+// the row's marker shows: a live item among them
+function hasLive(items) {
+    for (var i = 0; items && i < items.length; i++)
+        if (items[i].kind === "live") return true
+    return false
+}

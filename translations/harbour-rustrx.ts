@@ -5431,6 +5431,46 @@
         <extracomment>%1 the time the share ends, e.g. 14:30</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-inbox-live-left">
+        <source>Live location left on</source>
+        <extracomment>the inbox: a live location share an earlier run of Rustrx left on (a crash); its room&apos;s banner stops it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-live">
+        <source>Sharing your live location</source>
+        <extracomment>the inbox: our live location share is running</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-live-where">
+        <source>in %1 until %2</source>
+        <extracomment>the inbox, under &quot;Sharing your live location&quot;: %1 the room, %2 the time the share ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-banner-left">
+        <source>Your live location was left on until %1. Tap to stop.</source>
+        <extracomment>room banner: a live location share an earlier run of Rustrx left on (a crash); %1 the time it ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-live-start">
+        <source>Sharing your live location</source>
+        <extracomment>what was tried, in an error&apos;s lead-in: starting a live location share</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-live-stop">
+        <source>Stopping your live location</source>
+        <extracomment>what was tried, in an error&apos;s lead-in: ending a live location share</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-err-live-not-allowed">
+        <source>This room does not let you share a live location.</source>
+        <extracomment>after &quot;Sharing your live location did not work.&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cover-live-until">
+        <source>until %1</source>
+        <extracomment>the cover, beside the location marker while our live location is shared; %1 the time it ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-live-stopping">
         <source>Stopping location sharing</source>
         <translation type="unfinished"></translation>

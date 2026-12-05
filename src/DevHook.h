@@ -29,7 +29,8 @@
 //    room's Tags page, with "term" that tag put on ("on": false takes it off); tag_filter: TEST ONLY,
 //    the filter by tag's page, with "term" the filter set to it ("" ends it) and the filter menu open;
 //    live_location: TEST ONLY, the room "room_id" and its live
-//    location page, with "minutes" the share started as Share does; live_stop: TEST ONLY, Stop)}
+//    location page, with "minutes" the share started as Share does; live_stop: TEST ONLY, Stop, with
+//    "room_id" the stop of the share there, also one an earlier run left on)}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
 // the text in the dev-commands file, at least kMinToken characters. An

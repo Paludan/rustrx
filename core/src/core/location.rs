@@ -9,8 +9,15 @@
 //! the same beacon_info, live false. The UI wakes, reads the position and
 //! sends it; the core keeps what it started (`OwnShare`) and decides
 //! whether a position still goes out. No position is ever logged.
+//!
+//! Each share started on this phone is also kept in LIVE_KEPT_FILE (the
+//! room, the beacon_info's event id and content, never a position) until
+//! it ends, so a share a crash or a kill left live on the server is found
+//! at the next start (`leftover_live`) and can be stopped. A share of the
+//! account that another device started is never in it, and is left alone.
 
 use super::*;
+use std::collections::HashSet;
 use matrix_sdk::deserialized_responses::SyncOrStrippedState;
 use matrix_sdk::ruma::events::beacon::BeaconEventContent;
 use matrix_sdk::ruma::events::beacon_info::BeaconInfoEventContent;
@@ -24,6 +31,14 @@ pub(crate) const LIVE_MIN: Duration = Duration::from_secs(60);
 pub(crate) const LIVE_MAX: Duration = Duration::from_secs(8 * 3600);
 /// at quit, each share's stop gets this long at most (shutdown)
 const LIVE_STOP_AT_QUIT: Duration = Duration::from_millis(1500);
+/// the start's error where the room's power levels keep us from sharing
+/// (the UI's friendlyError knows these words)
+pub(crate) const LIVE_NOT_ALLOWED: &str = "live location: not allowed in this room";
+/// the shares started on this phone and not known to be over, in the
+/// account's directory (no position in it)
+pub(crate) const LIVE_KEPT_FILE: &str = "live-shares.json";
+/// a kept file larger than this is not read (it was never written so big)
+const LIVE_KEPT_MAX: u64 = 64 * 1024;
 
 /// A live share this process started: its beacon_info's event id, which
 /// each position refers to, and its content, which the stop repeats with
@@ -56,12 +71,94 @@ pub(crate) fn beacon_ts(fixed_at: Option<u64>, now: u64) -> Option<MilliSecondsS
     Some(MilliSecondsSinceUnixEpoch(UInt::new(t)?))
 }
 
+/// The room's beacon_info of ours as the store has it: its event id and content
+async fn own_beacon_info(room: &Room) -> Option<(OwnedEventId, BeaconInfoEventContent)> {
+    let raw = room.get_state_event_static_for_key::<BeaconInfoEventContent, _>(room.own_user_id()).await.ok()??;
+    match raw.deserialize().ok()? {
+        SyncOrStrippedState::Sync(SyncStateEvent::Original(ev)) => Some((ev.event_id, ev.content)),
+        _ => None,
+    }
+}
+
 /// Whether the room's beacon_info of ours (`stored`, as the sync left it)
 /// says that `ours` is over: a newer share started (another device of the
 /// account, or this one again), or this one was stopped there. A stored
 /// one older than ours is the earlier share, ours not synced yet.
 pub(crate) fn superseded(ours: &BeaconInfoEventContent, stored: &BeaconInfoEventContent) -> bool {
     stored.ts > ours.ts || (stored.ts == ours.ts && !stored.live)
+}
+
+/// A share started on this phone, as LIVE_KEPT_FILE keeps it
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Kept {
+    pub(crate) event_id: OwnedEventId,
+    pub(crate) content: BeaconInfoEventContent,
+}
+
+/// The kept shares, per room; none on anything unexpected
+pub(crate) fn kept_load(path: &std::path::Path) -> HashMap<OwnedRoomId, Kept> {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|m| m.len() <= LIVE_KEPT_MAX)
+        .and_then(|_| std::fs::read(path).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Changes the kept shares (a share started, or one over); the file goes
+/// when none is left. Read and written under one lock, as the commands run
+/// at once.
+pub(crate) fn kept_change(path: &std::path::Path, change: impl FnOnce(&mut HashMap<OwnedRoomId, Kept>)) {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _held = LOCK.lock();
+    let mut kept = kept_load(path);
+    change(&mut kept);
+    if kept.is_empty() {
+        std::fs::remove_file(path).ok();
+        return;
+    }
+    let tmp = path.with_extension("tmp");
+    let ok = serde_json::to_vec(&kept).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok()) && std::fs::rename(&tmp, path).is_ok();
+    if !ok {
+        tracing::info!("live location: kept shares not saved");
+    }
+}
+
+/// The rooms of the kept shares, in order: at logout each is stopped
+/// before the wipe takes the file (after it, a leftover could no longer
+/// be told from another device's share, and nothing would offer its stop)
+pub(crate) fn kept_rooms(path: &std::path::Path) -> Vec<OwnedRoomId> {
+    let mut rooms: Vec<OwnedRoomId> = kept_load(path).into_keys().collect();
+    rooms.sort();
+    rooms
+}
+
+/// What became of a share this phone started and this process does not
+/// run (a crash, a kill, a stop at quit that did not make it), by the
+/// room's beacon_info of ours as the store has it (`stored`: its event id
+/// and content, none when the store has none yet)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leftover {
+    /// still live on the server: shown, so it can be stopped
+    Live,
+    /// its time is up
+    Ended,
+    /// stopped, or replaced by a newer share (another device, or this one)
+    Elsewhere,
+}
+
+pub(crate) fn leftover_live(kept: &Kept, stored: Option<(&EventId, &BeaconInfoEventContent)>, now: u64) -> Leftover {
+    if now >= share_end(&kept.content) {
+        return Leftover::Ended;
+    }
+    match stored {
+        // the start never came back through the sync before the crash
+        None => Leftover::Live,
+        Some((id, content)) if id == kept.event_id => if content.live { Leftover::Live } else { Leftover::Elsewhere },
+        // another beacon_info: newer (or ours stopped) ends it; an older one
+        // is the store not having synced ours yet
+        Some((_, content)) => if superseded(&kept.content, content) { Leftover::Elsewhere } else { Leftover::Live },
+    }
 }
 
 /// The geo: URI of a place: six decimals (about 0.1 m), always with a
@@ -118,9 +215,20 @@ impl Core {
     pub(crate) async fn live_location_start(&'static self, room_id: &str, duration_ms: u64) -> Result<()> {
         let duration = live_duration(duration_ms)?;
         let room = self.room(room_id).await?;
+        // asked here first, so the UI can say it in its own words (the
+        // server's refusal is M_FORBIDDEN with its own text)
+        if let Ok(levels) = room.power_levels().await {
+            if !levels.user_can_send_state(room.own_user_id(), matrix_sdk::ruma::events::StateEventType::BeaconInfo) {
+                return Err(anyhow!(LIVE_NOT_ALLOWED));
+            }
+        }
         let content = BeaconInfoEventContent::new(None, duration, true, None);
         let sent = room.send_state_event_for_key(room.own_user_id(), content.clone()).await?;
         let until = share_end(&content);
+        // kept until it ends, so a crash cannot leave it unstoppable
+        let kept = Kept { event_id: sent.event_id.clone(), content: content.clone() };
+        let id = room.room_id().to_owned();
+        kept_change(&self.data_dir.join(LIVE_KEPT_FILE), |k| { k.insert(id, kept); });
         if let Ok(mut shares) = self.live_shares.lock() {
             shares.insert(room.room_id().to_owned(), OwnShare { event_id: sent.event_id, content });
         }
@@ -153,17 +261,15 @@ impl Core {
             return self.live_location_end(room_id, "ended").await;
         }
         let room = self.room(room_id).await?;
-        let stored = room.get_state_event_static_for_key::<BeaconInfoEventContent, _>(room.own_user_id()).await;
-        if let Ok(Some(raw)) = stored {
-            if let Ok(SyncOrStrippedState::Sync(SyncStateEvent::Original(ev))) = raw.deserialize() {
-                if superseded(&share.content, &ev.content) {
-                    if let Ok(mut shares) = self.live_shares.lock() {
-                        shares.remove(room.room_id());
-                    }
-                    tracing::info!(room = %room.room_id(), "live location: ended elsewhere");
-                    self.emit(json!({"ev": "live_location", "room_id": room_id, "live": false, "reason": "elsewhere"}));
-                    return Ok(());
+        if let Some((_, stored)) = own_beacon_info(&room).await {
+            if superseded(&share.content, &stored) {
+                if let Ok(mut shares) = self.live_shares.lock() {
+                    shares.remove(room.room_id());
                 }
+                self.unkeep(room.room_id());
+                tracing::info!(room = %room.room_id(), "live location: ended elsewhere");
+                self.emit(json!({"ev": "live_location", "room_id": room_id, "live": false, "reason": "elsewhere"}));
+                return Ok(());
             }
         }
         // the numbers stay out of every log line and error
@@ -190,14 +296,31 @@ impl Core {
         // a stop at or after the end is the end: kept on a failed send it
         // would be tried at every wake, offline for ever
         let past = share.as_ref().is_some_and(|s| u64::from(MilliSecondsSinceUnixEpoch::now().get()) >= share_end(&s.content));
-        let reason = if past { "ended" } else { reason };
-        let done = match share {
-            Some(share) => {
+        let mut reason = if past { "ended" } else { reason };
+        let kept = if share.is_none() { kept_load(&self.data_dir.join(LIVE_KEPT_FILE)).remove(room.room_id()) } else { None };
+        let done = match (share, kept) {
+            (Some(share), _) => {
                 let mut content = share.content;
                 content.stop();
                 room.send_state_event_for_key(room.own_user_id(), content).await.map(|_| ()).map_err(anyhow::Error::from)
             }
-            None => match room.stop_live_location_share().await {
+            // one this phone started before a crash: stopped with its own
+            // content, unless it is over or another device's share replaced
+            // it (that one is not ours to stop)
+            (None, Some(kept)) => {
+                let stored = own_beacon_info(&room).await;
+                let now = u64::from(MilliSecondsSinceUnixEpoch::now().get());
+                match leftover_live(&kept, stored.as_ref().map(|(id, c)| (id.as_ref(), c)), now) {
+                    Leftover::Live => {
+                        let mut content = kept.content;
+                        content.stop();
+                        room.send_state_event_for_key(room.own_user_id(), content).await.map(|_| ()).map_err(anyhow::Error::from)
+                    }
+                    Leftover::Ended => { reason = "ended"; Ok(()) }
+                    Leftover::Elsewhere => { reason = "elsewhere"; Ok(()) }
+                }
+            }
+            (None, None) => match room.stop_live_location_share().await {
                 Ok(_) | Err(matrix_sdk::BeaconError::NotLive) | Err(matrix_sdk::BeaconError::NotFound) => Ok(()),
                 Err(e) => Err(anyhow::Error::from(e)),
             },
@@ -206,10 +329,82 @@ impl Core {
             if let Ok(mut shares) = self.live_shares.lock() {
                 shares.remove(room.room_id());
             }
+            self.unkeep(room.room_id());
             tracing::info!(room = %room.room_id(), %reason, "live location: over");
             self.emit(json!({"ev": "live_location", "room_id": room_id, "live": false, "reason": reason}));
         }
         done
+    }
+
+    /// A share no longer kept (over, stopped or replaced)
+    fn unkeep(&self, room: &RoomId) {
+        kept_change(&self.data_dir.join(LIVE_KEPT_FILE), |k| { k.remove(room); });
+    }
+
+    /// The shares this phone started that this process does not run and
+    /// that are still live (a crash, a kill): each "live_location" with
+    /// `leftover`, live and its end, so the inbox and the room's banner
+    /// offer its stop; one shown before and now over goes with live false.
+    /// `shown`: the rooms told so far (the rooms list's task keeps it).
+    /// Kept ones found over are dropped from the file. Shares another device
+    /// of the account started were never kept and stay alone.
+    pub(crate) async fn live_leftovers(&'static self, client: &Client, shown: &mut HashSet<OwnedRoomId>) {
+        let path = self.data_dir.join(LIVE_KEPT_FILE);
+        let kept = kept_load(&path);
+        if kept.is_empty() && shown.is_empty() {
+            return;
+        }
+        let running: HashSet<OwnedRoomId> = self.live_shares.lock().map(|s| s.keys().cloned().collect()).unwrap_or_default();
+        let now = u64::from(MilliSecondsSinceUnixEpoch::now().get());
+        let mut over = Vec::new();
+        for (id, k) in &kept {
+            // this process runs it: it is no leftover
+            if running.contains(id) {
+                shown.remove(id);
+                continue;
+            }
+            let Some(room) = client.get_room(id).filter(|r| r.state() == RoomState::Joined) else {
+                over.push((id.clone(), "elsewhere"));
+                continue;
+            };
+            let stored = own_beacon_info(&room).await;
+            match leftover_live(k, stored.as_ref().map(|(e, c)| (e.as_ref(), c)), now) {
+                Leftover::Live => {
+                    if shown.insert(id.clone()) {
+                        tracing::info!(room = %id, "live location: left live by an earlier run");
+                        self.emit(json!({"ev": "live_location", "room_id": id.as_str(), "live": true, "leftover": true,
+                                         "until": share_end(&k.content)}));
+                    }
+                }
+                Leftover::Ended => over.push((id.clone(), "ended")),
+                Leftover::Elsewhere => over.push((id.clone(), "elsewhere")),
+            }
+        }
+        // shown ones that went from the file meanwhile (stopped here)
+        shown.retain(|id| kept.contains_key(id) || running.contains(id));
+        if !over.is_empty() {
+            kept_change(&path, |k| for (id, _) in &over { k.remove(id); });
+        }
+        for (id, reason) in over {
+            if shown.remove(&id) {
+                tracing::info!(room = %id, %reason, "live location: earlier run's share over");
+                self.emit(json!({"ev": "live_location", "room_id": id.as_str(), "live": false, "reason": reason}));
+            }
+        }
+    }
+
+    /// At logout, before the wipe: the running shares, then those an
+    /// earlier run left live and the kept file still holds (each checked
+    /// against the room's state first, as their stop always is)
+    pub(crate) async fn live_location_end_at_logout(&'static self) {
+        self.live_location_end_all().await;
+        for room in kept_rooms(&self.data_dir.join(LIVE_KEPT_FILE)) {
+            match tokio::time::timeout(LIVE_STOP_AT_QUIT, self.live_location_end(room.as_str(), "stopped")).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::warn!(%room, "live location: earlier run's share not stopped at logout: {e:#}"),
+                Err(_) => tracing::warn!(%room, "live location: earlier run's share not stopped at logout in time"),
+            }
+        }
     }
 
     /// At quit: every share of ours is stopped, so none stays live with
@@ -307,5 +502,80 @@ mod tests {
         assert!(superseded(&ours, &info(2_000, 15, false)));
         assert!(superseded(&ours, &info(3_000, 15, true)));
         assert!(superseded(&ours, &info(3_000, 15, false)));
+    }
+
+    fn kept(id: &str, ts: u64, minutes: u64) -> Kept {
+        Kept { event_id: EventId::parse(id).unwrap(), content: info(ts, minutes, true) }
+    }
+
+    /// A share this phone started, found after a crash: live while the room
+    /// still holds it (or holds nothing yet, or an older one: the store not
+    /// synced) and its end is ahead; over at its end, when stopped, or when
+    /// a newer share replaced it (another device's, which stays alone).
+    /// Planted-bug: take any live beacon_info of ours as the leftover (a
+    /// share started on another device would be offered for a stop here),
+    /// or drop the end check.
+    #[test]
+    fn leftover_only_our_own_and_still_live() {
+        let k = kept("$ours:x", 2_000, 15);
+        let end = 2_000 + 900_000;
+        let ours_live = info(2_000, 15, true);
+        let ours_stopped = info(2_000, 15, false);
+        let id = EventId::parse("$ours:x").unwrap();
+        let other = EventId::parse("$other:x").unwrap();
+        assert_eq!(leftover_live(&k, Some((&id, &ours_live)), 10_000), Leftover::Live);
+        assert_eq!(leftover_live(&k, None, 10_000), Leftover::Live);
+        assert_eq!(leftover_live(&k, Some((&id, &ours_live)), end), Leftover::Ended);
+        assert_eq!(leftover_live(&k, None, end + 1), Leftover::Ended);
+        assert_eq!(leftover_live(&k, Some((&id, &ours_stopped)), 10_000), Leftover::Elsewhere);
+        // another device started a newer one: not ours to stop
+        assert_eq!(leftover_live(&k, Some((&other, &info(5_000, 60, true))), 10_000), Leftover::Elsewhere);
+        // an older one in the store: ours had not synced before the crash
+        assert_eq!(leftover_live(&k, Some((&other, &info(1_000, 60, false))), 10_000), Leftover::Live);
+    }
+
+    /// The kept file: a share in, read back with its event id and end, the
+    /// file gone with the last share.
+    /// Planted-bug: keep the file when empty (a share stopped long ago
+    /// would be looked up at every start), or lose the content's time.
+    #[test]
+    fn kept_file_round_trip() {
+        let dir = std::env::temp_dir().join(format!("rustrx-kept-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(LIVE_KEPT_FILE);
+        let room = OwnedRoomId::try_from("!r:x").unwrap();
+        let r = room.clone();
+        kept_change(&path, |k| { k.insert(r, kept("$ours:x", 2_000, 15)); });
+        let back = kept_load(&path);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[&room].event_id.as_str(), "$ours:x");
+        assert_eq!(share_end(&back[&room].content), 2_000 + 900_000);
+        assert!(back[&room].content.live);
+        kept_change(&path, |k| { k.remove(&room); });
+        assert!(!path.exists());
+        assert!(kept_load(&path).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// At logout every kept share is listed for its stop, the running one
+    /// and an earlier run's alike; none once the file is gone.
+    /// Planted-bug: list only the running shares (a leftover would stay
+    /// live after the wipe with nothing left to stop it).
+    #[test]
+    fn logout_stops_every_kept_share() {
+        let dir = std::env::temp_dir().join(format!("rustrx-kept-logout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(LIVE_KEPT_FILE);
+        let a = OwnedRoomId::try_from("!a:x").unwrap();
+        let b = OwnedRoomId::try_from("!b:x").unwrap();
+        let (a2, b2) = (a.clone(), b.clone());
+        kept_change(&path, |k| {
+            k.insert(b2, kept("$b:x", 2_000, 15));
+            k.insert(a2, kept("$a:x", 1_000, 15));
+        });
+        assert_eq!(kept_rooms(&path), vec![a, b]);
+        std::fs::remove_file(&path).ok();
+        assert!(kept_rooms(&path).is_empty());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

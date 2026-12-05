@@ -240,7 +240,11 @@ Page {
     // personally, unread mentions, invitations and requests to join
     // (RoomLists::inbox), all accounts' in the merged view. A row under the
     // tabs while it holds anything; a tap rolls its items out below it.
-    readonly property var inboxItems: Inbox.shownItems(rustrx.mergedView ? rustrx.allInbox : rustrx.inbox, app.inboxMentions)
+    // Our live location shares come first, in every view (the author's
+    // spec of 12-05): the running one and those an earlier run left live
+    readonly property var liveItems: Inbox.liveItems(app.liveShare.sharing ? { account: app.liveShare.account, room_id: app.liveShare.roomId, until: app.liveShare.until } : null,
+                                                     app.liveShare.leftovers, app.now)
+    readonly property var inboxItems: Inbox.withLive(Inbox.shownItems(rustrx.mergedView ? rustrx.allInbox : rustrx.inbox, app.inboxMentions), liveItems)
     // emptied while open (read elsewhere): the menu goes with its row
     onInboxItemsChanged: if (!Inbox.shown(inboxItems)) inboxOpen = false
     // the inbox's menu shows this many rows, then scrolls
@@ -250,6 +254,14 @@ Page {
     }
     // an item's first line: who, and where
     function inboxTitle(item) {
+        if (item.kind === "live")
+            return item.leftover
+                   //: the inbox: a live location share an earlier run of Rustrx left on (a crash); its room's banner stops it
+                   //% "Live location left on"
+                   ? qsTrId("rustrx-la-inbox-live-left")
+                   //: the inbox: our live location share is running
+                   //% "Sharing your live location"
+                   : qsTrId("rustrx-la-inbox-live")
         if (item.kind === "mention")
             //: the inbox: someone mentioned the user in a room; %1 who, %2 the room
             //% "%1 in %2"
@@ -268,6 +280,11 @@ Page {
     }
     // its second line: the mention's text, else the room
     function inboxDetail(item) {
+        if (item.kind === "live")
+            //: the inbox, under "Sharing your live location": %1 the room, %2 the time the share ends, e.g. 14:30
+            //% "in %1 until %2"
+            return qsTrId("rustrx-la-inbox-live-where").arg(rustrx.roomInfoIn(item.account, item.room_id).name || "")
+                       .arg(Format.formatDate(new Date(item.until), Formatter.TimeValue))
         return item.kind === "mention" ? item.preview : item.room_name
     }
     // a tap: the mention's message in its room, the invitation in its list,
@@ -277,7 +294,8 @@ Page {
         var kind = item.kind, room = item.room_id, event = item.event_id
         if (kind === "mention") rustrx.dismissInbox(account, event)
         inboxOpen = false
-        if (kind === "knock") pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
+        if (kind === "live") app.openIn(account, room)
+        else if (kind === "knock") pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
         else if (kind === "invite") app.openIn(account, room)
         else app.showEvent(account, room, event)
     }
@@ -521,9 +539,36 @@ Page {
                         sourceSize.height: sourceSize.width
                     }
                 }
+                // while a live location share of ours runs (or one an earlier
+                // run left on): the location marker at the left, its centre
+                // under the account button's picture, in a box as wide as the
+                // bell's; it blinks as the filter icon does while its menu is
+                // out (the author's spec of 12-05). With only a share the row
+                // holds the bell and the marker, nothing else.
+                Item {
+                    id: liveMarker
+                    anchors.left: parent.left
+                    width: Theme.itemSizeSmall
+                    height: parent.height
+                    visible: Inbox.hasLive(page.inboxItems)
+                    LivePin {
+                        id: liveMarkerImage
+                        anchors.centerIn: parent
+                        size: bellImage.sourceSize.width
+                        color: Theme.highlightColor
+                        SequentialAnimation on opacity {
+                            running: liveMarker.visible && page.status === PageStatus.Active && Qt.application.active
+                            loops: Animation.Infinite
+                            NumberAnimation { to: Tunables.filterBlinkLow; duration: Tunables.filterBlinkMs; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: Tunables.filterBlinkMs; easing.type: Easing.InOutSine }
+                            onRunningChanged: if (!running) liveMarkerImage.opacity = 1
+                        }
+                    }
+                }
                 // the kinds on one line, right-aligned against the bell
                 Label {
-                    anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: inboxBell.left; verticalCenter: parent.verticalCenter }
+                    anchors { left: liveMarker.visible ? liveMarker.right : parent.left; leftMargin: liveMarker.visible ? 0 : Theme.horizontalPageMargin
+                              right: inboxBell.left; verticalCenter: parent.verticalCenter }
                     horizontalAlignment: Text.AlignRight
                     truncationMode: TruncationMode.Fade
                     font.pixelSize: Theme.fontSizeSmall
@@ -590,11 +635,20 @@ Page {
                                     height: parent.height
                                     color: app.accountColour(modelData.account)
                                 }
-                                Image {
-                                    id: kindIcon
+                                // live location: the filled pin, in the highlight colour
+                                LivePin {
+                                    visible: modelData.kind === "live"
                                     x: parent.width - Theme.itemSizeSmall + Math.round((Theme.itemSizeSmall - width) / 2)
                                     anchors.verticalCenter: parent.verticalCenter
-                                    source: "image://theme/" + page.inboxIcon(modelData.kind) + "?"
+                                    size: Theme.iconSizeSmall
+                                    color: Theme.highlightColor
+                                }
+                                Image {
+                                    id: kindIcon
+                                    visible: modelData.kind !== "live"
+                                    x: parent.width - Theme.itemSizeSmall + Math.round((Theme.itemSizeSmall - width) / 2)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    source: modelData.kind === "live" ? "" : "image://theme/" + page.inboxIcon(modelData.kind) + "?"
                                             + (inboxItemRow.highlighted ? Theme.highlightColor : Theme.secondaryColor)
                                     sourceSize.width: Theme.iconSizeSmall
                                     sourceSize.height: Theme.iconSizeSmall

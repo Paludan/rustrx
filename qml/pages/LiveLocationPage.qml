@@ -59,9 +59,9 @@ ShortPage {
     title: qsTrId("rustrx-he-live-location")
 
     body: [
-        Icon {
+        LivePin {
             anchors.horizontalCenter: parent.horizontalCenter
-            source: "image://theme/icon-m-gps"
+            color: Theme.primaryColor
         },
         Note {
             kind: "status"

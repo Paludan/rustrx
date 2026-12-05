@@ -291,6 +291,10 @@ impl Core {
         self.emit_rooms_list(&mut diff, &cache, &HashSet::new(), t, true, cache.len());
         // after the first list, not before it: the rooms' ring switches
         self.ring_seed(&client, cache.keys()).await;
+        // live shares an earlier run of this phone left live (location.rs),
+        // looked at again after each pass: the store at the start predates the sync
+        let mut leftovers: HashSet<OwnedRoomId> = HashSet::new();
+        self.live_leftovers(&client, &mut leftovers).await;
         // the helpers: what they are asked, and the rooms whose picture came
         let (avatar_tx, avatar_rx) = mpsc::unbounded_channel::<Option<HashSet<OwnedRoomId>>>();
         let (pictures_tx, mut pictures) = mpsc::unbounded_channel::<OwnedRoomId>();
@@ -394,6 +398,7 @@ impl Core {
             }
             self.watch_knocks(&client, only, &mut seen).await;
             avatar_tx.send(only.cloned()).ok();
+            self.live_leftovers(&client, &mut leftovers).await;
         }
     }
 

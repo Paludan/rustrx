@@ -818,6 +818,7 @@ impl Core {
         std::fs::remove_file(self.relogin_path()).ok();
         // the inbox's previews are message text
         std::fs::remove_file(self.data_dir.join(inbox::INBOX_FILE)).ok();
+        std::fs::remove_file(self.data_dir.join(super::location::LIVE_KEPT_FILE)).ok();
         for dir in [MEDIA_DIR, AVATAR_DIR] {
             std::fs::remove_dir_all(self.data_dir.join(dir)).ok();
             std::fs::create_dir_all(self.data_dir.join(dir)).ok();
@@ -1350,9 +1351,11 @@ impl Core {
         // the teardown below only stops it, and the room would show this
         // device in the call until its membership expired
         self.call_end().await;
-        // and a live location share stopped, its positions end here
+        // and our live location shares stopped, its positions end here:
+        // the running one and those an earlier run left live (the wipe
+        // below takes the file that knows them)
         if server {
-            self.live_location_end_all().await;
+            self.live_location_end_at_logout().await;
         }
         if let Ok(mut shares) = self.live_shares.lock() {
             shares.clear();
