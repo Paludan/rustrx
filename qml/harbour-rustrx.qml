@@ -153,6 +153,8 @@ ApplicationWindow {
     // the debug log into the Rustrx testing room (LogPostDialog): here, as
     // the post goes on after its dialog and Settings are gone
     property LogPost logPost: LogPost { }
+    // our live location share, while it runs in the background too
+    property LiveShare liveShare: LiveShare { }
 
     // the rows' "3m" age labels follow this clock
     property real now: Date.now()
@@ -439,9 +441,6 @@ ApplicationWindow {
     // voice messages play at this speed (1, 1.5 or 2), the toggle on their
     // player; for this run, all of them
     property real voiceRate: 1
-    // the other servers whose room directories were searched (JoinPage),
-    // for this run of the app only: which servers one looks at stays off disk
-    property var directoryServers: []
     function editDraftKey(roomId, rootId) { return rustrx.accountKey + " " + roomId + " " + (rootId || "") }
 
     function route() {
@@ -985,6 +984,9 @@ ApplicationWindow {
         //: Favs is the app's one name for favourite rooms (the tab's name)
         //% "Changing Favs"
         case "set_favourite": case "set_low_priority": return qsTrId("rustrx-la-act-fav")
+        //: a room's own tags (Room settings > Tags) being put on or taken off
+        //% "Changing tags"
+        case "set_room_tag": return qsTrId("rustrx-la-act-tags")
         case "set_notification_mode": case "set_default_notification_mode": case "set_push_rule": case "add_keyword":
         //% "Changing notifications"
         case "remove_keyword": return qsTrId("rustrx-la-act-notify")
@@ -1383,6 +1385,43 @@ ApplicationWindow {
                 var found = pageStack.find(function (p) { return p.objectName === "messageSearch" })
                 var hit = found ? found.hitAt(request.open || 0) : null
                 if (hit) app.showEvent(hit.account, hit.room_id, hit.event_id)
+            } else if (request.ui === "join_page") {
+                // TEST ONLY: the join page searching "term" (blank: the
+                // directories' biggest rooms)
+                app.activate()
+                var joinPage = pageStack.push(Qt.resolvedUrl("pages/JoinPage.qml"), { term: request.term || "" })
+                if (request.server) joinPage.chooseDirectory(request.server)
+            } else if (request.ui === "room_info") {
+                app.activate()
+                pageStack.push(Qt.resolvedUrl("pages/RoomInfoPage.qml"), { roomId: request.room_id })
+            } else if (request.ui === "room_tags") {
+                // TEST ONLY: a room's Tags page; with "term" that tag put on,
+                // or taken off with "on": false
+                app.activate()
+                var tagsPage = pageStack.push(Qt.resolvedUrl("pages/RoomTagsPage.qml"), { roomId: request.room_id })
+                if (request.term) tagsPage.setTag(request.term, request.on !== false)
+            } else if (request.ui === "tag_filter") {
+                // TEST ONLY: the filter by tag's page; with "term" the filter
+                // set ("" ends it) and the main page's filter menu open
+                app.activate()
+                if (request.term === undefined) {
+                    pageStack.push(Qt.resolvedUrl("pages/TagFilterPage.qml"))
+                } else {
+                    rustrx.tagFilter = request.term
+                    var main = pageStack.find(function (p) { return p.objectName === "main" })
+                    if (main) { pageStack.pop(main, PageStackAction.Immediate); main.sortOpen = true }
+                }
+            } else if (request.ui === "live_location") {
+                // TEST ONLY: the room's live location page; with "minutes"
+                // the share starts as its Share button starts it
+                app.activate()
+                app.showRoom(request.room_id)
+                devLive.roomId = request.room_id
+                devLive.minutes = request.minutes || 0
+                devLive.restart()
+            } else if (request.ui === "live_stop") {
+                // TEST ONLY: Stop, as the page's button
+                app.liveShare.stop()
             } else if (request.ui === "back") {
                 if (pageStack.depth > 1) pageStack.pop()
             } else if (request.ui === "show_account") {
@@ -1678,6 +1717,21 @@ ApplicationWindow {
             var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
             if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
             pageStack.push(Qt.resolvedUrl("pages/RoomSearchPage.qml"), { roomId: roomId, roomName: room.roomName, typed: term })
+        }
+    }
+
+    // TEST ONLY (dev hook live_location): the live location page once the
+    // room's page is in front, and the share started as Share starts it
+    Timer {
+        id: devLive
+        property string roomId
+        property int minutes
+        interval: Tunables.accountSwitchMs
+        onTriggered: {
+            var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
+            pageStack.push(Qt.resolvedUrl("pages/LiveLocationPage.qml"), { roomId: roomId })
+            if (minutes > 0) app.liveShare.start(rustrx.accountKey, roomId, minutes * 60000)
         }
     }
 

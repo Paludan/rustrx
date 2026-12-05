@@ -457,7 +457,7 @@ Page {
                                 color: filterButton.pressed || page.sortOpen
                                        ? Theme.highlightColor
                                        : rustrx.sortOrder !== "activity" || page.filterLocked || rustrx.hideMuted
-                                         || rustrx.spaceFilter.length > 0
+                                         || rustrx.spaceFilter.length > 0 || rustrx.tagFilter.length > 0
                                          || rustrx.unreadOnly || rustrx.mentionsOnly ? Theme.secondaryHighlightColor
                                                                           : Theme.secondaryColor
                             }
@@ -834,6 +834,50 @@ Page {
                             color: Theme.secondaryColor
                             horizontalAlignment: Qt.AlignRight
                         }
+                        // the filter by tag (0.9), as the one by space: the
+                        // user's own room tags (m.tag u.*) on a page of their
+                        // own; only while a room has one
+                        BackgroundItem {
+                            id: tagRow
+                            readonly property bool on: rustrx.tagFilter.length > 0
+                            visible: page.shownMenu === "sort" && !page.searching && rustrx.currentTab !== "spaces"
+                                     && (on || rustrx.tagNames.length > 0)
+                            width: page.width
+                            height: visible ? Theme.itemSizeSmall : 0
+                            onClicked: pageStack.push(Qt.resolvedUrl("TagFilterPage.qml"))
+                            Label {
+                                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: tagMark.left; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                                horizontalAlignment: Text.AlignRight
+                                truncationMode: TruncationMode.Fade
+                                //: filter menu: opens the list of the user's room tags to filter the rooms by
+                                //% "Filter by tag"
+                                text: tagRow.on ? rustrx.tagFilter : qsTrId("rustrx-me-tag-filter")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: tagRow.on || tagRow.highlighted ? Theme.highlightColor : Theme.primaryColor
+                            }
+                            Image {
+                                id: tagMark
+                                visible: !tagRow.on
+                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                                source: "image://theme/icon-m-right?" + Theme.secondaryColor
+                                sourceSize.width: Theme.iconSizeSmall
+                                sourceSize.height: Theme.iconSizeSmall
+                                opacity: Theme.opacityLow
+                            }
+                            IconButton {
+                                visible: tagRow.on
+                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium; verticalCenter: parent.verticalCenter }
+                                icon.source: "image://theme/icon-m-clear"
+                                onClicked: rustrx.tagFilter = ""
+                            }
+                        }
+                        Separator {
+                            visible: tagRow.visible
+                            x: Theme.horizontalPageMargin
+                            width: page.width - 2 * x
+                            color: Theme.secondaryColor
+                            horizontalAlignment: Qt.AlignRight
+                        }
                         // a search: from the second letter the lists narrow while typing;
                         // the check mark keeps it (then a cross removes it), else opening a
                         // room or closing the menu drops it. Made only while the
@@ -1082,6 +1126,10 @@ Page {
                           //: the room list filtered by a space, nothing in this tab; %1 the space
                           //% "Nothing here from %1"
                           ? qsTrId("rustrx-la-no-space-match").arg(rustrx.spaceFilterName)
+                          : rustrx.tagFilter.length && !isSpaces
+                          //: the room list filtered by a tag, nothing in this tab; %1 the tag
+                          //% "Nothing here tagged %1"
+                          ? qsTrId("rustrx-la-no-tag-match").arg(rustrx.tagFilter)
                           : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
                             && (rustrx.syncState === "running" || rustrx.syncState === "idle")
                           ? (rustrx.mentionsOnly
@@ -1095,7 +1143,7 @@ Page {
                           //% "Nothing here yet"
                           ? qsTrId("rustrx-la-empty")
                           : qsTrId("rustrx-la-cover-offline")
-                    hintText: rustrx.roomFilter.length || (rustrx.spaceFilter.length && !isSpaces) ? ""
+                    hintText: rustrx.roomFilter.length || ((rustrx.spaceFilter.length || rustrx.tagFilter.length) && !isSpaces) ? ""
                               : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
                                 && (rustrx.syncState === "running" || rustrx.syncState === "idle")
                               //% "The filter icon at the top shows the other rooms again."

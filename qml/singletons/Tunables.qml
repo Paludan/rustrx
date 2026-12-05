@@ -263,6 +263,14 @@ QtObject {
     readonly property int anchorStepMs: 150
     // the wake job holds the device awake this long
     readonly property int wakeHoldMs: 20000
+    // live location (components/LiveShare.qml): the position is read this
+    // often while a share runs; a wake waits this long for a fresh fix
+    // (one made up to liveFixSlackMs before the wake counts), and this long
+    // for the core's answer to the position sent
+    readonly property int livePositionMs: 5000
+    readonly property int liveFixWaitMs: 20000
+    readonly property int liveFixSlackMs: 10000
+    readonly property int liveSendHoldMs: 15000
     // shortest notification expiry (a ringing call)
     readonly property int ringMinMs: 5000
     // how long the call page shows why a call ended
@@ -280,6 +288,8 @@ QtObject {
     readonly property int offlineMarkDelayMs: 3000
     // addresses and names kept on Add room or contact, per account
     readonly property int searchHistoryMax: 10
+    // other servers' directories kept on the join page, per account
+    readonly property int directoryServersMax: 5
     // a thread's spinner gives up after this long without its messages
     readonly property int threadLoadMs: 15000
 }

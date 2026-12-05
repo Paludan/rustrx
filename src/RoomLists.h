@@ -89,6 +89,14 @@ public:
     QString spaceFilter() const { return m_spaceFilter; }
     QString spaceFilterName() const;
     void setSpaceFilter(const QString &key);
+    // the filter by tag: one of the user's own room tags (m.tag u.*, the
+    // name without "u."; a row's `tags`), "" for none. Only the rooms that
+    // carry it show, and invitations; it goes with the space filter and
+    // the search. A tag no row carries any more ends the filter.
+    QString tagFilter() const { return m_tagFilter; }
+    void setTagFilter(const QString &tag);
+    // every tag the rows carry, sorted as the names are
+    QStringList tagNames() const { return m_tagNames; }
     // the row keys under a space: its children (`child_ids`) and the
     // spaces that name it as their parent, through every subspace joined
     static QSet<QString> spaceKeys(const QString &space, const QHash<QString, QVariantMap> &spaces);
@@ -169,6 +177,8 @@ signals:
     void settingsChanged();
     void roomFilterChanged();
     void spaceFilterChanged();
+    void tagFilterChanged();
+    void tagNamesChanged();
     void unreadChanged();
     void knockRequestsChanged();
     void inboxChanged();
@@ -193,6 +203,7 @@ private:
         int badge = 0, notifications = 0, highlights = 0;
         bool badgeFloor = false;    // the badge's number is a floor
         QString name;
+        QStringList tags;       // the user's own tags (`tags`)
         uint tabs = 0;          // the tabs that hold it (1 << Tab)
     };
     // what a tab's order looks at, read from each row once instead of per comparison
@@ -269,6 +280,10 @@ private:
     QString m_roomFilter;
     QString m_spaceFilter;
     QSet<QString> m_spaceKeys;
+    QString m_tagFilter;
+    QStringList m_tagNames;
+    // the tags of every row anew; false when they are as they were
+    bool updateTagNames();
     // spaceKeys of the filter's space over the rows as they are now
     QSet<QString> currentSpaceKeys() const;
     QString m_currentTab = QStringLiteral("rooms");

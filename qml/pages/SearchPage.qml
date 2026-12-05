@@ -212,6 +212,14 @@ Page {
                 text: qsTrId("rustrx-la-create-room")
                 onClicked: pageStack.push(Qt.resolvedUrl("CreateRoomPage.qml"), { name: field.text.charAt(0) === "#" ? field.text.slice(1).split(":")[0] : field.text })
             }
+            // the public directories of other servers too (0.9): the join
+            // page's, with what was typed here
+            LinkRow {
+                //: Add room or contact: opens the search in public room directories, other servers' too
+                //% "Public rooms on other servers"
+                text: qsTrId("rustrx-la-other-directories")
+                onClicked: pageStack.push(Qt.resolvedUrl("JoinPage.qml"), { term: /^[@#!]/.test(field.text.trim()) ? "" : field.text.trim() })
+            }
 
             SearchField {
                 id: field

@@ -1052,6 +1052,9 @@ impl Core {
             for t in commands {
                 let _ = t.await;
             }
+            // while the client can still send: no share left live with
+            // nobody sending (location.rs)
+            self.live_location_end_all().await;
             self.hold_event_caches().await;
             let teardown = self.state.lock().await.take_login();
             // the tokens as they are now: a refresh that ended while this
@@ -1347,6 +1350,13 @@ impl Core {
         // the teardown below only stops it, and the room would show this
         // device in the call until its membership expired
         self.call_end().await;
+        // and a live location share stopped, its positions end here
+        if server {
+            self.live_location_end_all().await;
+        }
+        if let Ok(mut shares) = self.live_shares.lock() {
+            shares.clear();
+        }
         // out of the state first: nothing below may hold the lock, or every
         // other command waits for the server (or its timeout) too
         let (teardown, generation) = {

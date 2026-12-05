@@ -188,6 +188,8 @@ Page {
     // in (the core's "first_page": a room the store has nothing of waits
     // for the sync and the server, which took longer than this)
     Timer { id: openGrace; interval: Tunables.roomOpenGraceMs; running: true }
+    // the live location banner's Stop
+    RemorsePopup { id: liveRemorse }
     property bool firstPage
     Connections {
         target: rustrx
@@ -957,6 +959,41 @@ Page {
                 }
             }
 
+            // our live location share in this room: until when; a tap stops
+            // it after the usual remorse
+            BackgroundItem {
+                id: liveBanner
+                visible: app.liveShare.isHere(rustrx.accountKey, roomId)
+                width: parent.width
+                height: visible ? Math.max(Theme.itemSizeSmall, liveLabel.height + 2 * Theme.paddingMedium) : 0
+                //% "Stopping location sharing"
+                onClicked: liveRemorse.execute(qsTrId("rustrx-la-live-stopping"), function () { app.liveShare.stop() })
+                Row {
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.paddingMedium
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: "image://theme/icon-m-gps"
+                        highlighted: liveBanner.highlighted
+                    }
+                    // wraps as BannerItem does: on a phone's width the tap
+                    // hint fell to the fade
+                    Label {
+                        id: liveLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: liveBanner.width - 2 * Theme.horizontalPageMargin - Theme.iconSizeMedium - Theme.paddingMedium
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        truncationMode: TruncationMode.Fade
+                        //: %1 the time the share ends, e.g. 14:30
+                        //% "Sharing your location until %1. Tap to stop."
+                        text: qsTrId("rustrx-la-live-banner").arg(Format.formatDate(new Date(app.liveShare.until), Formatter.TimeValue))
+                        color: Theme.highlightColor
+                    }
+                }
+            }
+
             // someone's identity changed (identity_warnings): their page
             // says more and offers what to do
             Loader {
@@ -1161,13 +1198,17 @@ Page {
                         { file: true, text: qsTrId("rustrx-la-media-files"), icon: "image://theme/icon-m-document" },
                         //: the attachment choice: send where you are now
                         //% "Location"
-                        { location: true, text: qsTrId("rustrx-la-media-location"), icon: "image://theme/icon-m-location" }
+                        { location: true, text: qsTrId("rustrx-la-media-location"), icon: "image://theme/icon-m-location" },
+                        //: the attachment choice: share where you are for a while (live location)
+                        //% "Live location"
+                        { live: true, text: qsTrId("rustrx-la-media-live-location"), icon: "image://theme/icon-m-gps" }
                     ]
                     BackgroundItem {
                         id: choiceRow
                         width: parent.width
                         height: Theme.itemSizeMedium
-                        onClicked: modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
+                        onClicked: modelData.live ? pageStack.replace(Qt.resolvedUrl("LiveLocationPage.qml"), { roomId: page.roomId })
+                                   : modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
                                    : modelData.file ? page.pickFile()
                                    : page.pickMedia(modelData.videos)
                         Icon {

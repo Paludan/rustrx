@@ -211,6 +211,8 @@ fn event_preview(event: &AnySyncTimelineEvent) -> Option<String> {
         AnySyncTimelineEvent::MessageLike(M::Sticker(_)) => "Sticker".to_owned(),
         AnySyncTimelineEvent::MessageLike(M::CallInvite(_)) => "Call".to_owned(),
         AnySyncTimelineEvent::MessageLike(M::PollStart(_)) => "Poll".to_owned(),
+        // a live location share: its start, stop and positions, never the place
+        AnySyncTimelineEvent::MessageLike(M::Beacon(_)) | AnySyncTimelineEvent::State(S::BeaconInfo(_)) => "Live location".to_owned(),
         AnySyncTimelineEvent::State(S::RoomMember(_)) => "Membership changed".to_owned(),
         AnySyncTimelineEvent::State(S::RoomTopic(_)) => "Topic changed".to_owned(),
         AnySyncTimelineEvent::State(S::RoomName(_)) => "Room renamed".to_owned(),
@@ -393,6 +395,8 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "in_call": room.has_active_room_call(),
         "is_fav": room.is_favourite(),
         "is_low": room.is_low_priority(),
+        // the tags of one's own (m.tag u.*), without "u.", sorted
+        "tags": room.tags().await.ok().flatten().map(|t| crate::core::rooms::user_tag_names(&t)).unwrap_or_default(),
         "unread": ours.unread,
         // `unread` is at least this many: counted short of our receipt
         // (the room list shows "20+"; core/unread.rs)
@@ -844,9 +848,19 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                 }
                 MsgLikeKind::Redacted => put(o, "type", "redacted"),
                 MsgLikeKind::UnableToDecrypt(_) => put(o, "type", "utd"),
-                MsgLikeKind::LiveLocation(_) => {
+                MsgLikeKind::LiveLocation(share) => {
+                    // a place as the rows know it, plus the share's end and
+                    // whether it still runs (stopped, or its time up when
+                    // this row was made: the UI checks the end itself), and
+                    // the newest position and its time once one came
                     put(o, "type", "location");
                     put(o, "body", "Live location");
+                    put(o, "live_until", ms(share.ts()).saturating_add(share.timeout().as_millis().min(u64::MAX as u128) as u64));
+                    put(o, "live", share.is_live());
+                    if let Some(last) = share.latest_location() {
+                        put(o, "geo_uri", last.geo_uri());
+                        put(o, "located_at", ms(last.ts()));
+                    }
                 }
                 _ => put(o, "type", "unknown"),
             }
@@ -1177,6 +1191,41 @@ mod tests {
         assert!(shown_thread_summary(None).is_none());
         assert!(shown_thread_summary(Some(&summary(0))).is_none());
         assert_eq!(shown_thread_summary(Some(&summary(3))).map(|s| s.num_replies), Some(3));
+    }
+
+    /// A live location row: a place, with its end (start plus duration)
+    /// and whether it still runs; no position before one came. A stopped
+    /// share keeps its end and is not live.
+    /// Planted-bug: put the duration as the end, or `live` from the
+    /// content's flag alone (a share whose time is up would read as live).
+    #[test]
+    fn live_location_row() {
+        use matrix_sdk::ruma::events::beacon_info::BeaconInfoEventContent;
+        use matrix_sdk::ruma::MilliSecondsSinceUnixEpoch;
+        use matrix_sdk_ui::timeline::{LiveLocationState, MsgLikeContent, MsgLikeKind};
+        let row = |info: BeaconInfoEventContent| {
+            let content = TimelineItemContent::MsgLike(MsgLikeContent {
+                kind: MsgLikeKind::LiveLocation(LiveLocationState::new(info)),
+                in_reply_to: None,
+                thread_root: None,
+                thread_summary: None,
+            });
+            let mut o = Map::new();
+            content_json(&mut o, &content, &ReactionsByKeyBySender::default(), user_id!("@me:example.org"), (None, false));
+            o
+        };
+        let now = MilliSecondsSinceUnixEpoch::now();
+        let running = row(BeaconInfoEventContent::new(None, std::time::Duration::from_secs(900), true, Some(now)));
+        assert_eq!(running["type"], "location");
+        assert_eq!(running["live"], true);
+        assert_eq!(running["live_until"], u64::from(now.get()) + 900_000);
+        assert!(running.get("geo_uri").is_none());
+        let past = MilliSecondsSinceUnixEpoch(matrix_sdk::ruma::UInt::new(1_000_000).unwrap());
+        let over = row(BeaconInfoEventContent::new(None, std::time::Duration::from_secs(60), true, Some(past)));
+        assert_eq!(over["live"], false);
+        assert_eq!(over["live_until"], 1_060_000u64);
+        let stopped = row(BeaconInfoEventContent::new(None, std::time::Duration::from_secs(900), false, Some(now)));
+        assert_eq!(stopped["live"], false);
     }
 
     /// The time line's checks: a sent message stays our local echo until
@@ -1560,6 +1609,14 @@ mod tests {
         assert_eq!(event_preview(&topic).as_deref(), Some("Topic changed"));
         let name = base("m.room.name", json!({"name": "n"}), true);
         assert_eq!(event_preview(&name).as_deref(), Some("Room renamed"));
+        // a live location share's start and its positions: words, never the place
+        // (planted-bug: leave Beacon out, the list's line went blank)
+        let mut start = json!({"type": "org.matrix.msc3672.beacon_info", "event_id": "$e", "sender": "@a:s", "origin_server_ts": 1,
+            "state_key": "@a:s", "content": {"live": true, "timeout": 900000, "org.matrix.msc3488.ts": 1}});
+        assert_eq!(event_preview(&event(start.take())).as_deref(), Some("Live location"));
+        let beacon = base("org.matrix.msc3672.beacon", json!({"m.relates_to": {"rel_type": "m.reference", "event_id": "$s"},
+            "org.matrix.msc3488.location": {"uri": "geo:1.000000,2.000000"}, "org.matrix.msc3488.ts": 2}), false);
+        assert_eq!(event_preview(&beacon).as_deref(), Some("Live location"));
         let reaction = base("m.reaction", json!({"m.relates_to": {"rel_type": "m.annotation", "event_id": "$x", "key": "👍"}}), false);
         assert_eq!(event_preview(&reaction), None);
         // a redacted message has no text to show

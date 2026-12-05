@@ -45,6 +45,10 @@ private slots:
         QTest::newRow("short token") << "openid token: abc123def456ghi789jkl012" << "openid token: [cut]";
         QTest::newRow("word token") << "the token expired, logging in again" << "the token expired, logging in again";
         QTest::newRow("bearer") << "Authorization: Bearer syt_YWxpY2U_abcdef_123 sent" << "Authorization: Bearer [cut] sent";
+        // a place's numbers (planted-bug: leave the geo: step out)
+        QTest::newRow("geo") << "open geo:12.345678,-98.765432;u=12 failed" << "open geo:[cut] failed";
+        QTest::newRow("geo upper") << "row GEO:1.5,2.5" << "row GEO:[cut]";
+        QTest::newRow("geo empty") << "a geo: without numbers" << "a geo: without numbers";
     }
     void redact()
     {

@@ -332,7 +332,8 @@ and a message's long-press menu can be put in your own order.
   "My picture in this room" (for that room only), and "Delete my
   messages" (off, or after 1 day, 1 week or 1 month: your own messages
   there once they are that old, while Rustrx runs). People you invite can
-  read the room's earlier encrypted messages where its history is shared.
+  read the room's earlier encrypted messages where its history is shared;
+  the invitation says so, or that they cannot.
   Its pulley starts with "Direct call (Matrix VoIP)" in a direct chat,
   then "Group call (Element Call)"; leaving the room or space is
   a button at the end of the page. Moderation as the room's power levels

@@ -251,6 +251,9 @@ class Rustrx : public QObject, protected QDBusContext
     // room_id), "" for none; its name for the menu (RoomLists)
     Q_PROPERTY(QString spaceFilter READ spaceFilter WRITE setSpaceFilter NOTIFY roomFilterChanged)
     Q_PROPERTY(QString spaceFilterName READ spaceFilterName NOTIFY roomFilterChanged)
+    // the filter by tag (RoomLists::tagFilter) and the tags to offer
+    Q_PROPERTY(QString tagFilter READ tagFilter WRITE setTagFilter NOTIFY roomFilterChanged)
+    Q_PROPERTY(QStringList tagNames READ tagNames NOTIFY roomFilterChanged)
     // notifications with the app closed: a stand-in, started with the session
     // and when the app is closed, wakes every few minutes
     Q_PROPERTY(bool background READ background WRITE setBackground NOTIFY settingsChanged)
@@ -423,6 +426,9 @@ public:
     QString spaceFilter() const;
     void setSpaceFilter(const QString &key);
     QString spaceFilterName() const;
+    QString tagFilter() const;
+    void setTagFilter(const QString &tag);
+    QStringList tagNames() const;
     bool background() const;
     void standInLeaveForPush();
     void setBackground(bool on);
@@ -709,6 +715,9 @@ signals:
     void roomSearchResults(const QVariantMap &results);
     // messages found across rooms, one account's answer (search_messages)
     void messageSearch(const QVariantMap &answer);
+    // a live location share of ours: started, a position sent or not, over
+    // ("live_location": room_id, live, until, sent, reason)
+    void liveLocation(int account, const QVariantMap &state);
     // a room's permissions and settings (RoomInfoPage and the moderation pages)
     void roomSettings(const QVariantMap &settings);
     void roomUpgraded(const QString &roomId, const QString &replacement);

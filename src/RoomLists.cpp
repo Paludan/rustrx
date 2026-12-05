@@ -96,6 +96,34 @@ void RoomLists::setSpaceFilter(const QString &key)
     distributeRooms();
 }
 
+void RoomLists::setTagFilter(const QString &tag)
+{
+    const QString t = m_tagNames.contains(tag) ? tag : QString();
+    if (t == m_tagFilter)
+        return;
+    m_tagFilter = t;
+    emit tagFilterChanged();
+    distributeRooms();
+}
+
+bool RoomLists::updateTagNames()
+{
+    QSet<QString> all;
+    for (auto it = m_rows.constBegin(); it != m_rows.constEnd(); ++it)
+        for (const QString &t : it->tags)
+            all.insert(t);
+    QStringList names = all.toList();
+    // only when a row's tags changed: a collator of its own (the tabs'
+    // name order keeps its settings)
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(names.begin(), names.end(), [&collator](const QString &a, const QString &b) { return collator.compare(a, b) < 0; });
+    if (names == m_tagNames)
+        return false;
+    m_tagNames = names;
+    return true;
+}
+
 QSet<QString> RoomLists::spaceKeys(const QString &space, const QHash<QString, QVariantMap> &spaces)
 {
     // the edges, by row key: a space to its children, and a parent to a
@@ -292,6 +320,7 @@ void RoomLists::readRow(Row &r) const
     r.badgeFloor = badgeFloor(m);
     r.highlights = m.value(QStringLiteral("highlights")).toInt();
     r.name = m.value(QStringLiteral("name")).toString();
+    r.tags = m.value(QStringLiteral("tags")).toStringList();
     // the search in the filter menu: only rooms whose name or address
     // contains it (the unread counts still count every room)
     r.shown = m_roomFilter.isEmpty() || r.name.contains(m_roomFilter, Qt::CaseInsensitive)
@@ -302,6 +331,9 @@ void RoomLists::readRow(Row &r) const
         const QString uid = m.value(QStringLiteral("uid")).toString();
         r.shown = m_spaceKeys.contains(uid.isEmpty() ? r.id : uid);
     }
+    // the filter by tag, the same way
+    if (r.shown && !m_tagFilter.isEmpty() && !r.invited)
+        r.shown = r.tags.contains(m_tagFilter);
 }
 
 uint RoomLists::tabsOf(const Row &r) const
@@ -772,6 +804,21 @@ void RoomLists::takeRows(const QVariantList &kept, const QVector<QString> &keys,
             }
         }
     }
+    // the tags: a row that came, went or changed its own may change the
+    // names offered; the filter's tag on no row any more ends the filter
+    bool tagsMoved = false;
+    for (const Row &r : gone)
+        tagsMoved = tagsMoved || !r.tags.isEmpty();
+    for (int i = 0; i < touched.size() && !tagsMoved; ++i)
+        tagsMoved = old.at(i).tags != m_rows.value(touched.at(i)).tags;
+    if (tagsMoved && updateTagNames()) {
+        m_pendingSignals.append([this]() { emit tagNamesChanged(); });
+        if (!m_tagFilter.isEmpty() && !m_tagNames.contains(m_tagFilter)) {
+            m_tagFilter.clear();
+            spacesMoved = true;
+            m_pendingSignals.append([this]() { emit tagFilterChanged(); });
+        }
+    }
     m_lastFull = full || !inOrder || !m_placed || spacesMoved || touched.size() + gone.size() > touchedMax(keys.size());
     if (m_lastFull)
         distributeRooms();
@@ -1188,6 +1235,14 @@ void RoomLists::clear()
         m_spaceFilter.clear();
         m_spaceKeys.clear();
         emit spaceFilterChanged();
+    }
+    if (!m_tagFilter.isEmpty()) {
+        m_tagFilter.clear();
+        emit tagFilterChanged();
+    }
+    if (!m_tagNames.isEmpty()) {
+        m_tagNames.clear();
+        emit tagNamesChanged();
     }
     m_knocks.clear();
     m_knocksNotified.clear();

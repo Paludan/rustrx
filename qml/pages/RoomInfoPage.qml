@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
+import "../history-share.js" as HistoryShare
 
 // The room behind the conversation, attached to the right of RoomPage:
 // name and topic, alias, encryption, the members, and in the pulley an
@@ -688,6 +689,15 @@ Page {
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_low_priority", room_id: roomId, value: !checked })
             }
+            // the room's own tags, to filter the room list by (0.9)
+            LinkRow {
+                visible: !page.isSpace
+                //: room settings: opens the room's own tags; the room list's filter menu filters by them
+                //% "Tags"
+                text: qsTrId("rustrx-la-room-tags")
+                description: (info.tags || []).join(", ")
+                onClicked: pageStack.push(Qt.resolvedUrl("RoomTagsPage.qml"), { roomId: page.roomId })
+            }
             // whether a call here rings or comes as a quiet notification
             TextSwitch {
                 visible: !page.isSpace
@@ -1002,6 +1012,20 @@ Page {
                         EnterKey.enabled: dialog.canAccept
                         EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                         EnterKey.onClicked: dialog.accept()
+                    }
+                    // what the invitation hands over of an encrypted room's
+                    // earlier messages (MSC4268, history-share.js)
+                    Note {
+                        kind: "footnote"
+                        readonly property string shares: HistoryShare.inviteShares(info.encrypted, page.settings.history_visibility)
+                        text: shares === "keys"
+                              //: invitation dialog, encrypted room whose history is for members: the keys to earlier messages go with the invitation
+                              //% "They can read the earlier messages too: the keys go with the invitation."
+                              ? qsTrId("rustrx-la-invite-history-keys")
+                              : shares === "none"
+                              //: invitation dialog, encrypted room whose history members see only from their invitation or join on
+                              //% "They cannot read the earlier messages."
+                              ? qsTrId("rustrx-la-invite-history-none") : ""
                     }
                     SectionHeader {
                         visible: dialog.ownAccounts.length > 0

@@ -20,6 +20,7 @@ import QtMultimedia 5.6
 import Sailfish.Silica 1.0
 import "../code-blocks.js" as CodeBlocks
 import "../linkpreview.js" as LinkPreview
+import "../live-share.js" as Live
 import "../markup.js" as Markup
 import "../message-details.js" as Details
 import "../menu-order.js" as MenuOrder
@@ -979,7 +980,7 @@ ListItem {
                                 Icon {
                                     sourceSize.width: width
                                     sourceSize.height: height
-                                    source: "image://theme/icon-m-location"
+                                    source: model.live_until ? "image://theme/icon-m-gps" : "image://theme/icon-m-location"
                                     color: mainColor
                                 }
                             }
@@ -1020,9 +1021,25 @@ ListItem {
                                     var size = model.size ? " (" + Format.formatFileSize(model.size) + ")" : ""
                                     return (model.filename || model.body || "") + size
                                 }
+                                // a live location: whether it runs and until when,
+                                // then its newest position as a place's
+                                if (msgType === "location" && model.live_until) {
+                                    var livePlace = Markup.placeText(model.geo_uri)
+                                    var liveState = Live.running(model.live, model.live_until, app.now)
+                                            //: a live location share in the chat; %1 the time it ends, e.g. 14:30
+                                            //% "Live location until %1"
+                                            ? qsTrId("rustrx-la-live-row-until").arg(Format.formatDate(new Date(model.live_until), Formatter.TimeValue))
+                                            //% "Live location ended"
+                                            : qsTrId("rustrx-la-live-row-ended")
+                                    var liveNext = livePlace
+                                            ? livePlace + "\n" + qsTrId("rustrx-la-location-open")
+                                            //: a live location share that has sent no position yet
+                                            //% "No position yet"
+                                            : qsTrId("rustrx-la-live-row-none")
+                                    return liveState + (livePlace || (Live.running(model.live, model.live_until, app.now)) ? "\n" + liveNext : "")
+                                }
                                 // a place: its coordinates, not the event's text (a
-                                // client's own words around the geo: URI); a live
-                                // location has no URI and keeps its text
+                                // client's own words around the geo: URI)
                                 //: a shared location, tap opens it in a maps app
                                 //% "Location (tap to open)"
                                 if (msgType === "location") return (Markup.placeText(model.geo_uri) || model.body || "") + "\n" + qsTrId("rustrx-la-location-open")

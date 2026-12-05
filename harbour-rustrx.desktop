@@ -27,7 +27,8 @@ X-Share-Methods=room;
 # Microphone to record voice messages; RemovableMedia for files on a memory
 # card (the pickers list them, and without it the app could not read them);
 # Location to send where one is (the position is read only while that page
-# is open).
+# is open, or while a live location share runs, until it ends or Rustrx
+# closes).
 OrganizationName=net.mowerk
 ApplicationName=harbour-rustrx
 Permissions=Internet;Pictures;Videos;Music;Documents;Downloads;RemovableMedia;MediaIndexing;Camera;Audio;Microphone;Secrets;WebView;UnifiedPush;Location

@@ -114,6 +114,8 @@ pub(crate) const THREAD_FILL: u16 = 50;
 pub(crate) const ROOM_LIST_TIMELINE_LIMIT: u32 = 20;
 /// Rooms asked from the public directory per search.
 pub(crate) const SEARCH_ROOMS_LIMIT: u32 = 20;
+/// A room tag's name with its "u." at most (the spec's limit for m.tag keys).
+pub(crate) const MAX_TAG_BYTES: usize = 255;
 /// Names asked at once for the list of who reacted (one message's
 /// reactions; a key with more people than that shows the rest by id).
 pub(crate) const MEMBER_NAMES_MAX: usize = 500;

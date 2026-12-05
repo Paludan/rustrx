@@ -373,6 +373,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     connect(m_merged, &RoomLists::settingsChanged, this, [this]() { if (m_mergedView) emit settingsChanged(); });
     connect(m_merged, &RoomLists::roomFilterChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
     connect(m_merged, &RoomLists::spaceFilterChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
+    connect(m_merged, &RoomLists::tagFilterChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
+    connect(m_merged, &RoomLists::tagNamesChanged, this, [this]() { if (m_mergedView) emit roomFilterChanged(); });
     connect(m_merged, &RoomLists::unreadChanged, this, [this]() { if (m_mergedView) emit unreadChanged(); });
     m_allTargets = new RoomModel(this);
     connect(this, &Rustrx::accountsChanged, this, &Rustrx::updateAccountMarks);
@@ -896,8 +898,10 @@ void Rustrx::setMergedView(bool on)
 {
     if (on == m_mergedView)
         return;
-    // the filter by space names a row of the list being left
+    // the filter by space names a row of the list being left; the tag
+    // filter goes with it, as both filters do
     shownLists()->setSpaceFilter(QString());
+    shownLists()->setTagFilter(QString());
     m_mergedView = on;
     m_settings.setValue(QLatin1String(Keys::kMergedView), on);
     qInfo() << "accounts: merged view" << on;
@@ -988,6 +992,9 @@ void Rustrx::setRoomFilter(const QString &text) { shownLists()->setRoomFilter(te
 QString Rustrx::spaceFilter() const { return shownLists()->spaceFilter(); }
 void Rustrx::setSpaceFilter(const QString &key) { shownLists()->setSpaceFilter(key); }
 QString Rustrx::spaceFilterName() const { return shownLists()->spaceFilterName(); }
+QString Rustrx::tagFilter() const { return shownLists()->tagFilter(); }
+void Rustrx::setTagFilter(const QString &tag) { shownLists()->setTagFilter(tag); }
+QStringList Rustrx::tagNames() const { return shownLists()->tagNames(); }
 QVariantMap Rustrx::roomInfo(const QString &roomId) const { return m_cur->lists->roomInfo(roomId); }
 QVariantMap Rustrx::firstUnread() const
 {
@@ -1233,7 +1240,7 @@ QString Rustrx::dev(const QString &json)
         const QHash<QString, QVariantMap> &byId = m_cur->lists->roomsById();
         for (auto it = byId.cbegin(); it != byId.cend(); ++it) {
             QJsonObject r;
-            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "unread_floor", "marked_unread", "notifications", "notifications_floor", "state" })
+            for (const char *key : { "room_id", "name", "is_dm", "encrypted", "unread", "unread_floor", "marked_unread", "notifications", "notifications_floor", "state", "tags" })
                 r[key] = QJsonValue::fromVariant(it.value().value(key));
             rooms.append(r);
         }
@@ -1294,7 +1301,8 @@ void Rustrx::commandTo(int key, const QVariantMap &cmd)
                                        QStringLiteral("fetch_emote"), QStringLiteral("save_draft"),
                                        QStringLiteral("image_packs"), QStringLiteral("url_preview"),
                                        QStringLiteral("media_more"), QStringLiteral("room_settings"),
-                                       QStringLiteral("get_presence"), QStringLiteral("set_presence") };
+                                       QStringLiteral("get_presence"), QStringLiteral("set_presence"),
+                                       QStringLiteral("live_location_beacon") };
     const QString command = cmd.value("cmd").toString();
     if (rc)
         qWarning().noquote() << "command" << command << "account" << key << "rc" << rc;
@@ -1837,6 +1845,12 @@ void Rustrx::handleEvent(const QVariantMap &ev)
     // every account's: a person is the same in each
     if (type == QLatin1String("presence")) {
         m_presence->take(ev);
+        return;
+    }
+    // every account's: our own live location share, from whichever account
+    // runs it (no position in it, nor in the log)
+    if (type == QLatin1String("live_location")) {
+        emit liveLocation(a->key, ev);
         return;
     }
     // every account's: the search across rooms asks each one in the merged
@@ -2414,6 +2428,8 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     connect(lists, &RoomLists::settingsChanged, this, [this, a]() { if (a == m_cur) emit settingsChanged(); });
     connect(lists, &RoomLists::roomFilterChanged, this, [this, a]() { if (a == m_cur) emit roomFilterChanged(); });
     connect(lists, &RoomLists::spaceFilterChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
+    connect(lists, &RoomLists::tagFilterChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
+    connect(lists, &RoomLists::tagNamesChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
     connect(lists, &RoomLists::unreadChanged, this, [this, a]() {
         if (a == m_cur)
             emit unreadChanged();
@@ -2570,6 +2586,7 @@ bool Rustrx::switchAccount(int key)
     // the filter by space is the account's being left (another's spaces
     // next); the merged view's stays, a room opened there switches too
     m_cur->lists->setSpaceFilter(QString());
+    m_cur->lists->setTagFilter(QString());
     m_cur = a;
     shownLists()->reloadSettings();
     m_settings.setValue(QLatin1String(Keys::kShownAccount), key);

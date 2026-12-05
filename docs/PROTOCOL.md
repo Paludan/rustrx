@@ -62,6 +62,9 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `notification_reply` | `room_id`, `body` (typed into a notification) | `reply_sent` once the server took it; `reply_failed` when it refused it, gave no answer within 20 seconds or anything failed before (never `error`): the message is taken back out of the queue and its text added to the room's draft (`draft`) |
 | `send_sticker` | `room_id`, `mxc`, `body`, `info?`, `thread_root?` | `timeline` |
 | `send_location` | `room_id`, `latitude`, `longitude` (degrees), `accuracy?` (metres), `body` (the text for clients without maps; when empty "Location: " and the coordinates, e.g. "Location: 51.198100, 6.685040"), `thread_root?` | `timeline` (an m.location of the sender's own place, m.self) |
+| `live_location_start` | `room_id`, `duration_ms` (1 minute to 8 hours) | `live_location` (`live` true, `until`): our beacon_info (MSC3489/MSC3672), live, sent as the room's state for our user; a share of ours there before is replaced. Refused (`error`) by a room whose power levels keep us from that state event |
+| `live_location_beacon` | `room_id`, `latitude`, `longitude` (degrees), `accuracy?` (metres), `fixed_at?` (when the fix was made, ms since the epoch: the beacon's time; the time of sending when missing or in the future) | `live_location`, never `error`: `sent` true or false (a beacon event related to the share's beacon_info, through the room, not the timeline's send queue; never logged); or `live` false when the share is over: its time is up (the stop is sent, `reason` `ended`), the room's own beacon_info of ours is newer or stopped (another device, `elsewhere`), or this process started none there (`none`) |
+| `live_location_stop` | `room_id` | `live_location` (`live` false, `reason` `stopped`): the share's beacon_info again with live false (other clients match it to the start by its fields); a share an earlier run started is stopped through the room's state. A stop the server refused keeps the share (`error`). The core also stops every share at quit and at logout |
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
 | `close_thread` | | |
 | `retry_send` | `room_id`, `txn_id` (a message the server did not take) | `timeline` |
@@ -121,6 +124,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call), `enabled` | `account_notifications` |
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
+| `set_room_tag` | `room_id`, `tag` (the name without "u."; trimmed, not empty, at most 253 bytes), `value?` (true; false takes it off) | `rooms` (the row's `tags`, once synced); `error` on a bad name |
 | `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
 | `auto_save_config` | `on`, `since` (ms), `autoload` (`always`, `private`, `never`), `max_bytes`, `staging_dir` ("Save received media" and when it went on, the media autoload setting, the largest file saved, the UI's private staging folder; per login, nothing is saved before it came, auto_save.rs) | none |
 | `get_auto_save` / `set_auto_save` | `room_id` / `room_id`, `mode` (`default`, `save`, `never`: a room's own choice for saving received media, from now on; kept on this device) | `auto_save` |
@@ -138,7 +142,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_room_name` / `set_room_topic` | `room_id`, `name` / `topic` | `rooms` |
 | `invite` | `room_id`, `user_id` | |
 | `search` | `term` | `search_results` |
-| `search_rooms` | `term`, `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`) | `room_search_results` |
+| `search_rooms` | `term` (blank: the directory's biggest rooms, to look through), `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`, and so is a named server's directory that could not be searched) | `room_search_results` |
 | `search_messages` | `term`, `ask` (a number the answers carry), `next_batch?` (the server's next page only) | `message_search` (from the phone, then with the server; never `error`) |
 | `set_room_avatar` | `room_id`, `path`, `w?`, `h?` (a prepared picture) | `rooms` (through the sync) |
 | `own_room_profile` | `room_id` | `own_room_profile` |
@@ -294,6 +298,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `log_posted` | `room_id`, `event_id` (`post_log`'s file, sent) |
 | `dm_ready` | `room_id`, `user_id` |
 | `room_search_results` | `term`, `server`, `rooms`: `{room_id, name, alias, topic, member_count, avatar_mxc, is_space, joined}` |
+| `live_location` | `room_id`, `live`; with `live` true `until` (the end, ms since the epoch) and, after a position, `sent`; with `live` false `reason` (`stopped`, `ended`, `elsewhere`, `none`). Never a position |
 | `message_search` | `ask`, `source` (`device`: the phone's event cache; `server`: the merged list, the phone's and /search's, each event once, newest first; `server_more`: a later page's new hits), `hits`: `{room_id, room_name, event_id, sender, sender_name, ts, body}` (an edited message under its own id with its newest text; `body` at most 2000 characters), `rooms` (with `device`: rooms read), `next_batch` (null: no more), `failed` (the server did not search) |
 | `search_results` | `term`, `users`: `{user_id, name}`, `rooms`: `{room_id, name, alias, topic, member_count, joined}` |
 | `verification` | `flow_id`, `state`, `other_user`, `we_started`, `self_verification`; `requested` and `ready` add `other_device`, `other_device_name`, `ready` adds `qr_show` (they can scan this device's code) and `qr_scan` (they can show one to scan; with neither, the requester starts the emoji at once), `requested` from another person adds `requested` from another person `other_user_name` (their profile name, if it came within 5 s) |
@@ -343,7 +348,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 
 ### Room object
 `room_id`, `name`, `topic`, `alias`, `avatar_path` (a cached file), `avatar_v`, `has_avatar`,
-`state` (`joined`, `invited`), `is_dm`, `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `encrypted`,
+`state` (`joined`, `invited`), `is_dm`, `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `tags` (the room's tags of one's own, m.tag `u.*`, without the `u.`, sorted; the room filter by tag), `encrypted`,
 `unread` (counted from our read receipt over the events in memory as the SDK counts them, core/src/core/unread.rs: exact while the receipt is in memory and kept when the SDK unloads it, the last count plus what came since; short of the receipt the highest floor known, which never falls back when the room is closed: the SDK 0.20 count then fell to the messages of its last chunk), `unread_floor` (true when `unread` is above 0 and only a floor: the SDK's count without our receipt, which was not among the events in memory when the count began, so it counted every message there (a stored count after a start, higher than that, is not one); false once the receipt is in memory, and kept false when the SDK unloads it; the room list and the cover show the number as "20+"), `notifications_floor` (the same for `notifications` where that number is ours, higher than the server's: a room set to all messages shows it), `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights` (the server's, or ours counted the same way when higher), `inbox` (the room's unread mentions for the inbox, newest first, each `event_id`, `sender`, `name`, `ts`, `preview` (at most 100 characters, the first line that is not a reply's quote): what the push rules highlight among others' messages, collected over the event cache, so encrypted rooms too; kept in `inbox.json` across a restart; core/src/core/inbox.rs), `ts` (last activity, ms), `latest_event_id`,
 `preview`, `preview_sender`, `preview_sender_avatar` (in a group, the cached picture of
 the latest message's sender, a file per picture shared by every room; null until the core has
@@ -407,7 +412,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `text`, `notice`, `emote` (`body`, `html`; a `text` of a msgtype outside the spec's also `msgtype`: Element's six chat effects, e.g. `nic.custom.confetti`, the only custom msgtypes the timeline keeps as rows (`row_filter`), which the UI plays: qml/effects.js), `image`, `video`, `audio`, `file`
 (`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters; an `audio`
 recorded as a voice message `voice`: true),
-`sticker`, `location` (`geo_uri`), `poll` (`body` the question, `answers`:
+`sticker`, `location` (`geo_uri`; a live location share (MSC3489) also `live_until`, its end in ms since the epoch, `live`, false once stopped or its time was up when the row was made, and with its newest position `geo_uri` and `located_at`, that position's time; no `geo_uri` before the first), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
 `membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).
 

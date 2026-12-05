@@ -249,6 +249,8 @@ pub(crate) struct Core {
     /// the newest search across rooms (message_search.rs): an older one's
     /// scan of the phone's rooms stops
     search_ask: std::sync::atomic::AtomicU64,
+    /// the live location shares this process started, per room (location.rs)
+    live_shares: std::sync::Mutex<HashMap<OwnedRoomId, location::OwnShare>>,
 }
 
 mod account;
@@ -271,7 +273,7 @@ mod polls;
 mod presence;
 mod push;
 mod qrlink;
-mod rooms;
+pub(crate) mod rooms;
 mod session;
 mod session_file;
 mod spaces;
@@ -300,7 +302,8 @@ impl Core {
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),
-               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0) }
+               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0),
+               live_shares: std::sync::Mutex::new(HashMap::new()) }
     }
 
     #[cfg(test)]

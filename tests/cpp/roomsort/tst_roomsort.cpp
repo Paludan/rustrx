@@ -932,6 +932,62 @@ private slots:
         QCOMPARE(l.lists->spaceFilter(), QString());
     }
 
+    // The filter by tag (m.tag u.*, 0.9): only the rooms that carry it,
+    // and invitations; the names offered are every row's tags, sorted
+    // without regard to case; it goes with the space filter; a tag no row
+    // carries any more ends the filter, and so does logging out.
+    // Planted-bugs: drop the invited exception; keep m_tagFilter when its
+    // last room loses the tag; skip updateTagNames for a changed row.
+    void tagFilterShowsTaggedRooms()
+    {
+        Lists l(dir("tags"), { QString(), QVariant(), QVariant() });
+        const QVariantList rooms {
+            room("!s", { { "is_space", true }, { "child_ids", QStringList({ "!a", "!b" }) } }),
+            room("!a", { { "tags", QStringList({ "work" }) } }),
+            room("!b", { { "tags", QStringList({ "Family", "work" }) } }),
+            room("!c", { { "tags", QStringList({ "Family" }) } }),
+            room("!d"),
+            room("!inv", { { "state", "invited" } }),
+        };
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b", "!c", "!d" }));
+        QCOMPARE(l.lists->tagNames(), QStringList({ "Family", "work" }));
+        int told = 0, names = 0;
+        QObject::connect(l.lists.get(), &RoomLists::tagFilterChanged, [&]() { ++told; });
+        QObject::connect(l.lists.get(), &RoomLists::tagNamesChanged, [&]() { ++names; });
+        l.lists->setTagFilter("work");
+        QCOMPARE(told, 1);
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b" }));
+        // with the space filter: both
+        l.lists->setSpaceFilter("!s");
+        l.lists->setTagFilter("Family");
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!b" }));
+        l.lists->setSpaceFilter(QString());
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!b", "!c" }));
+        // a tag no row has is no filter
+        l.lists->setTagFilter("nope");
+        QCOMPARE(l.lists->tagFilter(), QString());
+        QCOMPARE(names, 0);
+        // a tag put on a room shows it at the next update, and is offered
+        l.lists->setTagFilter("work");
+        QVariantList more = rooms;
+        more[4] = room("!d", { { "tags", QStringList({ "work", "Zebra" }) } });
+        QCOMPARE(l.all(more), QStringList({ "!inv", "!a", "!b", "!d" }));
+        QCOMPARE(l.lists->tagNames(), QStringList({ "Family", "work", "Zebra" }));
+        QCOMPARE(names, 1);
+        // the last room loses the tag: the filter ends and says so
+        told = 0;
+        const QVariantList untagged { room("!a"), room("!b", { { "tags", QStringList({ "Family" }) } }), room("!d") };
+        QCOMPARE(l.all(untagged), QStringList({ "!a", "!b", "!d" }));
+        QCOMPARE(l.lists->tagFilter(), QString());
+        QCOMPARE(l.lists->tagNames(), QStringList({ "Family" }));
+        QCOMPARE(told, 1);
+        // logged out: no filter, no names
+        l.lists->setTagFilter("Family");
+        l.lists->clear();
+        QCOMPARE(l.lists->tagFilter(), QString());
+        QCOMPARE(l.lists->tagNames(), QStringList());
+    }
+
     // The merged view keys rows by account: a space of one account filters
     // that account's rows only, though another shares the room id.
     // Planted-bug: match by room id instead of the row key.

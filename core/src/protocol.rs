@@ -105,6 +105,15 @@ pub(crate) enum Command {
     /// Where one is (m.location, m.self): the position in degrees, its
     /// accuracy in metres, and the text for clients without maps
     SendLocation { room_id: String, latitude: f64, longitude: f64, accuracy: Option<f64>, body: String, thread_root: Option<String> },
+    /// Live location (MSC3489): a share of where one is for `duration_ms`
+    /// (1 minute to 8 hours); answered by "live_location"
+    LiveLocationStart { room_id: String, duration_ms: u64 },
+    /// One position of the running share; never an "error", always
+    /// "live_location" (sent, or the share is over)
+    /// (`fixed_at`: when the fix was made, ms since the epoch: the beacon's time)
+    LiveLocationBeacon { room_id: String, latitude: f64, longitude: f64, accuracy: Option<f64>, fixed_at: Option<u64> },
+    /// Ends our share in the room; "live_location" live false
+    LiveLocationStop { room_id: String },
     /// A thread's timeline beside the room's; answered by "thread_timeline".
     OpenThread { room_id: String, thread_root: String },
     CloseThread,
@@ -279,6 +288,9 @@ pub(crate) enum Command {
     RemoveKeyword { keyword: String },
     SetFavourite { room_id: String, value: Option<bool> },
     SetLowPriority { room_id: String, value: Option<bool> },
+    /// A tag of one's own on the room (m.tag "u.<tag>"): on, or off with
+    /// value false. Answered by the room's row (`tags`) once it syncs.
+    SetRoomTag { room_id: String, tag: String, value: Option<bool> },
     /// "Ring me in this room": whether a call there rings (call.rs, kept
     /// on this device); both answered by "room_ring".
     GetRoomRing { room_id: String },
@@ -384,7 +396,9 @@ pub(crate) enum Command {
     /// Users and public rooms; answered by "search_results".
     Search { term: String },
     /// Public rooms and spaces in one server's directory (the own one when
-    /// none is named), by part of a name or address: "room_search_results".
+    /// none is named), by part of a name or address, its biggest with a
+    /// blank term: "room_search_results". A named server's that fails is
+    /// an "error".
     SearchRooms { term: String, server: Option<String> },
     /// Messages in all joined rooms, by the words of `term`: the phone's
     /// (event cache) and the server's (/search); answered by
@@ -606,6 +620,7 @@ mod tests {
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel", "restore", "set_classic_sync", "logout",
         "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
+        "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "open_media", "media_more", "close_media",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
@@ -613,7 +628,7 @@ mod tests {
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
-        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority",
+        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority", "set_room_tag",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
         "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
         "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "room_link",
@@ -637,7 +652,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 248;
+    const REQUIRED_FIELDS: usize = 256;
 
 
     /// The names serde knows, from its own error for an unknown tag

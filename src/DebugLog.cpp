@@ -88,7 +88,8 @@ QString DebugLog::redact(const QString &line)
     const bool url = line.contains(QLatin1String("://"));
     const bool token = line.contains(QLatin1String("token"), Qt::CaseInsensitive);
     const bool bearer = line.contains(QLatin1String("Bearer"), Qt::CaseInsensitive);
-    if (!url && !token && !bearer)
+    const bool place = line.contains(QLatin1String("geo:"), Qt::CaseInsensitive);
+    if (!url && !token && !bearer && !place)
         return line;
     QString out = line;
     if (url) {
@@ -111,6 +112,12 @@ QString DebugLog::redact(const QString &line)
         static const QRegularExpression auth(QStringLiteral("\\b(Bearer\\s+)(?!\\[cut\\])[^\\s\"',;)}\\]]+"),
                                              QRegularExpression::CaseInsensitiveOption);
         out.replace(auth, QStringLiteral("\\1[cut]"));
+    }
+    if (place) {
+        // a place's coordinates (a location's geo: URI), never in the log
+        static const QRegularExpression geo(QStringLiteral("\\b(geo:)(?!\\[cut\\])[0-9a-z.,;=%+-]+"),
+                                            QRegularExpression::CaseInsensitiveOption);
+        out.replace(geo, QStringLiteral("\\1[cut]"));
     }
     return out;
 }

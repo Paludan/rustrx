@@ -112,6 +112,11 @@ impl Core {
             SendLocation { room_id, latitude, longitude, accuracy, body, thread_root } => {
                 self.send_location(&room_id, latitude, longitude, accuracy, &body, given(&thread_root)).await
             }
+            LiveLocationStart { room_id, duration_ms } => self.live_location_start(&room_id, duration_ms).await,
+            LiveLocationBeacon { room_id, latitude, longitude, accuracy, fixed_at } => {
+                self.live_location_beacon(&room_id, latitude, longitude, accuracy, fixed_at).await
+            }
+            LiveLocationStop { room_id } => self.live_location_end(&room_id, "stopped").await,
             OpenThread { room_id, thread_root } => self.open_thread(&room_id, &thread_root).await,
             SaveDraft { room_id, text, thread_root } => self.save_draft(&room_id, &text, thread_root.as_deref()).await,
             RetrySend { room_id, txn_id } => self.retry_send(&room_id, &txn_id).await,
@@ -220,6 +225,7 @@ impl Core {
             RemoveKeyword { keyword } => self.remove_keyword(&keyword).await,
             SetFavourite { room_id, value } => self.set_favourite(&room_id, value.unwrap_or(true)).await,
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
+            SetRoomTag { room_id, tag, value } => self.set_room_tag(&room_id, &tag, value.unwrap_or(true)).await,
             GetRoomRing { room_id } => self.room_ring(&room_id).await,
             SetRoomRing { room_id, value } => self.set_room_ring(&room_id, value).await,
             GetAutoDelete { room_id } => self.auto_delete(&room_id).await,

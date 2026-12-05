@@ -14,6 +14,8 @@
 //!   value of a JSON `"body"` or `"formatted_body"`
 //! - a path in the user's files (`/home/...`, `/run/media/...`): a file's
 //!   name is the user's text (an upload that cannot be read names it)
+//! - a place's coordinates after `geo:` (a location or live location
+//!   event that an error or serde echoes)
 
 const REDACTED: &str = "[redacted]";
 
@@ -40,7 +42,37 @@ pub(crate) fn redact(line: &str) -> String {
     let line = mask_secrets(&line);
     let line = mask_quoted(&line);
     let line = cut_user_paths(&line);
+    let line = cut_places(&line);
     cap_messages(&line)
+}
+
+/// `geo:52.5,13.4;u=12` becomes `geo:[redacted]`: the run of a geo URI's
+/// characters after it, any case.
+fn cut_places(s: &str) -> String {
+    if !s.to_ascii_lowercase().contains("geo:") {
+        return s.to_owned();
+    }
+    let lower = s.to_ascii_lowercase();
+    let mut out = String::with_capacity(s.len());
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("geo:") {
+        let start = at + found + 4;
+        out.push_str(&s[at..start]);
+        let end = s[start..]
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "-+.,;=%".contains(c)))
+            .map_or(s.len(), |e| start + e);
+        if s[start..].starts_with(REDACTED) {
+            out.push_str(REDACTED);
+            at = start + REDACTED.len();
+        } else {
+            if end > start {
+                out.push_str(REDACTED);
+            }
+            at = end;
+        }
+    }
+    out.push_str(&s[at..]);
+    out
 }
 
 /// Where a path to the user's files starts: these, at the line's start or
@@ -295,6 +327,12 @@ mod tests {
         // a panic in a crate keeps its place (planted-bug: cut it as well)
         let panic = "ERROR rustrx: panic: at /home/mo/.cargo/registry/src/index.crates.io-x/rqrr-0.11.0/src/lib.rs:42: oops";
         assert_eq!(redact(panic), panic);
+        // a place's numbers go, wherever a geo: URI is echoed (planted-bug:
+        // leave cut_places out of redact)
+        assert_eq!(redact("WARN x: uri: \"geo:12.345678,-98.765432;u=12\" bad"), "WARN x: uri: \"geo:[redacted]\" bad");
+        assert_eq!(redact("x: GEO:1.5,2.5 and geo:3,4"), "x: GEO:[redacted] and geo:[redacted]");
+        assert_eq!(redact(&redact("x geo:1,2")), "x geo:[redacted]");
+        assert_eq!(redact("geography: geo: none"), "geography: geo: none");
         let url = "x: https://example.org/home/a and \"/media/PROBE\" end";
         assert_eq!(redact(url), "x: https://example.org/home/a and \"[path]\" end");
 

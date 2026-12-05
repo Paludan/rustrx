@@ -24,8 +24,10 @@ import "../components"
 // that (with an optional message). A private space may not give a preview;
 // joining and asking are offered all the same. Part of a name finds rooms
 // and spaces while typing, in the own server's public directory and in
-// matrix.org's (the biggest), or in another server's chosen under the
-// field; a tap takes one's address.
+// matrix.org's (the biggest), or in one server's chosen under the field
+// (the own, matrix.org, the last few typed or a new one); with no name the
+// chosen directories' biggest rooms are listed, to look through. A tap
+// takes one's address.
 Page {
     id: page
 
@@ -44,6 +46,8 @@ Page {
     // opened by a link from another app: looked up only at Look up, since
     // the lookup tells the room's server (audit IPC7)
     property bool lookFirst
+    // opened from Add room or contact: what was typed there, searched here
+    property string term
 
     // What only joining says: the user's own server named, the address
     // typed here, the search on this page; everything else in the app's
@@ -84,8 +88,48 @@ Page {
     // directory answers still out
     property int searching
     // the directory searched: "" the own server's and matrix.org's, else
-    // one server's (typed in "Other server", kept in app.directoryServers)
+    // one server's (the own, matrix.org, or one typed in "Other server")
     property string directory
+    // a search or a look through went out since the field last changed
+    property bool looked
+    // the one directory chosen could not be searched (it may not share its
+    // directory with other servers, or not be reached)
+    property bool directoryFailed
+
+    // the other servers typed in "Other server", newest first, for each
+    // account its own, kept in Rustrx's own file (not dconf, audit SEC1):
+    // a JSON list of { server, account } (the author's wish, 0.9; until
+    // then they were kept for one run only)
+    PrivateSettings { id: kept }
+    function allServers() {
+        try {
+            var all = JSON.parse(kept.directoryServers || "[]")
+            return Array.isArray(all) ? all : []
+        } catch (e) {
+            return []
+        }
+    }
+    readonly property var otherServers: {
+        var all = allServers(), mine = []
+        for (var i = 0; i < all.length; i++)
+            if (all[i].account === rustrx.userId && all[i].server && mine.indexOf(all[i].server) < 0
+                    && all[i].server !== ownServer && all[i].server !== Tunables.bigDirectoryServer)
+                mine.push(all[i].server)
+        return mine
+    }
+    // used again: to the front; the oldest beyond directoryServersMax go
+    function rememberServer(server) {
+        if (!server.length || server === ownServer || server === Tunables.bigDirectoryServer) return
+        var all = allServers(), out = [], count = 1
+        for (var i = 0; i < all.length; i++) {
+            var mine = all[i].account === rustrx.userId
+            if (mine && all[i].server === server) continue
+            if (mine && ++count > Tunables.directoryServersMax) continue
+            out.push(all[i])
+        }
+        out.unshift({ server: server, account: rustrx.userId })
+        kept.directoryServers = JSON.stringify(out)
+    }
     // the servers the last search asked ("" the own one): a late answer
     // from another choice does not mix in
     property var askedServers: []
@@ -96,9 +140,13 @@ Page {
     function isAddress(t) { return /^[#!][^:\s]+:\S+$/.test(t) }
     function search() {
         var term = addressField.text.trim().replace(/^#/, "")
-        if (term.length < Tunables.minSearchChars || isAddress(addressField.text.trim())) return
+        if (isAddress(addressField.text.trim())) return
+        // no name: the directory's biggest rooms; one letter: nothing yet
+        if (term.length > 0 && term.length < Tunables.minSearchChars) return
         searched = term
         found = []
+        looked = true
+        directoryFailed = false
         if (directory.length) {
             askedServers = [directory]
             searching = 1
@@ -111,13 +159,13 @@ Page {
         rustrx.command({ cmd: "search_rooms", term: term })
         if (big) rustrx.command({ cmd: "search_rooms", term: term, server: Tunables.bigDirectoryServer })
     }
-    // another directory chosen: the search again, there
+    // another directory chosen: the search again, there (or its biggest
+    // rooms, with nothing typed)
     function chooseDirectory(server) {
         directory = server
-        if (addressField.text.trim().length >= Tunables.minSearchChars && !isAddress(addressField.text.trim())) {
-            searchLater.stop()
-            search()
-        }
+        rememberServer(server)
+        searchLater.stop()
+        search()
     }
     function take(room) {
         addressField.text = room.alias || room.room_id
@@ -156,7 +204,12 @@ Page {
         rustrx.command({ cmd: "knock", room_or_alias: address, reason: reasonField.text.trim(), via: via })
     }
 
-    Component.onCompleted: if (address.length) { addressField.text = address; if (!lookFirst) look() }
+    Component.onCompleted: {
+        if (address.length) { addressField.text = address; if (!lookFirst) look(); return }
+        if (term.length && !isAddress(term)) addressField.text = term
+        searchLater.stop()
+        search()
+    }
 
     Connections {
         target: rustrx
@@ -198,7 +251,11 @@ Page {
                 page.problem = page.problemText(cmd, message)
                 page.notFound = page.isNotFound(message || "")
             }
-            if (cmd === "search_rooms") page.searching = Math.max(0, page.searching - 1)
+            if (cmd === "search_rooms") {
+                page.searching = Math.max(0, page.searching - 1)
+                // the core says so only for a named server's directory
+                if (page.directory.length) page.directoryFailed = true
+            }
         }
     }
 
@@ -261,12 +318,14 @@ Page {
                     page.address = ""
                     page.problem = ""
                     page.notFound = false
+                    page.looked = false
                     searchLater.restart()
                 }
             }
 
             // where a name is searched: the own server's directory and
-            // matrix.org's, another server typed once, or a new one
+            // matrix.org's, either alone, another server typed before, or a
+            // new one
             ChoiceBox {
                 id: directoryBox
                 visible: !page.known && !page.loading
@@ -280,8 +339,12 @@ Page {
                     //% "%1 and matrix.org"
                             ? qsTrId("rustrx-la-directory-own-and-big").arg(page.ownServer) : Tunables.bigDirectoryServer
                     var list = [{ value: "", text: first }]
-                    for (var i = 0; i < app.directoryServers.length; i++)
-                        list.push({ value: app.directoryServers[i], text: app.directoryServers[i] })
+                    if (page.ownServer.length && page.ownServer !== Tunables.bigDirectoryServer) {
+                        list.push({ value: page.ownServer, text: page.ownServer })
+                        list.push({ value: Tunables.bigDirectoryServer, text: Tunables.bigDirectoryServer })
+                    }
+                    for (var i = 0; i < page.otherServers.length; i++)
+                        list.push({ value: page.otherServers[i], text: page.otherServers[i] })
                     //: opens a field for the name of a server whose public directory is searched
                     //% "Other server"
                     list.push({ value: "*other*", text: qsTrId("rustrx-me-directory-other") })
@@ -291,10 +354,7 @@ Page {
                     if (value !== "*other*") { page.chooseDirectory(value); return }
                     var dialog = pageStack.push(serverDialog)
                     dialog.accepted.connect(function () {
-                        var server = dialog.server
-                        if (app.directoryServers.indexOf(server) < 0 && server !== page.ownServer)
-                            app.directoryServers = app.directoryServers.concat([server])
-                        page.chooseDirectory(server === page.ownServer ? "" : server)
+                        page.chooseDirectory(dialog.server)
                         // the box off "Other server", also when the server was the one shown
                         directoryBox.revert()
                     })
@@ -329,10 +389,17 @@ Page {
             }
             Note {
                 kind: "status"
-                visible: !page.known && !page.loading && page.searched.length > 0 && page.found.length === 0 && page.searching === 0
-                         && !page.isAddress(addressField.text.trim()) && addressField.text.trim().length >= Tunables.minSearchChars
+                visible: !page.known && !page.loading && page.looked && !page.directoryFailed && page.found.length === 0 && page.searching === 0
+                         && !page.isAddress(addressField.text.trim())
                 //% "Nothing found in the public directories. A private room needs its full address, like #room:server."
                 text: qsTrId("rustrx-la-found-none")
+            }
+            Note {
+                kind: "error"
+                visible: !page.known && !page.loading && page.directoryFailed && page.found.length === 0 && page.searching === 0
+                //: the public room directory of the server chosen on the join page could not be searched; %1 the server, like example.org
+                //% "Could not search the directory of %1. Not every server shares its directory with other servers."
+                text: qsTrId("rustrx-la-directory-failed").arg(page.directory)
             }
 
             BusyIndicator {

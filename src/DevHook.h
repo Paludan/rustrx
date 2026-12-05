@@ -24,7 +24,12 @@
 //    across rooms with that term, the result at row "open" opened once every answer is in;
 //    room_search: TEST ONLY, the room "room_id" opened and its own search with "term";
 //    show_event: TEST ONLY, the inbox tap's landing (app.showEvent) on the result at row "open" of
-//    the search across rooms on the stack)}
+//    the search across rooms on the stack; join_page: TEST ONLY, the join page searching "term" (blank:
+//    looking through the directories), in the directory of "server" if given; room_info: the room's settings page; room_tags: TEST ONLY, the
+//    room's Tags page, with "term" that tag put on ("on": false takes it off); tag_filter: TEST ONLY,
+//    the filter by tag's page, with "term" the filter set to it ("" ends it) and the filter menu open;
+//    live_location: TEST ONLY, the room "room_id" and its live
+//    location page, with "minutes" the share started as Share does; live_stop: TEST ONLY, Stop)}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
 // the text in the dev-commands file, at least kMinToken characters. An
@@ -50,8 +55,8 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "rooms", {}, {} },
         { "memory", {}, { "trim" } },
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account", "message_search",
-                  "room_search", "show_event" },
-          { "room_id", "tab", "account", "token", "term", "open" } },
+                  "room_search", "show_event", "join_page", "room_info", "room_tags", "tag_filter", "live_location", "live_stop" },
+          { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
           { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern" } },

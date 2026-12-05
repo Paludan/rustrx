@@ -2506,6 +2506,16 @@
         <source>Name or Matrix ID, like @name:server</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-invite-history-keys">
+        <source>They can read the earlier messages too: the keys go with the invitation.</source>
+        <extracomment>invitation dialog, encrypted room whose history is for members: the keys to earlier messages go with the invitation</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-invite-history-none">
+        <source>They cannot read the earlier messages.</source>
+        <extracomment>invitation dialog, encrypted room whose history members see only from their invitation or join on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-jump-too-far">
         <source>The original message is too far back</source>
         <translation type="unfinished"></translation>
@@ -4615,7 +4625,7 @@
     </message>
     <message id="rustrx-la-space-filter-all">
         <source>All rooms</source>
-        <extracomment>the space filter&apos;s first choice: no filter</extracomment>
+        <extracomment>the space or tag filter&apos;s first choice: no filter</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-no-space-match">
@@ -5352,6 +5362,126 @@
     </message>
     <message id="rustrx-la-inbox-mentions-switch-hint">
         <source>Messages that mention you wait in the inbox above the lists until you read them. Invitations and requests to join are always there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-live-location">
+        <source>Live location</source>
+        <extracomment>the attachment choice: share where you are for a while (live location)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-live-location">
+        <source>Share live location</source>
+        <extracomment>page title: sharing where you are for a while, sent again as you move</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-sharing-until">
+        <source>Sharing your location until %1</source>
+        <extracomment>%1 the time the share ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-duration">
+        <source>Share for</source>
+        <extracomment>how long the live location is shared</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-15min">
+        <source>15 minutes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-1h">
+        <source>1 hour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-8h">
+        <source>8 hours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-live-share">
+        <source>Share</source>
+        <extracomment>starts sharing the live location</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-share-hint">
+        <source>Your position goes to the chat every 30 seconds, also while Rustrx is in the background. Closing Rustrx stops it.</source>
+        <extracomment>under the Share button of live location</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-live-stop">
+        <source>Stop sharing</source>
+        <extracomment>ends sharing the live location</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-banner">
+        <source>Sharing your location until %1. Tap to stop.</source>
+        <extracomment>%1 the time the share ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-stopping">
+        <source>Stopping location sharing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-row-until">
+        <source>Live location until %1</source>
+        <extracomment>a live location share in the chat; %1 the time it ends, e.g. 14:30</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-row-ended">
+        <source>Live location ended</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-live-row-none">
+        <source>No position yet</source>
+        <extracomment>a live location share that has sent no position yet</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-tag-filter">
+        <source>Filter by tag</source>
+        <extracomment>filter menu: opens the list of the user&apos;s room tags to filter the rooms by</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-tag-filter">
+        <source>Filter by tag</source>
+        <extracomment>page title: choose a tag whose rooms the room list shows</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-tag-match">
+        <source>Nothing here tagged %1</source>
+        <extracomment>the room list filtered by a tag, nothing in this tab; %1 the tag</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-room-tags">
+        <source>Tags</source>
+        <extracomment>page title: the user&apos;s own tags of a room, to filter the room list by</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-tags">
+        <source>Tags</source>
+        <extracomment>room settings: opens the room&apos;s own tags; the room list&apos;s filter menu filters by them</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-tags">
+        <source>No tags yet.</source>
+        <extracomment>a room&apos;s Tags page while the account has no room tags at all</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-new-tag">
+        <source>New tag</source>
+        <extracomment>field on a room&apos;s Tags page: the name of a tag to put on the room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-tags">
+        <source>Changing tags</source>
+        <extracomment>a room&apos;s own tags (Room settings &gt; Tags) being put on or taken off</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-other-directories">
+        <source>Public rooms on other servers</source>
+        <extracomment>Add room or contact: opens the search in public room directories, other servers&apos; too</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-directory-failed">
+        <source>Could not search the directory of %1. Not every server shares its directory with other servers.</source>
+        <extracomment>the public room directory of the server chosen on the join page could not be searched; %1 the server, like example.org</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-app-lock">

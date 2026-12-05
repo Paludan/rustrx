@@ -6,7 +6,9 @@
 use super::*;
 use matrix_sdk::ruma::directory::RoomTypeFilter;
 use matrix_sdk::ruma::room::RoomType;
+use matrix_sdk::ruma::events::tag::{TagInfo, TagName, Tags, UserTagName};
 use matrix_sdk::ruma::{OwnedRoomOrAliasId, OwnedServerName, RoomAliasId};
+use std::str::FromStr;
 
 impl Core {
     /// The room's own notification rule, "default" without one: "notification_mode".
@@ -165,6 +167,20 @@ impl Core {
     pub(crate) async fn set_low_priority(&self, room_id: &str, value: bool) -> Result<()> {
         let room = self.room(room_id).await?;
         room.set_is_low_priority(value, None).await?;
+        Ok(())
+    }
+
+    /// A tag of one's own on the room (m.tag "u.<name>", as Element names
+    /// its sections), put on or taken off; the row's `tags` follow with
+    /// the sync, on every device of the account.
+    pub(crate) async fn set_room_tag(&self, room_id: &str, tag: &str, value: bool) -> Result<()> {
+        let name = user_tag(tag)?;
+        let room = self.room(room_id).await?;
+        if value {
+            room.set_tag(TagName::User(name), TagInfo::new()).await?;
+        } else {
+            room.remove_tag(TagName::User(name)).await?;
+        }
         Ok(())
     }
 
@@ -620,20 +636,28 @@ impl Core {
         let client = self.client().await?;
         let mut req = get_public_rooms_filtered::v3::Request::new();
         req.limit = Some(SEARCH_ROOMS_LIMIT.into());
-        req.filter.generic_search_term = Some(term.to_owned());
+        // no term: the directory's biggest rooms, to look through
+        req.filter.generic_search_term = Some(term.trim()).filter(|t| !t.is_empty()).map(str::to_owned);
         // a name that is no server name is refused: searched on the own
         // server instead, its rooms would go out labelled with the typed one
         req.server = directory_server(server)?;
+        let named = req.server.is_some();
         // spaces too: the directory leaves them out unless asked
         req.filter.room_types = vec![RoomTypeFilter::Default, RoomTypeFilter::Space];
+        // a few retries, not the SDK's endless ones: a server that does not
+        // share its directory answered 502 again and again, and the page
+        // waited minutes for its note (seen on the C2, 0.9)
         let rooms: Vec<Value> = client
-            .public_rooms_filtered(req)
+            .send(req)
+            .with_request_config(matrix_sdk::config::RequestConfig::short_retry())
             .await
             .map(|r| r.chunk)
-            .unwrap_or_else(|e| {
+            .or_else(|e| {
                 tracing::info!("room directory search: {e}");
-                Vec::new()
-            })
+                // another server's that failed is said (it may not share its
+                // directory, or not be reached); the own one's reads as none
+                if named { Err(anyhow!("directory of {} not searched: {e}", server.unwrap_or_default().trim())) } else { Ok(Vec::new()) }
+            })?
             .into_iter()
             .map(|r| {
                 let joined = client.get_room(&r.room_id).is_some_and(|room| room.state() == RoomState::Joined);
@@ -779,6 +803,65 @@ fn directory_server(server: Option<&str>) -> Result<Option<OwnedServerName>> {
     match server.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(s) => OwnedServerName::try_from(s).map(Some).map_err(|_| anyhow!("not a server name: {s}")),
+    }
+}
+
+/// A tag name as typed ("Work") as the m.tag key of one's own ("u.Work"):
+/// trimmed, not empty, at most MAX_TAG_BYTES with its prefix (the spec's
+/// limit). A name given with its prefix keeps it once.
+fn user_tag(tag: &str) -> Result<UserTagName> {
+    let t = tag.trim();
+    let t = t.strip_prefix("u.").unwrap_or(t).trim();
+    if t.is_empty() {
+        bail!("a tag needs a name");
+    }
+    let full = format!("u.{t}");
+    if full.len() > MAX_TAG_BYTES {
+        bail!("a tag name is at most {} bytes", MAX_TAG_BYTES - 2);
+    }
+    UserTagName::from_str(&full).map_err(|e| anyhow!("{e}"))
+}
+
+/// The tags of one's own on a room as the row has them: the names without
+/// "u.", sorted; the SDK's Favs and Low priority are is_fav and is_low.
+pub(crate) fn user_tag_names(tags: &Tags) -> Vec<String> {
+    let mut names: Vec<String> = tags
+        .keys()
+        .filter_map(|k| match k {
+            TagName::User(u) => u.as_ref().strip_prefix("u.").filter(|n| !n.trim().is_empty()).map(str::to_owned),
+            _ => None,
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::*;
+
+    /// Planted-bug: no strip_prefix in user_tag ("u.u.Work" on the wire,
+    /// a second tag in Element), or the length checked without the prefix.
+    #[test]
+    fn tag_names_take_one_prefix() {
+        assert_eq!(user_tag(" Work ").unwrap().as_ref(), "u.Work");
+        assert_eq!(user_tag("u.Work").unwrap().as_ref(), "u.Work");
+        assert!(user_tag("  ").is_err());
+        assert!(user_tag("u. ").is_err());
+        assert!(user_tag(&"x".repeat(MAX_TAG_BYTES - 2)).is_ok());
+        assert!(user_tag(&"x".repeat(MAX_TAG_BYTES - 1)).is_err());
+    }
+
+    /// Only the u.* tags, without the prefix, sorted; m.favourite and a
+    /// tag without a namespace stay out. Planted-bug: map every key.
+    #[test]
+    fn rows_list_user_tags_only() {
+        let mut tags = Tags::new();
+        for k in ["u.Work", "m.favourite", "m.lowpriority", "u.Family", "legacy", "u."] {
+            tags.insert(TagName::from(k), TagInfo::new());
+        }
+        assert_eq!(user_tag_names(&tags), vec!["Family".to_owned(), "Work".to_owned()]);
     }
 }
 

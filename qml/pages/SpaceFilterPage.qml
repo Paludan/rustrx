@@ -52,7 +52,7 @@ Page {
                 onClicked: page.choose("")
                 RowTexts {
                     anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
-                    //: the space filter's first choice: no filter
+                    //: the space or tag filter's first choice: no filter
                     //% "All rooms"
                     text: qsTrId("rustrx-la-space-filter-all")
                     highlighted: allRow.highlighted

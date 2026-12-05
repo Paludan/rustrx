@@ -960,13 +960,14 @@ def test_private_settings_out_of_dconf():
     settings = code(ROOT / "qml/components/Settings.qml")
     own = set(re.findall(r"property alias (\w+): own\.\1\b", settings))
     stored = set(re.findall(r'\{ "(\w+)", ', read("src/PrivateSettings.cpp")))
-    assert own == stored - {"searchHistory"}, own ^ stored
+    assert own == stored - {"searchHistory", "directoryServers"}, own ^ stored
     group = settings[settings.index("ConfigurationGroup {"):]
     in_dconf = set(re.findall(r"property \w+ (\w+):", group))
     assert not in_dconf & stored
     path = re.search(r'dconfPath = "([^"]+)"', read("qml/names.js")).group(1)
     assert f'"{path}/"' in read("src/DconfOld.h")
     assert "searchHistory" in code(ROOT / "qml/pages/SearchPage.qml")
+    assert "directoryServers" in code(ROOT / "qml/pages/JoinPage.qml")
 
 
 def test_every_ring_end_says_whether_it_was_answered():
@@ -1078,7 +1079,8 @@ def test_links_from_other_apps_look_up_only_at_the_button():
     assert calls.count("uri, true") == 2, calls
     assert "lookFirst: outside === true" in s
     j = code(ROOT / "qml/pages/JoinPage.qml")
-    done = j[j.index("Component.onCompleted:"):].split("\n")[0]
+    # its first lines: the address case comes first (0.9 added a search)
+    done = "\n".join(j[j.index("Component.onCompleted:"):].split("\n")[:2])
     assert "if (!lookFirst) look()" in done, done
     assert 'qsTrId("rustrx-bt-look-up")' in j and "onClicked: page.look()" in j
 

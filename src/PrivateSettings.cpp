@@ -57,6 +57,9 @@ static const QList<Entry> &entries()
         { "secretsNoticeSeen", false },
         { "callNoticeSeen", false },
         { "searchHistory", QStringLiteral("[]") },
+        // the other servers whose room directories were searched (JoinPage),
+        // per account, newest first: [{ server, account }]
+        { "directoryServers", QStringLiteral("[]") },
         { "mediaAutoload", QStringLiteral("always") },
         { "linkPreviews", QStringLiteral("unencrypted") },
         { "autoSave", false },

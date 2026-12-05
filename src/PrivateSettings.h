@@ -90,6 +90,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(bool secretsNoticeSeen READ secretsNoticeSeen WRITE setSecretsNoticeSeen NOTIFY secretsNoticeSeenChanged)
     Q_PROPERTY(bool callNoticeSeen READ callNoticeSeen WRITE setCallNoticeSeen NOTIFY callNoticeSeenChanged)
     Q_PROPERTY(QString searchHistory READ searchHistory WRITE setSearchHistory NOTIFY searchHistoryChanged)
+    Q_PROPERTY(QString directoryServers READ directoryServers WRITE setDirectoryServers NOTIFY directoryServersChanged)
     Q_PROPERTY(QString mediaAutoload READ mediaAutoload WRITE setMediaAutoload NOTIFY mediaAutoloadChanged)
     Q_PROPERTY(QString linkPreviews READ linkPreviews WRITE setLinkPreviews NOTIFY linkPreviewsChanged)
     Q_PROPERTY(bool autoSave READ autoSave WRITE setAutoSave NOTIFY autoSaveChanged)
@@ -131,6 +132,8 @@ public:
     void setCallNoticeSeen(bool v) { set("callNoticeSeen", v); }
     QString searchHistory() const { return get("searchHistory").toString(); }
     void setSearchHistory(const QString &v) { set("searchHistory", v); }
+    QString directoryServers() const { return get("directoryServers").toString(); }
+    void setDirectoryServers(const QString &v) { set("directoryServers", v); }
     QString mediaAutoload() const { return get("mediaAutoload").toString(); }
     void setMediaAutoload(const QString &v) { set("mediaAutoload", v); }
     QString linkPreviews() const { return get("linkPreviews").toString(); }
@@ -161,6 +164,7 @@ signals:
     void secretsNoticeSeenChanged();
     void callNoticeSeenChanged();
     void searchHistoryChanged();
+    void directoryServersChanged();
     void mediaAutoloadChanged();
     void linkPreviewsChanged();
     void autoSaveChanged();
