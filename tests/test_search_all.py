@@ -61,6 +61,17 @@ def test_grouped_by_room_newest_room_first():
     assert [x["group"] for x in got] == ["1/!a", "1/!a", "1/!b", "1/!b", "1/!c"]
 
 
+def test_each_group_named_by_its_first_row():
+    """the section headers' names (MessageSearchPage reads them from here,
+    not from the list model in a binding: a loop on the header's text).
+    Planted-bug: the last row's name wins (a renamed room's old name)."""
+    rows = [dict(h("$a9", "!a", 9), room_name="A new"), dict(h("$a1", "!a", 1), room_name="A old"),
+            h("$b5", "!b", 5)]
+    got = run("groupNames(grouped(add([], 1, %s)))" % json.dumps(rows))
+    assert got == {"1/!a": "A new", "1/!b": "!b"}
+    assert run("groupNames([])") == {}
+
+
 def test_a_long_text_shows_its_match():
     body = "word " * 40 + "needle at the end"
     got = run("snippet(%s, ['needle'], 30)" % json.dumps(body))

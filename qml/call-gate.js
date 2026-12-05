@@ -55,3 +55,19 @@ function memberJoinedIn(json, ownUserId, nowMs) {
     }
     return false
 }
+
+// Element Call stopped on its own error screen (a fatal error): the call
+// page lifts its cover, so that screen shows instead of the spinner. Every
+// fatal error ends in Element Call's error boundary, which replaces the
+// call with that screen and logs it (GroupCallErrorBoundary.tsx, v0.29:
+// "Error boundary caught:", then the error); older pages logged the error
+// object, which carries its category and code (E2EE_NOT_SUPPORTED on
+// Gecko 115, 11-18); a failed LiveKit connect (ServerUnreachable) ends
+// there too, as SFU_ERROR. What it only logs (a LiveKit line on its own,
+// a MissingKey before the key comes) has neither. `level` and `text` are a console line from call-bridge.js.
+function fatalError(level, text) {
+    if (level !== "error") return false
+    var t = String(text || "")
+    if (t.indexOf("Error boundary caught") === 0) return true
+    return /"category":"[A-Z_]+"/.test(t) && /"code":"[A-Z0-9_]+"/.test(t)
+}

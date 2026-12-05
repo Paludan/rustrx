@@ -535,8 +535,11 @@ Page {
                         id: bellImage
                         anchors.centerIn: parent
                         source: "../components/inbox-bell.svg"
-                        sourceSize.width: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_ * 1.1)
-                        sourceSize.height: sourceSize.width
+                        // both sides from one number: a side read from the
+                        // other (sourceSize is one value) was a binding loop
+                        readonly property int side: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_ * 1.1)
+                        sourceSize.width: side
+                        sourceSize.height: side
                     }
                 }
                 // while a live location share of ours runs (or one an earlier

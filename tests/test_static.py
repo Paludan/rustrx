@@ -2047,3 +2047,139 @@ def test_a_waiting_push_notifies_at_once_and_updates_in_place():
     assert "let early = self.rt.spawn(self.push_provisional(" in core
     assert "matches!(mode, None | Some(RoomNotificationMode::AllMessages))" in core
     assert 'ev.value("provisional").toBool()' in read("src/Rustrx.cpp")
+
+
+# --- runtime QML warnings the phones logged (0.9 clean slate, 12-05) ---
+
+def _block_end(src, at):
+    """The index after the brace block that opens at src[at]."""
+    depth, quote, i = 0, None, at
+    while i < len(src):
+        c = src[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(src)
+
+
+def _own_lines(obj):
+    """An object's own lines (its bindings), without its children's."""
+    depth, quote, cur, out = 0, None, [], []
+    for i, c in enumerate(obj):
+        if quote:
+            if c == quote and obj[i - 1] != "\\":
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == "{":
+            depth += 1
+            continue
+        elif c == "}":
+            depth -= 1
+            continue
+        if depth == 1:
+            if c == "\n":
+                out.append("".join(cur))
+                cur = []
+            else:
+                cur.append(c)
+    return out
+
+
+def loader_roots_reading_parent(path):
+    """The bindings on parent in the root object of every Component a
+    Loader shows (inline, or by its id in a sourceComponent expression)."""
+    src = code(path)
+    shown = set()
+    for m in re.finditer(r"sourceComponent:\s*([^\n]+(?:\n\s*[?:][^\n]*)*)", src):
+        shown |= set(re.findall(r"\b([a-z]\w*)\b", m.group(1)))
+    out, roots = [], []
+    for m in re.finditer(r"\bComponent\s*\{", src):
+        start = m.end() - 1
+        inner = src[start + 1:_block_end(src, start) - 1]
+        named = re.match(r"\s*id:\s*(\w+)", inner)
+        inline = re.search(r"sourceComponent:\s*$", src[:m.start()])
+        if not inline and not (named and named.group(1) in shown):
+            continue
+        root = re.search(r"\b[A-Z]\w*(\.\w+)*\s*\{", inner)
+        if not root:
+            continue
+        at = start + 1 + root.end() - 1
+        roots.append(at)
+    # the item written straight in: sourceComponent: Rectangle { ... }
+    for m in re.finditer(r"sourceComponent:\s*[A-Z]\w*(?:\.\w+)*\s*\{", src):
+        roots.append(m.end() - 1)
+    for at in roots:
+        for line in _own_lines(src[at:_block_end(src, at)]):
+            if re.search(r"\bparent\.\w", line) and not re.search(r"\bparent\s*(\?|&&)", line):
+                out.append("%s: %s" % (path.relative_to(ROOT), line.strip()))
+    return out
+
+
+def test_a_loaders_item_never_reads_its_parent():
+    """A Loader lets go of its item (parent null) before it deletes it,
+    when sourceComponent changes; a binding on parent.* in the item's root
+    then threw "TypeError: Cannot read property of null" (MessageDelegate's
+    rows, each time a call's chat opened). The root takes the Loader by
+    its id, or guards parent. Planted-bug: eventRow's width back on
+    parent.width."""
+    found = []
+    for p in QML:
+        found += loader_roots_reading_parent(p)
+    assert not found, found
+
+
+def test_loader_root_scan_finds_a_planted_parent(tmp_path):
+    planted = tmp_path / "Planted.qml"
+    planted.write_text("Item {\n    Loader {\n        id: l\n        sourceComponent: big ? rowA\n"
+                       "                            : rowB\n    }\n    Component {\n        id: rowB\n"
+                       "        Column {\n            width: parent.width\n            Label { width: parent.width }\n"
+                       "        }\n    }\n    Loader {\n        sourceComponent: Rectangle {\n"
+                       "            height: parent.height\n        }\n    }\n}\n", encoding="utf-8")
+    global ROOT
+    old, ROOT = ROOT, tmp_path
+    try:
+        assert loader_roots_reading_parent(planted) == ["Planted.qml: width: parent.width",
+                                                        "Planted.qml: height: parent.height"]
+    finally:
+        ROOT = old
+
+
+def test_no_source_size_side_read_from_the_other():
+    """sourceSize is one value: a side bound to the other side of the same
+    image notifies itself (MainPage's inbox bell logged a binding loop on
+    sourceSize.height at every layout). Planted-bug: the bell's
+    "sourceSize.height: sourceSize.width" back."""
+    found = []
+    for p in QML:
+        for n, line in enumerate(code(p).splitlines(), 1):
+            if re.search(r"\bsourceSize\.(width|height)\s*:.*(?<![\w.])sourceSize\b", line):
+                found.append("%s:%d" % (p.relative_to(ROOT), n))
+    assert not found, found
+
+
+def test_search_section_headers_read_no_list_model_in_a_binding():
+    """MessageSearchPage's section header read hits.get(i) in its text
+    binding: a ListModel row's object announced its roles on that first
+    read, a binding loop on the header's text. The names come from
+    SearchAll.groupNames, set before the rows. Planted-bug: the loop over
+    hits.get() back in the header."""
+    d = code(ROOT / "qml/pages/MessageSearchPage.qml")
+    header = d[d.index("section.delegate:"):d.index("delegate: BackgroundItem")]
+    assert "hits.get(" not in header
+    assert "page.groupNames[section]" in header
+    show = d[d.index("function show()"):]
+    show = show[:show.index("\n    }\n")]
+    assert show.index("groupNames = SearchAll.groupNames(rows)") < show.index("hits.append")

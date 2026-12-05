@@ -765,6 +765,26 @@ second signal; with nobody joining the cover stays until the user goes
 back, which hangs up as before. Element Call's controls are under the
 cover and still take taps there.
 
+**A fatal error lifts the cover (the author, 12-05).** When Element Call
+stops on its own error screen before anyone joined, the cover goes, so the
+user reads that screen instead of an endless spinner. Every fatal error
+ends in Element Call's error boundary, which replaces the call with the
+error screen and logs it (`GroupCallErrorBoundary.tsx` in v0.29: "Error
+boundary caught:" and the error; the page of 11-18 logged the error object
+with its `category` and `code`, `E2EE_NOT_SUPPORTED` on Gecko 115). Those
+console lines come through call-bridge.js; `fatalError` in call-gate.js
+tells them from the rest, and CallPage's `coverLifted` is `peerJoined ||
+fatalError`. Errors Element Call recovers from or only notes do not count:
+a LiveKit line such as `ServerUnreachable` on its own, `MissingKey`
+before a key arrives. A LiveKit connect that fails does count: Element
+Call turns it into `LivekitConnectionError` (`SFU_ERROR`, the reason
+`ServerUnreachable` named on the screen; its own test
+`GroupCallErrorBoundary.test.tsx`), which ends in the boundary; measured
+on the C2 with the token service unreachable: `OPEN_ID_ERROR`, the cover
+lifted on Element Call's "Something went wrong" screen. Element Call sends the host no message of its own
+for an error: on an error it stays open "until the user reads it" and asks
+to be closed (`io.element.close`) only from the error screen's Close.
+
 **Update, evening 12-05: the one frame a second found.** The engine
 treats the call page's document as an in-process frame out of view and
 throttles it (`layout.throttle_in_process_iframes`, true by default): one

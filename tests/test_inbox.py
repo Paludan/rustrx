@@ -83,7 +83,8 @@ def test_the_row_always_carries_its_bell():
     assert 'source: "../components/inbox-bell.svg"' in image
     assert "visible" not in bell, "nothing may hide the bell while the row shows"
     assert "opacity" not in bell, "the bell does not dim (the author, 12-04)"
-    assert "sourceSize.width: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_ * 1.1)" in image
+    assert "readonly property int side: Math.round(Theme.iconSizeSmall * 1.2 * filterButton.scale_ * 1.1)" in image
+    assert "sourceSize.width: side" in image and "sourceSize.height: side" in image
     # the row itself shows exactly while the inbox holds items
     assert "height: Inbox.rowHeight(page.inboxItems" in row and "visible: height > 0" in row
     svg = (ROOT / "qml/components/inbox-bell.svg").read_text(encoding="utf-8")

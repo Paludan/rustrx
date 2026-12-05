@@ -1418,7 +1418,8 @@ ApplicationWindow {
                 // directories' biggest rooms)
                 app.activate()
                 var joinPage = pageStack.push(Qt.resolvedUrl("pages/JoinPage.qml"), { term: request.term || "" })
-                if (request.server) joinPage.chooseDirectory(request.server)
+                // a push during a page transition gives no page (Silica)
+                if (joinPage && request.server) joinPage.chooseDirectory(request.server)
             } else if (request.ui === "room_info") {
                 app.activate()
                 pageStack.push(Qt.resolvedUrl("pages/RoomInfoPage.qml"), { roomId: request.room_id })
@@ -1427,7 +1428,7 @@ ApplicationWindow {
                 // or taken off with "on": false
                 app.activate()
                 var tagsPage = pageStack.push(Qt.resolvedUrl("pages/RoomTagsPage.qml"), { roomId: request.room_id })
-                if (request.term) tagsPage.setTag(request.term, request.on !== false)
+                if (tagsPage && request.term) tagsPage.setTag(request.term, request.on !== false)
             } else if (request.ui === "tag_filter") {
                 // TEST ONLY: the filter by tag's page; with "term" the filter
                 // set ("" ends it) and the main page's filter menu open

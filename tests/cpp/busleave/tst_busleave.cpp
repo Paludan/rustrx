@@ -14,7 +14,6 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
-#include <QElapsedTimer>
 #include <QProcess>
 #include <QThread>
 #include <QtTest>
@@ -42,13 +41,18 @@ public slots:
     }
 };
 
-// lipstick: calls one after another without waiting for the answers
+// lipstick: calls one after another without waiting for the answers.
+// At most kInFlight unanswered at a time: unbounded, a loaded machine
+// (the owner's thread starved) piled up tens of thousands of calls, and
+// their answers came after the timeout (NoReply counted as lost)
 class Caller : public QThread
 {
 public:
+    static const int kInFlight = 32;
     QString address;
     QString connection;
     std::atomic<bool> stop{ false };
+    std::atomic<int> sent{ 0 };
     QList<QDBusPendingCall> pending;
     int limit = 1000000;
 protected:
@@ -57,12 +61,34 @@ protected:
         QDBusConnection bus = QDBusConnection::connectToBus(address, connection);
         const QDBusMessage m = QDBusMessage::createMethodCall(QString::fromLatin1(kName), QStringLiteral("/o"),
                 QStringLiteral("net.mowerk.test"), QStringLiteral("openUrl")) << QStringList();
+        int oldest = 0;
         while (!stop && pending.size() < limit) {
-            pending << bus.asyncCall(m, 10000);
+            while (!stop && pending.size() - oldest >= kInFlight) {
+                if (pending.at(oldest).isFinished())
+                    ++oldest;
+                else
+                    QThread::usleep(100);
+            }
+            if (stop)
+                break;
+            // generous: only a call never answered may time out
+            pending << bus.asyncCall(m, 60000);
+            ++sent;
             QThread::usleep(200);
         }
     }
 };
+
+// every call a caller has sent waits in the owner's queue: the bus keeps
+// one sender's messages in order, and the owner's bus thread answers
+// Peer.Ping itself, after the calls before it (a fixed wait was too
+// short on a loaded machine)
+static bool reachedOwner(const QString &connection)
+{
+    const QDBusMessage ping = QDBusMessage::createMethodCall(QString::fromLatin1(kName), QStringLiteral("/"),
+            QStringLiteral("org.freedesktop.DBus.Peer"), QStringLiteral("Ping"));
+    return QDBusConnection(connection).call(ping, QDBus::Block, 60000).type() == QDBusMessage::ReplyMessage;
+}
 
 class TestBusLeave : public QObject
 {
@@ -122,9 +148,9 @@ private slots:
         caller.connection = QStringLiteral("caller1");
         caller.limit = 20;
         caller.start();
-        QVERIFY(caller.wait(5000));
+        QVERIFY(caller.wait(60000));
         // the event loop has stopped: the calls wait in the queue
-        QThread::msleep(300);
+        QVERIFY(reachedOwner(QStringLiteral("caller1")));
         BusLeave::releaseName(bus, QString::fromLatin1(kName), { owner });
         delete owner;
         const Outcome o = outcome(caller.pending);
@@ -148,8 +174,8 @@ private slots:
         caller.connection = QStringLiteral("caller2");
         caller.limit = 10;
         caller.start();
-        QVERIFY(caller.wait(5000));
-        QThread::msleep(300);
+        QVERIFY(caller.wait(60000));
+        QVERIFY(reachedOwner(QStringLiteral("caller2")));
         BusLeave::releaseName(bus, QString::fromLatin1(kName), { owner });
         QCOMPARE(owner->whileOwned, 10);
         delete owner;
@@ -173,17 +199,17 @@ private slots:
             caller.address = m_address;
             caller.connection = c;
             caller.start();
-            // the loop runs a while, then stops for the shutdown
-            QElapsedTimer t;
-            t.start();
-            while (t.elapsed() < 20)
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            // the loop answers a few calls (however long a loaded machine
+            // takes to get there), then stops for the shutdown
+            QTRY_VERIFY_WITH_TIMEOUT(owner->calls >= 5, 60000);
             QThread::msleep(20);
             BusLeave::releaseName(bus, QString::fromLatin1(kName), { owner });
             delete owner;
-            QThread::msleep(10);
+            // the caller goes on past the name's end before it stops
+            const int atRelease = caller.sent;
+            QTRY_VERIFY_WITH_TIMEOUT(caller.sent >= atRelease + 5 || caller.isFinished(), 60000);
             caller.stop = true;
-            QVERIFY(caller.wait(5000));
+            QVERIFY(caller.wait(60000));
             const Outcome out = outcome(caller.pending);
             if (out.lost)
                 qWarning() << "round" << round << out.errors;

@@ -320,11 +320,12 @@ def test_the_cover_hides_the_view_until_someone_joins():
     the back gesture, the way to hang up)."""
     page = read("qml/pages/CallPage.qml")
     web = page[page.index("    WebView {\n        id: web"):]
-    assert "opacity: page.peerJoined ? 1 : 0" in web[:web.index("onViewInitialized")]
+    assert "opacity: page.coverLifted ? 1 : 0" in web[:web.index("onViewInitialized")]
     assert "visible: page.peerJoined" not in page
     busy = page[page.index("    BusyIndicator {"):]
     busy = busy[:busy.index("\n    }\n")]
-    assert "BusyIndicatorSize.Large" in busy and "running: !page.peerJoined" in busy
+    assert "BusyIndicatorSize.Large" in busy and "running: !page.coverLifted" in busy
+    assert "readonly property bool coverLifted: peerJoined || fatalError" in page
     assert page.index("    BusyIndicator {") < page.index("    WebView {")
     msg = page[page.index("onCallMessage: {"):]
     msg = msg[:msg.index("\n        }\n")]
@@ -359,3 +360,49 @@ def test_a_join_takes_the_ring_pages_place():
     assert re.search(r'top\.objectName === "voipPage" && top\.ring && top\.ring\.roomId === roomId', block)
     assert "pageStack.replace(app.callPage(), { roomId: roomId, url: url })" in block
     assert block.index("pageStack.replace(") < block.index("pageStack.push(app.callPage()")
+
+
+def fatal(level, text):
+    src = read("qml/call-gate.js").replace(".pragma library", "")
+    script = src + "\nprocess.stdout.write(JSON.stringify(fatalError(%s, %s)))" % (json.dumps(level), json.dumps(text))
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+@needs_node
+@pytest.mark.parametrize("level, text, want", [
+    # Element Call v0.29's error boundary, as call-bridge.js forwards it
+    # (planted-bug: no check of the boundary's line)
+    ("error", "Error boundary caught: Error: Incompatible browser @ l9@https://call.element.io/assets/index.js:259:74735", True),
+    # the error object as the 11-18 page logged it, E2EE_NOT_SUPPORTED on
+    # Gecko 115 (planted-bug: only the boundary's line counts)
+    ("error", '{"error":{"localisedTitle":"Incompatible browser","localisedMessage":"Your web browser does not support '
+              'encrypted calls.","category":"CLIENT_CONFIGURATION","code":"E2EE_NOT_SUPPORTED"},"componentStack":"x"}', True),
+    ("error", '{"error":{"category":"NETWORK_CONNECTIVITY","code":"FAILED_TO_START_LIVEKIT"}}', True),
+    # a LiveKit connect that failed (ServerUnreachable): Element Call's
+    # LivekitConnectionError through the boundary
+    ("error", '{"error":{"category":"NETWORK_CONNECTIVITY","code":"SFU_ERROR"}}', True),
+    # lines Element Call only logs, no error screen: not fatal (planted-bug:
+    # any error line lifts the cover)
+    ("error", "ConnectionError: could not establish signal connection: ServerUnreachable", False),
+    ("error", 'Cryptor error {"reason":"MissingKey","participantIdentity":"@peer:hs:DEV"}', False),
+    ("error", "Failed to ask the host to close Element Call", False),
+    # the boundary's text only as an error (planted-bug: any level)
+    ("warn", "Error boundary caught: Error: x", False),
+    ("rejection", '{"category":"UNKNOWN","code":"UNKNOWN_ERROR"}', False),
+    ("error", "", False),
+])
+def test_a_fatal_error_is_told_from_the_rest(level, text, want):
+    assert fatal(level, text) == want
+
+
+def test_a_fatal_error_lifts_the_cover():
+    """Element Call's error screen shows instead of the endless spinner:
+    the console line that CallGate.fatalError takes for fatal sets
+    fatalError, which lifts the cover like a join (planted-bugs: the check
+    missing in the console branch; the cover bound to peerJoined alone)."""
+    page = read("qml/pages/CallPage.qml")
+    con = page[page.index('message === "rustrx:console"'):]
+    con = con[:con.index('message === "rustrx:close"')]
+    assert "CallGate.fatalError(data.level, data.text)" in con and "page.fatalError = true" in con
+    assert "page.peerJoined ?" not in page and "!page.peerJoined\n" not in page

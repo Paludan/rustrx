@@ -51,6 +51,8 @@ Page {
     property var nextBatch: ({})
     // a server that would not search (the line under the field says so)
     property bool serverFailed
+    // each group's room name, for the section headers (search-all.js)
+    property var groupNames: ({})
     // TEST ONLY (dev hook): opens this result once the search is complete
     property int openWhenDone: -1
     readonly property bool searching: waiting.length > 0
@@ -96,6 +98,7 @@ Page {
 
     function show() {
         var rows = SearchAll.grouped(all)
+        groupNames = SearchAll.groupNames(rows)
         hits.clear()
         for (var i = 0; i < rows.length; i++) hits.append(rows[i])
     }
@@ -226,11 +229,7 @@ Page {
         section.property: "group"
         section.delegate: SectionHeader {
             // the room's name, from the first hit of its group
-            text: {
-                for (var i = 0; i < hits.count; i++)
-                    if (hits.get(i).group === section) return hits.get(i).room_name
-                return ""
-            }
+            text: page.groupNames[section] || ""
         }
 
         delegate: BackgroundItem {

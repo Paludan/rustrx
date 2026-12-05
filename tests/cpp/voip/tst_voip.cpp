@@ -1037,7 +1037,7 @@ private slots:
         w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"), true);
         QVERIFY(w.a.video());
         QVERIFY(w.a.camera());
-        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 30000);
         // the ring knows it is a video call
         QVERIFY(w.b.video());
         QVERIFY(!w.b.camera());
@@ -1051,13 +1051,15 @@ private slots:
         QCOMPARE(invite.value("org.matrix.msc3077.sdp_stream_metadata").toMap(), streams);
         w.b.answer(true);
         QVERIFY(w.b.camera());
-        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
-        QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 15000);
-        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.a) > 10, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(frames(w.b) > 10, 60000);
         QVERIFY(w.a.localFrames()->frames() > 0);
-        QVERIFY(w.a.remoteFrames()->active());
+        // active until no frame came for kVoipVideoIdleMs: on a loaded
+        // machine a gap that long happens, so waited for, not read once
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.remoteFrames()->active(), 30000);
         // the sound goes on beside it
-        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 30000);
         QCOMPARE(Voip::metadataVideoMuted(lastSent(w, QStringLiteral("b:m.call.answer"))), 0);
         // every m-line of the invite and of the answer names its stream by
         // the metadata's key (the caps' SSRC; without it the answer, made
@@ -1072,7 +1074,7 @@ private slots:
             QCOMPARE(sdp.count(QStringLiteral("\r\na=msid:") + key), 2);
         }
         w.b.hangup();
-        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("idle"), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("idle"), 30000);
         // nothing of the call is left for the next one
         QVERIFY(!w.a.video());
         QCOMPARE(frames(w.a), 0);

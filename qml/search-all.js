@@ -61,6 +61,17 @@ function grouped(list) {
     return out
 }
 
+// each group's room name, from its first row (grouped()'s order): the
+// section headers read it here, not from the list model, whose get()
+// inside a binding announced its own roles again (a binding loop on
+// the header's text)
+function groupNames(rows) {
+    var out = {}
+    for (var i = 0; i < rows.length; i++)
+        if (!(rows[i].group in out)) out[rows[i].group] = rows[i].room_name
+    return out
+}
+
 // where a word starts in the text, any case; -1 when none does
 function findWord(text, w, from) {
     for (var i = from; i + w.length <= text.length; i++)

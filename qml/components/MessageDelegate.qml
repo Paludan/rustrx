@@ -718,10 +718,13 @@ ListItem {
 
     // state changes and membership as one quiet line, without a bubble:
     // a component of its own, so these rows build no bubble (audit T5)
+    // the rows' width from the loader by its id, not from parent: the
+    // loader lets go of its item (parent null) before deleting it, when
+    // the row's kind changes, and a binding on parent.width then threw
     Component {
         id: plainRow
         Column {
-            width: parent.width
+            width: loader.width
             readonly property real sideMargin: Theme.horizontalPageMargin
 
             Label {
@@ -747,7 +750,7 @@ ListItem {
     Component {
         id: eventRow
         Column {
-            width: parent.width
+            width: loader.width
 
             readonly property real sideMargin: Theme.horizontalPageMargin
             // a group's picture beside another's bubble, at its outer side;

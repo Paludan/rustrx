@@ -73,8 +73,13 @@ WebViewPage {
     // page's own background and a busy indicator (the author, 12-05: the
     // add-on draws white, then garbage or nothing while it rings). Element
     // Call has no "connected" message of its own; with nobody joining the
-    // cover stays until the user leaves (back, which hangs up)
+    // cover stays until the user leaves (back, which hangs up) or Element
+    // Call shows its error screen (fatalError)
     property bool peerJoined
+    // Element Call stopped on its own error screen before anyone joined
+    // (CallGate.fatalError): the cover lifts so that screen shows
+    property bool fatalError
+    readonly property bool coverLifted: peerJoined || fatalError
     // ended (Element Call hung up, the driver stopped) while the chat was
     // above: the page goes when it is shown again
     property bool ended
@@ -152,7 +157,7 @@ WebViewPage {
         id: joining
         anchors.centerIn: parent
         size: BusyIndicatorSize.Large
-        running: !page.peerJoined
+        running: !page.coverLifted
         visible: running
     }
     // above the spinner while the cover is up (the author, 12-05: a
@@ -183,7 +188,7 @@ WebViewPage {
         id: web
         anchors.fill: parent
         // still rendering underneath, only not shown
-        opacity: page.peerJoined ? 1 : 0
+        opacity: page.coverLifted ? 1 : 0
         onLoadingChanged: if (rustrx.devMode) console.log("call page loading", loading, "progress", loadProgress, url.toString().split("?")[0])
         onViewInitialized: {
             // camera and microphone for Element Call without the engine's
@@ -216,6 +221,10 @@ WebViewPage {
             // the call page's own console: its text is the web page's,
             // names among it, and stays out of the log; an error is noted
             else if (message === "rustrx:console") {
+                if (!page.fatalError && CallGate.fatalError(data.level, data.text)) {
+                    page.fatalError = true
+                    console.log("call page: Element Call stopped with an error, its screen shows")
+                }
                 if (data.level === "error" && page.pageErrors++ === 0) console.log("call page: an error from Element Call")
                 else if (data.level === "bridge") console.log("call page: the bridge's polyfill failed")
             }
