@@ -138,6 +138,17 @@ public:
     // tests: a tone instead of the microphone, and the far end's level and
     // packet counts in the log and in status(); for the next call only
     void setTestTone(bool on, int hz = 440) { m_testTone = on; m_toneHz = hz; }
+    // tests: the tone's kind, audiotestsrc's "sine", "ticks", "pink-noise"
+    // (an echo canceller cancels a steady sine at any delay, noise only
+    // at the right one); and the player's buffer (ms, 0: the usual,
+    // Keys::kVoipPlayBufferMs); both for the next call only
+    void setTestWave(const QString &wave) { m_toneWave = wave; }
+    void setTestPlayBuffer(int ms) { m_testPlayMs = ms; }
+    void setTestPlayQueue(int ms) { m_testQueueMs = ms; }
+    // the call plays through a low-latency output (CallRoute): the far
+    // end's player then holds little and leaves the pacing to the jitter
+    // buffer; elsewhere it stays as it always was
+    void setLowLatencyOutput(bool on) { m_lowLatencyOut.store(on ? 1 : 0); }
     // tests: a moving test picture instead of the camera, for the next call
     void setTestVideo(bool on) { m_testVideo = on; }
     // echo cancelling (Speex) on the microphone; on unless a test turns it off
@@ -169,6 +180,17 @@ public:
     static bool statsLineDue(qint64 sinceLastMs, bool troubleMoved, bool stallChanged)
     {
         return troubleMoved || stallChanged || sinceLastMs >= Keys::kVoipStatsLogMs;
+    }
+    // the far end's player (pulsesink): its buffer-time (us), whether it
+    // syncs to the clock, and the most its leaky queue holds (ms), on a
+    // low-latency output or on the policy's (a test's buffer and queue in
+    // ms, 0 for the usual)
+    struct Player { qint64 bufferUs; bool sync; int queueMs; };
+    static Player playerFor(bool lowLatency, int testMs, int testQueueMs = 0)
+    {
+        const int ms = testMs > 0 ? testMs : lowLatency ? Keys::kVoipPlayBufferMs : Keys::kVoipPlayBufferPolicyMs;
+        const int queue = testQueueMs > 0 ? testQueueMs : lowLatency ? Keys::kVoipPlayQueueMs : Keys::kVoipQueueMs;
+        return { qint64(ms) * 1000, !lowLatency, queue };
     }
     // the far end's limits: a bigger SDP is refused as one that does not
     // parse, candidates past the cap are dropped (a few dozen is a lot)
@@ -303,6 +325,9 @@ private:
     bool m_speaker = false;
     bool m_testTone = false;
     int m_toneHz = 440;
+    QString m_toneWave;
+    int m_testPlayMs = 0;
+    int m_testQueueMs = 0;
     qint64 m_connectedAt = 0;
     QString m_endReason;
     bool m_declinedElsewhere = false;
@@ -373,6 +398,7 @@ private:
     int m_remoteMlines = 0;     // the remote description's m-lines, 0 before it
     // the far end's audio has its player; another pad goes to a fakesink
     QAtomicInt m_farLinked;
+    QAtomicInt m_lowLatencyOut;
     // the stats line's last time, its trouble counts, whether packets stalled
     qint64 m_lastStatsLog = 0;
     QString m_statsTrouble;

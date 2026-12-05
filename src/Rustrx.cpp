@@ -290,7 +290,10 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_callRoute = new CallRoute(this);
     connect(m_voip, &Voip::audioNeeded, m_callRoute, &CallRoute::setActive);
     connect(m_voip, &Voip::speakerChanged, m_callRoute, &CallRoute::setSpeaker);
-    // PulseAudio makes the stream a moment after the player starts
+    // the far end's player is made for the output the call plays through
+    connect(m_callRoute, &CallRoute::lowLatencyChanged, m_voip, &Voip::setLowLatencyOutput);
+    // PulseAudio makes the stream a moment after the player starts (to the
+    // low-latency output, or on mainline the card's sink)
     connect(m_voip, &Voip::farAudioStarted, m_callRoute, [this] {
         for (int ms : Keys::kCallRouteFollowMs)
             QTimer::singleShot(ms, m_callRoute, &CallRoute::follow);
@@ -1192,7 +1195,10 @@ QString Rustrx::dev(const QString &json)
         // calls driven from a shell: place (room_id, invitee, tone, video),
         // answer (camera), hangup, camera (on), switch, status; "tone" plays
         // a test tone instead of the microphone and measures the far end
-        // instead of playing it, "pattern" a test picture for the camera
+        // instead of playing it ("wave" its kind), "pattern" a test picture
+        // for the camera; "play_ms" the player's buffer, "queue_ms" its queue
+        // and "fast": false the policy's sink, to measure against (each for
+        // the next call)
         const QString what = req.value("voip").toString();
         if (req.contains("tone"))
             m_voip->setTestTone(req.value("tone").toBool());
@@ -1200,6 +1206,17 @@ QString Rustrx::dev(const QString &json)
             m_voip->setTestVideo(req.value("pattern").toBool());
         if (req.contains("aec"))
             m_voip->setEchoCancelling(req.value("aec").toBool());
+        if (req.contains("wave")) {
+            const QString wave = req.value("wave").toString();
+            if (QStringList{ "sine", "ticks", "pink-noise" }.contains(wave))
+                m_voip->setTestWave(wave);
+        }
+        if (req.contains("play_ms"))
+            m_voip->setTestPlayBuffer(qBound(0, req.value("play_ms").toInt(), 1000));
+        if (req.contains("queue_ms"))
+            m_voip->setTestPlayQueue(qBound(0, req.value("queue_ms").toInt(), 1000));
+        if (req.contains("fast"))
+            m_callRoute->setLowLatency(req.value("fast").toBool());
         if (req.contains("speaker"))
             m_voip->setSpeaker(req.value("speaker").toBool());
         if (what == QLatin1String("place"))

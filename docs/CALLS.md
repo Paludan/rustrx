@@ -48,6 +48,28 @@ each command on its own and a candidates event could overtake it).
 (`pulsesrc`, `media.role=phone`) through Opus at 32 kbit/s
 (`rtpopuspay pt=111`); the far end through `rtpopusdepay ! opusdec !
 level ! tee` to `pulsesink` and to the echo canceller's reference.
+When the call plays through a low-latency output (see "The earpiece",
+3), `pulsesink` holds 120 ms (`buffer-time`, `Keys::kVoipPlayBufferMs`)
+and does not sync to the pipeline's clock (`sync=false`): the jitter
+buffer in front of it already paces the sound. Synced there, it kept
+blocking the stream (the clock is the microphone's) and the leaky queue
+in front of it dropped some 25 buffers a second on the Jolla Phone, more
+the shorter its buffer; unsynced, almost none. 40 ms ran dry about ten
+times a minute on both phones (PulseAudio's underruns), 80 ms up to nine
+times; 120 ms with the 80 ms queue below 7 (Jolla Phone) and 10 (C2)
+times in 3 minutes, against 13 and 0 for the old player (one call each,
+and the counts vary a lot from call to call). On
+the policy's media output the player stays as it always was (200 ms,
+synced): PulseAudio holds the same there whatever it asks, and the short
+unsynced player ran dry on the Jolla Phone's deep_buffer (154 underruns
+in 40 s). Unsynced, nothing drains what a stall (the call's start, a
+switch of route) piles up in front of the player: the leaky queue there
+holds at most 80 ms (`Keys::kVoipPlayQueueMs`) instead of 200 ms, so a
+stall's excess is dropped once instead of being heard late for the rest
+of the call (with 200 ms the Jolla Phone kept 100 to 220 ms there; with
+40 ms it dropped and ran dry two to three times as often as the old
+player). CallRoute tells Voip which it is (`lowLatencyChanged`) before
+the far end's audio comes.
 TURN credentials come from the homeserver (`turn_server`); its host
 doubles as STUN.
 
@@ -106,7 +128,8 @@ warning if MCE refuses.
 **The log.** While connected, every 30 s, and at once when a count of
 U, D, G or W moved or the far end's packets stopped or came back:
 `voip: packets in N out M dropped up U down D mic gaps G warnings W far
-end level L dB` (`stalled` at its end while no packet comes in; the
+end level L dB player queue Q ms` (Q: what waits in front of the player
+right then; `stalled` at its end while no packet comes in; the
 counts are taken every 2 s). "out" rises by about 50 a second (20 ms
 packets); U and D count the times the leaky queues were
 full and dropped (one or more buffers each) before the encoder and on
@@ -135,6 +158,44 @@ works, as Android App Support does it:
    the earpiece; the speaker button switches the port to
    `output-speaker`. Afterwards both go back; a port left on "parking"
    becomes the speaker.
+3. The call's own streams play through the card's low-latency output
+   (`sink.fast`, property `droid.output.low_latency`), not the media
+   output the policy gives the group (`sink_class_voip =
+   $output_media_latency`: the Jolla Phone's `sink.deep_buffer`, the C2's
+   `sink.primary_output`). `CallRoute::follow` moves them when they
+   appear, after each switch of ours, and whenever PulseAudio reports
+   that one of them moved away (the group has `route_audio`: a route
+   change of the policy's own, a headset plugged in, moves it back to the
+   media output); at most `Keys::kCallRouteMaxMoves` times a call. Only
+   from another output of the call's card (`CallRoutePlan::pullBack`): a
+   sink of its own, a Bluetooth or USB headset's, is where the policy sent
+   the call, and it stays there (with the short player, untested with a
+   real headset; a null sink standing in for one kept the call). The
+   sinks share the card's route, so the earpiece and the loudspeaker port
+   set on the primary output hold there too. Nothing needs moving back:
+   the streams end with the call, and `module-stream-restore-nemo` runs
+   with `restore_device=no`, so the move is not remembered for the role.
+   There is no low-latency source; the microphone stays on
+   `source.primary_input`, where PulseAudio reports no buffer.
+
+   Playback during a classic call: PulseAudio's buffer plus its sink
+   (pactl, the median of 10 readings), plus what waits in the player's
+   queue (the stats line's "player queue", typical values), 12-05. The
+   sink part is the sink's configured latency; no acoustic end-to-end
+   figure was taken.
+
+   | | before | now |
+   |---|---|---|
+   | Jolla Phone | 242 to 263 ms (deep_buffer; up to 470 seen) + 0 to 40 ms queue | about 75 ms (sink.fast) + 35 to 60 ms queue |
+   | Jolla C2 | about 191 to 200 ms (primary_output) + 0 to 60 ms queue | 84 to 92 ms (sink.fast) + 20 to 60 ms queue |
+
+   Of the old figure, the policy's part was the media output's: on
+   deep_buffer and primary_output PulseAudio holds 90 to 145 ms in front
+   of the sink whatever the player asks, plus the sink's 128 (106 on the
+   loudspeaker) or 80 ms. Ours was the player's 200 ms buffer, which left
+   about 100 ms in PulseAudio once on sink.fast. A phone without a
+   low-latency output (or with the test switch) keeps the policy's sink;
+   mainline moves the streams to the card's sink as before.
 
 Every call starts on the earpiece, like a phone call.
 

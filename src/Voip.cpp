@@ -587,6 +587,9 @@ void Voip::finish(const QString &reason, bool tellPeer, const QString &wireReaso
     // a test's tone or echo setting lasts one call (a tone left on made a
     // later real call send 440 Hz and play nothing)
     m_testTone = false;
+    m_toneWave.clear();
+    m_testPlayMs = 0;
+    m_testQueueMs = 0;
     m_testVideo = false;
     m_aec = true;
     setState(QStringLiteral("idle"));
@@ -893,7 +896,8 @@ bool Voip::startPipeline()
     if (m_streamId.isEmpty())
         m_streamId = newId();
     const QString source = m_testTone
-            ? QStringLiteral("audiotestsrc is-live=true wave=sine freq=%1 volume=0.3").arg(m_toneHz)
+            ? QStringLiteral("audiotestsrc is-live=true wave=%2 freq=%1 volume=0.3").arg(m_toneHz)
+                  .arg(m_toneWave.isEmpty() ? QStringLiteral("sine") : m_toneWave)
             : QStringLiteral("pulsesrc stream-properties=\"props,media.role=(string)phone\"");
     // with echo cancelling, the microphone goes through this process
     // (capture -> Speex -> aec) and on into the encoder
@@ -1665,11 +1669,24 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
         gst_object_unref(dropPad);
         return;
     }
+    // at full volume: Sailfish's stream restore starts the "phone" role
+    // 15 dB down, the far end was barely audible. On a low-latency output
+    // a short buffer: what the player holds is heard that much later
+    // (pulsesink's own 200 ms left about 100 ms in PulseAudio there); and
+    // not synced to the clock: the jitter buffer in front already paces
+    // the sound, and a synced sink kept blocking there (the clock is the
+    // microphone's), so the leaky queue dropped buffers. On the policy's
+    // media output the player stays as it was: there PulseAudio holds the
+    // same whatever it asks, and the short unsynced one ran dry (docs/CALLS.md)
+    const bool fast = v->m_lowLatencyOut.load();
+    const Player player = playerFor(fast, v->m_testPlayMs, v->m_testQueueMs);
     const QString sink = v->m_testTone
             ? QStringLiteral("fakesink sync=false")
-            // at full volume: Sailfish's stream restore starts the "phone"
-            // role 15 dB down, the far end was barely audible
-            : QStringLiteral("pulsesink volume=1.0 stream-properties=\"props,media.role=(string)phone\"");
+            : QStringLiteral("pulsesink volume=1.0 buffer-time=%1 latency-time=%2 sync=%3 stream-properties=\"props,media.role=(string)phone\"")
+                  .arg(player.bufferUs).arg(qint64(Keys::kVoipPlayPeriodMs) * 1000)
+                  .arg(player.sync ? QStringLiteral("true") : QStringLiteral("false"));
+    if (!v->m_testTone)
+        qInfo() << "voip: the far end's player for" << (fast ? "the low-latency output" : "the policy's output") << player.bufferUs / 1000 << "ms";
     // with echo cancelling, what is played also goes to Speex as the echo
     // to take out of the microphone
     const QString ref = v->m_aec
@@ -1679,14 +1696,15 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
             : QString();
     // leaky: while the phone switches its audio to the call, the player
     // can stall for seconds; what arrives meanwhile is dropped instead of
-    // played in order afterwards, seconds late (the author's first calls)
-    const QString leaky = QStringLiteral("queue name=%2 leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=%1")
-            .arg(qint64(Keys::kVoipQueueMs) * 1000000);
+    // played in order afterwards, seconds late (the author's first calls).
+    // In front of the unsynced player shorter: nothing else drains it
+    const QString leaky = QStringLiteral("queue name=%1 leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=%2");
     const QString desc = QStringLiteral(
             "%4 ! rtpopusdepay ! opusdec ! audioconvert ! audioresample ! "
             "level interval=%1 post-messages=true ! tee name=far ! %5 ! %2%3")
             .arg(qint64(Keys::kVoipLevelMs) * 1000000)
-            .arg(sink, ref, leaky.arg(QStringLiteral("rtpq")), leaky.arg(QStringLiteral("playq")));
+            .arg(sink, ref, leaky.arg(QStringLiteral("rtpq")).arg(qint64(Keys::kVoipQueueMs) * 1000000),
+                 leaky.arg(QStringLiteral("playq")).arg(qint64(v->m_testTone ? Keys::kVoipQueueMs : player.queueMs) * 1000000));
     GError *err = nullptr;
     GstElement *bin = gst_parse_bin_from_description(desc.toUtf8().constData(), TRUE, &err);
     if (err) {
@@ -2205,9 +2223,16 @@ void Voip::onStats(int packetsIn, int packetsOut, const QString &pair, int gen)
     m_lastStatsLog = now;
     m_statsTrouble = trouble;
     m_statsStalled = stalled;
+    // what waits in front of the player: the far end heard that much later
+    guint64 queued = 0;
+    if (GstElement *q = m_pipe ? gst_bin_get_by_name(GST_BIN(m_pipe), "playq") : nullptr) {
+        g_object_get(q, "current-level-time", &queued, nullptr);
+        gst_object_unref(q);
+    }
     qInfo() << "voip: packets in" << packetsIn << "out" << packetsOut << "dropped up" << m_dropsUp.load()
             << "down" << m_dropsDown.load() << "mic gaps" << m_micGaps.load() << "warnings" << m_warnings
-            << "far end level" << qRound(m_lastLevel) << "dB" << (stalled ? "stalled" : "");
+            << "far end level" << qRound(m_lastLevel) << "dB" << "player queue" << int(queued / 1000000) << "ms"
+            << (stalled ? "stalled" : "");
     if (m_video)
         qInfo() << "voip: video frames in" << m_remoteFrames->frames() << "camera" << m_localFrames->frames();
 }

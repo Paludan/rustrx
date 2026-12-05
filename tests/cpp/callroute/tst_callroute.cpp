@@ -120,6 +120,69 @@ private slots:
         QCOMPARE(restorePort("output-earpiece"), QStringLiteral("output-earpiece"));
     }
 
+    // The sinks as the two phones list them during a call (2026-12-05).
+    // Planted-bug: the card's first sink on droid (the Jolla Phone's
+    // deep_buffer, 470 ms). Planted-bug: the communication mode's voip_rx
+    // or another card's low-latency sink. Planted-bug: mainline waits for a
+    // low-latency flag its sinks never carry.
+    void whereTheCallsStreamsPlay()
+    {
+        const uint32_t none = uint32_t(-1);
+        const QList<Output> jp26{ Output{ "sink.primary_output", 0, 0, false }, Output{ "sink.deep_buffer", 1, 0, false },
+                                  Output{ "sink.null", 3, none, false }, Output{ "sink.voip_rx", 6, 0, false },
+                                  Output{ "sink.fast", 2, 0, true } };
+        QCOMPARE(jp26.at(callSink(jp26, 0, false)).name, QStringLiteral("sink.fast"));
+        const QList<Output> c2{ Output{ "sink.primary_output", 0, 0, false }, Output{ "sink.fast", 1, 0, true },
+                                Output{ "sink.null", 2, none, false }, Output{ "sink.voip_rx", 6, 0, false } };
+        QCOMPARE(c2.at(callSink(c2, 0, false)).name, QStringLiteral("sink.fast"));
+        // no low-latency output: the policy's sink stays
+        QCOMPARE(callSink({ c2.at(0), c2.at(2), c2.at(3) }, 0, false), -1);
+        // only the call's card
+        QCOMPARE(callSink({ c2.at(0), Output{ "bluez_sink.fast", 7, 4, true } }, 0, false), -1);
+        // mainline: the card's sink, whatever it is called
+        const QList<Output> ucm{ Output{ "sink.null", 0, none, false },
+                                 Output{ "alsa_output.platform-sound.HiFi__Earpiece__sink", 5, 1, false } };
+        QCOMPARE(callSink(ucm, 1, true), 1);
+        QCOMPARE(callSink(ucm, 2, true), -1);
+    }
+
+    // Planted-bug: a call the policy sent to a Bluetooth or USB headset's
+    // sink pulled back to the phone. Planted-bug: a sink not listed taken
+    // for the card's. Planted-bug: mainline's stream left on the null sink.
+    void whichSinksTheCallIsPulledFrom()
+    {
+        const uint32_t none = uint32_t(-1);
+        const QList<Output> jp26{ Output{ "sink.primary_output", 0, 0, false }, Output{ "sink.deep_buffer", 1, 0, false },
+                                  Output{ "sink.fast", 2, 0, true }, Output{ "sink.null", 3, none, false },
+                                  Output{ "bluez_sink.00_11_22_33_44_55.handsfree_head_unit", 40, 7, false } };
+        QVERIFY(pullBack(jp26, 1, 2, 0, false));     // the media output
+        QVERIFY(pullBack(jp26, 0, 2, 0, false));
+        QVERIFY(!pullBack(jp26, 2, 2, 0, false));    // there already
+        QVERIFY(!pullBack(jp26, 40, 2, 0, false));   // the headset's
+        QVERIFY(!pullBack(jp26, 41, 2, 0, false));   // not listed
+        QVERIFY(!pullBack(jp26, 3, 2, 0, false));    // the null sink, on droid
+        // mainline: from the null sink to the card's new sink
+        const QList<Output> ucm{ Output{ "sink.null", 0, none, false }, Output{ "alsa_output.HiFi", 5, 1, false } };
+        QVERIFY(pullBack(ucm, 0, 5, 1, true));
+        QVERIFY(!pullBack(ucm, 5, 5, 1, true));
+    }
+
+    // Planted-bug: any stream of ours follows (a notification's sound
+    // played through the call's sink). Planted-bug: a client name that is
+    // not followed counts (every app's WebRTC streams would).
+    void whichStreamsAreTheCalls()
+    {
+        const QStringList none;
+        const QStringList webRtc{ QStringLiteral("WEBRTC VoiceEngine") };
+        QVERIFY(callStream("phone", "Rustrx", none));
+        QVERIFY(!callStream("event", "Rustrx", none));
+        QVERIFY(!callStream("x-maemo", "WEBRTC VoiceEngine", none));
+        QVERIFY(callStream("x-maemo", "WEBRTC VoiceEngine", webRtc));
+        QVERIFY(callStream(nullptr, "WEBRTC VoiceEngine", webRtc));
+        QVERIFY(!callStream(nullptr, nullptr, webRtc));
+        QVERIFY(!callStream("phonebook", "Rustrx", none));
+    }
+
     // Planted-bug: no time limit (the route stays busy for good and a
     // speaker toggle never comes). Planted-bug: setActive waits for the
     // route (the GUI freezes for the time limit).

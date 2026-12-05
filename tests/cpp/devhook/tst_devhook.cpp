@@ -63,6 +63,8 @@ private slots:
                  "{\"voip\":\"answer\",\"camera\":true}",
                  "{\"voip\":\"camera\",\"on\":false}",
                  "{\"voip\":\"switch\"}",
+                 "{\"voip\":\"place\",\"room_id\":\"!r:example.org\",\"invitee\":\"@b:example.org\",\"tone\":true,\"wave\":\"pink-noise\",\"fast\":false}",
+                 "{\"voip\":\"answer\",\"aec\":false,\"play_ms\":60,\"queue_ms\":40}",
              })
             QTest::newRow(j) << QString::fromLatin1(j);
     }

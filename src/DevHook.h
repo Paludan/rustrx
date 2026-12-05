@@ -36,7 +36,10 @@
 // empty file, the one `touch` makes, opens neither (audit IPC8): only a
 // caller that can read Rustrx's data folder can add an account.
 //   {"voip": place|answer|hangup|camera|switch|status, "room_id", "invitee", "tone", "aec", "speaker",
-//    "video" (place a video call), "camera" (answer with it), "on" (camera), "pattern" (a test picture)}
+//    "video" (place a video call), "camera" (answer with it), "on" (camera), "pattern" (a test picture),
+//    TEST ONLY for the next call: "wave" (the tone's: sine, ticks, pink-noise), "play_ms" and
+//    "queue_ms" (the player's buffer and queue), "fast": false (the call stays on the policy's
+//    sink, CallRoute)}
 //   {"cmd": call_start, "room_id", "voice", "skip_lobby"}, {"cmd": refresh_rooms}
 //   {"cmd": dev_ring, "room_id"}         TEST ONLY: a made-up classic call rings
 //                                        (the core's dev_ring), in every process
@@ -59,7 +62,7 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
           { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
-          { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern" } },
+          { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern", "wave", "play_ms", "queue_ms", "fast" } },
     };
     // core commands, each with its own keys
     static const QMap<QString, QStringList> commands{

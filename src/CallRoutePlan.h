@@ -2,13 +2,15 @@
 #ifndef RUSTRX_CALLROUTEPLAN_H
 #define RUSTRX_CALLROUTEPLAN_H
 
+#include <cstdint>
 #include <QList>
 #include <QString>
 #include <QStringList>
 
 // CallRoute's choices, apart from PulseAudio (tested in tests/cpp/callroute):
 // which card goes into its communication mode, which sink and port the
-// call is heard on, and where the sink goes back to afterwards.
+// call is heard on, which sink the call's streams play through, and where
+// the sink goes back to afterwards.
 namespace CallRoutePlan {
 
 static const char kCommunication[] = "communication";
@@ -106,6 +108,59 @@ inline QString ucmCallProfile(const Card &c, const QString &before, bool speaker
 inline QString restorePort(const QString &saved)
 {
     return saved.isEmpty() || saved == QLatin1String(kParking) ? QLatin1String(kSpeaker) : saved;
+}
+
+// droid's low-latency output (sink.fast) has this property "true". The
+// policy plays the "aliencall" group through the media output instead
+// (xpolicy.conf: sink_class_voip = $output_media_latency): on the Jolla
+// Phone sink.deep_buffer, 106 to 128 ms of the HAL's buffer and as much
+// again held in front of it; on the C2 sink.primary_output, 80 ms and
+// about 110 ms. sink.fast has 20 to 26 ms. The sinks share the card's
+// route, so the earpiece or the loudspeaker port set on the primary
+// output holds for sink.fast too.
+static const char kLowLatency[] = "droid.output.low_latency";
+
+// one output of the card, as far as the call's streams care
+struct Output { QString name; uint32_t index, card; bool lowLatency; };
+
+// the sink the call's streams play through, or -1 (they stay where the
+// policy put them): on mainline the card's sink (its profile is the
+// output, a profile switch replaces the sink), on droid the card's
+// low-latency output (never the communication mode's own voip_rx, or a
+// sink of another card)
+inline int callSink(const QList<Output> &outputs, uint32_t card, bool ucm)
+{
+    for (int i = 0; i < outputs.size(); ++i)
+        if (outputs.at(i).card == card && (ucm || outputs.at(i).lowLatency))
+            return i;
+    return -1;
+}
+
+// whether a call stream on sink `on` goes to the call's sink `to`: on
+// droid only from another output of the call's card (the policy's media
+// output); a sink of its own (a Bluetooth or USB headset's, or one not
+// listed yet) is where the policy sent the call, and it stays there. On
+// mainline from anywhere (the profile switch leaves it on the null sink).
+inline bool pullBack(const QList<Output> &outputs, uint32_t on, uint32_t to, uint32_t card, bool ucm)
+{
+    if (on == to)
+        return false;
+    if (ucm)
+        return true;
+    for (const Output &o : outputs)
+        if (o.index == on)
+            return o.card == card;
+    return false;
+}
+
+// whether one of our own streams belongs to the call: the role "phone"
+// (Voip's pulsesink and pulsesrc), or a client named in `clients` (a
+// stream that carries no call role, as WebRTC's own PulseAudio device)
+inline bool callStream(const char *role, const char *app, const QStringList &clients)
+{
+    if (role && qstrcmp(role, "phone") == 0)
+        return true;
+    return app && clients.contains(QString::fromUtf8(app));
 }
 
 }

@@ -332,6 +332,23 @@ static const int kVoipOpusBitrate = 32000;
 // encoder and before the player: older sound is dropped, so a stalled link
 // or a player still starting never plays it back late
 static const int kVoipQueueMs = 200;
+// the player's buffer (pulsesink's buffer-time) on a low-latency output
+// and on the policy's media output (pulsesink's default), and its period
+// (latency-time), ms: the call's sound waits there before PulseAudio.
+// On sink.fast (12-05, one 3 minute call each, the counts vary a lot from
+// call to call): 40 ms left 35 to 50 ms in PulseAudio and ran dry about
+// ten times a minute on both phones, 80 ms 55 to 70 ms and up to nine a
+// minute, 120 ms 70 to 90 ms and with the 80 ms queue 7 (Jolla Phone)
+// and 10 (C2) times in 3 minutes; the old player 13 and 0
+static const int kVoipPlayBufferMs = 120;
+static const int kVoipPlayBufferPolicyMs = 200;
+// the unsynced player's leaky queue at most (ms): nothing else drains what
+// a stall (the call's start, a switch of route) piles up in front of it,
+// so this is the most the call's sound can fall behind for good. 12-05:
+// with kVoipQueueMs (200) the Jolla Phone kept 100 to 220 ms there; 40 ms
+// dropped and ran dry two to three times as often as the old player
+static const int kVoipPlayQueueMs = 80;
+static const int kVoipPlayPeriodMs = 10;
 // echo cancelling (Speex): its rate, frame and how long an echo it learns
 static const int kVoipAecRate = 16000;
 static const int kVoipAecFrameMs = 10;
@@ -364,9 +381,13 @@ static const bool kVoipRelayOnlyDefault = true;
 // long is given up; quitting gives a pending restore this long
 static const int kCallRouteTimeoutMs = 3000;
 static const int kCallRouteQuitWaitMs = 1500;
-// mainline: after the far end's player starts, when to look for its stream
-// and move it to the card's sink (PulseAudio makes it a moment later)
+// after the far end's player starts, when to look for its stream and move
+// it to the call's sink (PulseAudio makes it a moment later; its news of
+// the new stream does the same where it comes)
 static const int kCallRouteFollowMs[] = { 300, 1000, 2500 };
+// a call's streams moved back to the call's sink at most this often in one
+// call: a policy that keeps moving them away wins instead of a loop
+static const int kCallRouteMaxMoves = 24;
 
 }
 

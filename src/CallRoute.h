@@ -45,6 +45,15 @@ struct timeval;
 // policy leaves them there. A phone without a communication mode (the
 // mainline Pro¹-X) is left alone. The choices are in CallRoutePlan.h.
 //
+// The call's own streams play through the card's low-latency output
+// (droid's sink.fast) instead of the media output the policy gives the
+// group, and on mainline follow the card to its new profile's sink: when
+// they appear, after every switch of ours, and whenever PulseAudio
+// reports that one of them moved (the policy moves the group on a route
+// change of its own, a headset plugged in). follow() is that one step, for
+// any call's streams (callStream in CallRoutePlan.h). They need no way
+// back: they end with the call.
+//
 // Nothing here waits on the GUI thread (audit B7): setActive and
 // setSpeaker queue a step and return, and PulseAudio's own thread (a
 // threaded mainloop) works the queue in order, each step from its
@@ -62,15 +71,26 @@ public:
 
     void setActive(bool on);
     void setSpeaker(bool on);
-    // mainline: a call stream that came after the switch joins the card's sink
+    // the call's streams that are not yet on the call's sink go there
     void follow();
+    // streams of this PulseAudio client name are a call's too, though they
+    // carry no call role (a native call's WebRTC audio device)
+    void followClient(const QString &app);
+    // TEST ONLY (the dev hook): the streams stay on the policy's sink for
+    // the next call, to measure against
+    void setLowLatency(bool on);
 
     // tests: no step queued or running
     bool idle();
 
+signals:
+    // whether the call's streams play through a low-latency output (droid's
+    // sink.fast) from now on; from PulseAudio's thread
+    void lowLatencyChanged(bool on);
+
 private:
     enum class Op { Activate, Speaker, Restore, Follow };
-    enum class Step { Idle, Connecting, Cards, Profile, Sinks, Port, RestoreProfile, RestorePort, UcmSink, UcmInputs, UcmMove };
+    enum class Step { Idle, Connecting, Cards, Profile, Sinks, Port, RestoreProfile, RestorePort, CallSink, CallInputs, Move };
     struct Job { Op op; bool speaker; };
 
     // all below run on PulseAudio's thread, or with its lock held
@@ -83,8 +103,10 @@ private:
     void setSpeakerRoute();
     void listSinks();
     void setPort(const QString &port, Step step);
-    void listUcmSink();
+    void listCallSink();
     void moveNextInput();
+    void subscribe(bool on);
+    void fastOut(bool on);
     void restoreProfile();
     void restorePort();
     void restored();
@@ -98,8 +120,11 @@ private:
     static void onCard(pa_context *ctx, const pa_card_info *info, int eol, void *self);
     static void onSink(pa_context *ctx, const pa_sink_info *info, int eol, void *self);
     static void onSuccess(pa_context *ctx, int success, void *self);
-    static void onUcmSink(pa_context *ctx, const pa_sink_info *info, int eol, void *self);
-    static void onUcmInput(pa_context *ctx, const pa_sink_input_info *info, int eol, void *self);
+    static void onCallSink(pa_context *ctx, const pa_sink_info *info, int eol, void *self);
+    static void onCallInput(pa_context *ctx, const pa_sink_input_info *info, int eol, void *self);
+    static void onEvent(pa_context *ctx, int type, uint32_t index, void *self);   // a pa_subscription_event_type_t
+    static void onEventInput(pa_context *ctx, const pa_sink_input_info *info, int eol, void *self);
+    bool ours(const pa_sink_input_info *info) const;
     static void onTimeout(pa_mainloop_api *api, pa_time_event *e, const struct timeval *tv, void *self);
 
     // the GUI thread's view
@@ -125,11 +150,21 @@ private:
     // mainline (ALSA UCM): outputs are profiles, the call switches those
     bool m_ucm = false;
     CallRoutePlan::Card m_ucmCard;
-    QList<uint32_t> m_cardIndexes;     // m_cards' PulseAudio indexes
-    uint32_t m_ucmCardIndex = uint32_t(-1);   // PA_INVALID_INDEX
-    uint32_t m_ucmSinkIndex = uint32_t(-1);   // PA_INVALID_INDEX
-    QList<uint32_t> m_ucmInputs;       // our call streams still to move
     QString m_targetProfile;           // the profile being set
+    QList<uint32_t> m_cardIndexes;     // m_cards' PulseAudio indexes
+    // the call's streams and the sink they play through
+    uint32_t m_cardIndex = uint32_t(-1);   // the call's card; PA_INVALID_INDEX
+    QList<CallRoutePlan::Output> m_outputs;
+    uint32_t m_callSink = uint32_t(-1);    // PA_INVALID_INDEX: none found
+    QString m_callSinkName;
+    QList<uint32_t> m_inputs;          // our call streams still to move
+    QList<uint32_t> m_known;           // our call streams seen this call
+    QStringList m_clients;             // followClient's names
+    int m_moves = 0;                   // this call's moves (a policy that keeps moving them back)
+    bool m_saidNoSink = false;         // logged once a call
+    bool m_fastOut = false;            // lowLatencyChanged's last
+    bool m_lowLatency = true;
+    bool m_lowLatencyNext = true;      // setLowLatency's, taken at activation
 
     // the destructor's wait for the queue to empty
     QMutex m_idleLock;

@@ -973,6 +973,30 @@ private slots:
         QVERIFY(Voip::statsLineDue(Keys::kVoipStatsMs, false, true));
     }
 
+    // Planted-bug: the short player synced to the clock on the low-latency
+    // output (it kept blocking there and the leaky queue dropped some 25
+    // buffers a second). Planted-bug: the short unsynced player on the
+    // policy's media output (the Jolla Phone's deep_buffer ran dry 154
+    // times in 40 s). Planted-bug: a test's buffer ignored.
+    void thePlayerFitsTheOutput()
+    {
+        const Voip::Player fast = Voip::playerFor(true, 0);
+        QCOMPARE(fast.bufferUs, qint64(Keys::kVoipPlayBufferMs) * 1000);
+        QVERIFY(!fast.sync);
+        const Voip::Player policy = Voip::playerFor(false, 0);
+        QCOMPARE(policy.bufferUs, qint64(200000));   // pulsesink's own, as before
+        QVERIFY(policy.sync);
+        QVERIFY(Keys::kVoipPlayBufferMs < Keys::kVoipPlayBufferPolicyMs);
+        QCOMPARE(Voip::playerFor(true, 60).bufferUs, qint64(60000));
+        // Planted-bug: the unsynced player's queue as long as the synced
+        // one's (a stall's backlog, up to 200 ms, heard for the whole call)
+        QVERIFY(fast.queueMs < Keys::kVoipQueueMs);
+        QCOMPARE(policy.queueMs, Keys::kVoipQueueMs);
+        QCOMPARE(Voip::playerFor(true, 0, 30).queueMs, 30);
+        QVERIFY(!Voip::playerFor(true, 60).sync);
+        QVERIFY(Voip::playerFor(false, 60).sync);
+    }
+
     // The log names candidate types, never addresses.
     // Planted-bug: candidateType takes the token after the address.
     void candidateTypes()

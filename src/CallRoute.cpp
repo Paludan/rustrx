@@ -73,8 +73,10 @@ void CallRoute::setActive(bool on)
     if (on == m_active)
         return;
     m_active = on;
-    if (!on)
+    if (!on) {
         m_speaker = false;
+        setLowLatency(true);
+    }
     enqueue({ on ? Op::Activate : Op::Restore, false });
 }
 
@@ -88,6 +90,25 @@ void CallRoute::follow()
 {
     if (m_active)
         enqueue({ Op::Follow, false });
+}
+
+void CallRoute::followClient(const QString &app)
+{
+    if (m_loop)
+        pa_threaded_mainloop_lock(m_loop);
+    if (!m_clients.contains(app))
+        m_clients << app;
+    if (m_loop)
+        pa_threaded_mainloop_unlock(m_loop);
+}
+
+void CallRoute::setLowLatency(bool on)
+{
+    if (m_loop)
+        pa_threaded_mainloop_lock(m_loop);
+    m_lowLatencyNext = on;
+    if (m_loop)
+        pa_threaded_mainloop_unlock(m_loop);
 }
 
 bool CallRoute::idle()
@@ -181,10 +202,10 @@ void CallRoute::begin()
             connectPulse();
         return;
     case Op::Follow:
-        if (!m_routed || !m_ucm)
+        if (!m_routed)
             done();
         else if (ready)
-            listUcmSink();
+            listCallSink();
         else
             connectPulse();
         return;
@@ -202,6 +223,9 @@ void CallRoute::connectPulse()
         return;
     }
     pa_context_set_state_callback(ctx, &CallRoute::onState, this);
+    pa_context_set_subscribe_callback(ctx, [](pa_context *c, pa_subscription_event_type_t type, uint32_t index, void *self) {
+        CallRoute::onEvent(c, int(type), index, self);
+    }, this);
     // no autospawn: starting a sound server is not an app's business, and
     // it would wait here
     if (pa_context_connect(ctx, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) < 0 && m_ctx == ctx && m_step == Step::Connecting)
@@ -217,6 +241,9 @@ void CallRoute::onState(pa_context *ctx, void *self)
     if (state == PA_CONTEXT_READY) {
         if (r->m_step != Step::Connecting)
             return;
+        // a connection made anew during a call watches its streams again
+        if (r->m_routed)
+            r->subscribe(true);
         switch (r->m_job.op) {
         case Op::Activate:
             r->listCards();
@@ -228,7 +255,7 @@ void CallRoute::onState(pa_context *ctx, void *self)
             r->setSpeakerRoute();
             break;
         case Op::Follow:
-            r->listUcmSink();
+            r->listCallSink();
             break;
         }
     } else if (!PA_CONTEXT_IS_GOOD(state)) {
@@ -250,6 +277,15 @@ void CallRoute::track(pa_operation *op)
 
 void CallRoute::listCards()
 {
+    // a new call: its streams are watched from now on (subscribe)
+    m_known.clear();
+    m_moves = 0;
+    m_saidNoSink = false;
+    m_callSink = PA_INVALID_INDEX;
+    m_lowLatency = m_lowLatencyNext;
+    // the player is made for the policy's output until this call's own is found
+    fastOut(false);
+    subscribe(true);
     m_step = Step::Cards;
     m_cards.clear();
     m_cardIndexes.clear();
@@ -288,8 +324,8 @@ void CallRoute::onCard(pa_context *, const pa_card_info *i, int eol, void *self)
         }
         r->m_ucm = true;
         r->m_ucmCard = r->m_cards.at(found);
-        r->m_ucmCardIndex = r->m_cardIndexes.at(found);
     }
+    r->m_cardIndex = r->m_cardIndexes.at(found);
     // a route that was never restored (PulseAudio gave up) keeps what was
     // there before it
     if (r->m_card.isEmpty()) {
@@ -375,52 +411,72 @@ void CallRoute::setPort(const QString &port, Step step)
                                            &CallRoute::onSuccess, this));
 }
 
-// mainline: the profile switch takes the old sink away and PulseAudio
-// moves the call to its fallback, the null sink, where the policy leaves
-// it (its route still names the loudspeaker); so our own call streams
-// follow the card to the sink of its new profile
-void CallRoute::listUcmSink()
+// The call's streams to the call's sink (CallRoutePlan::callSink). On
+// mainline the profile switch takes the old sink away and PulseAudio moves
+// the call to its fallback, the null sink, where the policy leaves it (its
+// route still names the loudspeaker), so they follow the card to its new
+// profile's sink. On droid they go to the low-latency output.
+void CallRoute::listCallSink()
 {
-    m_step = Step::UcmSink;
-    m_ucmSinkIndex = PA_INVALID_INDEX;
-    track(pa_context_get_sink_info_list(m_ctx, &CallRoute::onUcmSink, this));
+    m_step = Step::CallSink;
+    m_outputs.clear();
+    track(pa_context_get_sink_info_list(m_ctx, &CallRoute::onCallSink, this));
 }
 
-void CallRoute::onUcmSink(pa_context *, const pa_sink_info *i, int eol, void *self)
+void CallRoute::onCallSink(pa_context *, const pa_sink_info *i, int eol, void *self)
 {
     CallRoute *r = static_cast<CallRoute *>(self);
-    if (r->m_step != Step::UcmSink)
+    if (r->m_step != Step::CallSink)
         return;
     if (eol == 0 && i) {
-        if (i->card == r->m_ucmCardIndex && r->m_ucmSinkIndex == PA_INVALID_INDEX)
-            r->m_ucmSinkIndex = i->index;
+        const char *fast = pa_proplist_gets(i->proplist, kLowLatency);
+        r->m_outputs << Output{ QString::fromUtf8(i->name), i->index, i->card, fast && qstrcmp(fast, "true") == 0 };
         return;
     }
     if (r->m_op) {
         pa_operation_unref(r->m_op);
         r->m_op = nullptr;
     }
-    if (eol < 0 || r->m_ucmSinkIndex == PA_INVALID_INDEX) {
-        qWarning() << "voip: the card has no sink for the call";
+    const bool off = !r->m_ucm && !r->m_lowLatency;
+    const int found = eol < 0 || off ? -1 : callSink(r->m_outputs, r->m_cardIndex, r->m_ucm);
+    r->m_callSink = found < 0 ? PA_INVALID_INDEX : r->m_outputs.at(found).index;
+    r->m_callSinkName = found < 0 ? QString() : r->m_outputs.at(found).name;
+    r->fastOut(found >= 0 && !r->m_ucm);
+    if (found < 0) {
+        if (!r->m_saidNoSink)
+            qInfo() << (r->m_ucm ? "voip: the card has no sink for the call"
+                        : off ? "voip: TEST ONLY: the call stays on the policy's sink"
+                              : "voip: no low-latency output, the call plays where the policy puts it");
+        r->m_saidNoSink = true;
         r->done();
         return;
     }
-    r->m_step = Step::UcmInputs;
-    r->m_ucmInputs.clear();
-    r->track(pa_context_get_sink_input_info_list(r->m_ctx, &CallRoute::onUcmInput, r));
+    r->m_step = Step::CallInputs;
+    r->m_inputs.clear();
+    r->track(pa_context_get_sink_input_info_list(r->m_ctx, &CallRoute::onCallInput, r));
 }
 
-void CallRoute::onUcmInput(pa_context *, const pa_sink_input_info *i, int eol, void *self)
+// one of our own streams, of the call
+bool CallRoute::ours(const pa_sink_input_info *i) const
+{
+    const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
+    return pid && QByteArray(pid) == QByteArray::number(qint64(getpid()))
+            && callStream(pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE),
+                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), m_clients);
+}
+
+void CallRoute::onCallInput(pa_context *, const pa_sink_input_info *i, int eol, void *self)
 {
     CallRoute *r = static_cast<CallRoute *>(self);
-    if (r->m_step != Step::UcmInputs)
+    if (r->m_step != Step::CallInputs)
         return;
     if (eol == 0 && i) {
-        const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
-        const char *role = pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE);
-        if (pid && role && QByteArray(pid) == QByteArray::number(qint64(getpid()))
-                && QByteArray(role) == "phone" && i->sink != r->m_ucmSinkIndex)
-            r->m_ucmInputs << i->index;
+        if (r->ours(i)) {
+            if (!r->m_known.contains(i->index))
+                r->m_known << i->index;
+            if (pullBack(r->m_outputs, i->sink, r->m_callSink, r->m_cardIndex, r->m_ucm))
+                r->m_inputs << i->index;
+        }
         return;
     }
     if (r->m_op) {
@@ -432,14 +488,70 @@ void CallRoute::onUcmInput(pa_context *, const pa_sink_input_info *i, int eol, v
 
 void CallRoute::moveNextInput()
 {
-    if (m_ucmInputs.isEmpty()) {
+    if (m_inputs.isEmpty()) {
         done();
         return;
     }
-    m_step = Step::UcmMove;
-    const uint32_t input = m_ucmInputs.takeFirst();
-    qInfo() << "voip: call stream" << input << "moved to sink" << m_ucmSinkIndex;
-    track(pa_context_move_sink_input_by_index(m_ctx, input, m_ucmSinkIndex, &CallRoute::onSuccess, this));
+    // a policy that moves them back each time is not fought for good
+    if (m_moves >= Keys::kCallRouteMaxMoves) {
+        if (m_moves++ == Keys::kCallRouteMaxMoves)
+            qWarning() << "voip: the call's streams keep being moved away, left where they are";
+        m_inputs.clear();
+        done();
+        return;
+    }
+    ++m_moves;
+    m_step = Step::Move;
+    const uint32_t input = m_inputs.takeFirst();
+    qInfo().noquote() << "voip: call stream" << input << "moved to" << m_callSinkName;
+    track(pa_context_move_sink_input_by_index(m_ctx, input, m_callSink, &CallRoute::onSuccess, this));
+}
+
+// PulseAudio's news of the streams, from the call's start to its end: a
+// new stream, or one of the call's that changed (moved by the policy, say)
+void CallRoute::subscribe(bool on)
+{
+    if (!m_ctx || pa_context_get_state(m_ctx) != PA_CONTEXT_READY)
+        return;
+    if (pa_operation *o = pa_context_subscribe(m_ctx, on ? PA_SUBSCRIPTION_MASK_SINK_INPUT : PA_SUBSCRIPTION_MASK_NULL, nullptr, nullptr))
+        pa_operation_unref(o);
+}
+
+void CallRoute::onEvent(pa_context *ctx, int type, uint32_t index, void *self)
+{
+    CallRoute *r = static_cast<CallRoute *>(self);
+    if (ctx != r->m_ctx || !r->m_routed || r->m_callSink == PA_INVALID_INDEX
+            || (type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK) != PA_SUBSCRIPTION_EVENT_SINK_INPUT)
+        return;
+    const int what = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
+    // every app's new streams are looked at, of the changed ones only ours
+    if (what != PA_SUBSCRIPTION_EVENT_NEW && !(what == PA_SUBSCRIPTION_EVENT_CHANGE && r->m_known.contains(index)))
+        return;
+    if (pa_operation *o = pa_context_get_sink_input_info(ctx, index, &CallRoute::onEventInput, r))
+        pa_operation_unref(o);
+}
+
+void CallRoute::onEventInput(pa_context *ctx, const pa_sink_input_info *i, int eol, void *self)
+{
+    CallRoute *r = static_cast<CallRoute *>(self);
+    if (ctx != r->m_ctx || eol != 0 || !i || !r->m_routed || r->m_callSink == PA_INVALID_INDEX
+            || !r->ours(i))
+        return;
+    // a sink not listed yet (a headset that just came) is looked at anew
+    bool listed = false;
+    for (const Output &o : r->m_outputs)
+        listed = listed || o.index == i->sink;
+    if (listed && !pullBack(r->m_outputs, i->sink, r->m_callSink, r->m_cardIndex, r->m_ucm))
+        return;
+    for (const Job &j : r->m_queue)
+        if (j.op == Op::Follow)
+            return;
+    r->m_queue << Job{ Op::Follow, false };
+    {
+        QMutexLocker lock(&r->m_idleLock);
+        r->m_idle = false;
+    }
+    r->next();
 }
 
 void CallRoute::restoreProfile()
@@ -473,7 +585,19 @@ void CallRoute::restored()
     m_routed = false;
     m_routeSpeaker = false;
     m_ucm = false;
+    m_callSink = PA_INVALID_INDEX;
+    m_known.clear();
+    subscribe(false);
+    fastOut(false);
     done();
+}
+
+void CallRoute::fastOut(bool on)
+{
+    if (on == m_fastOut)
+        return;
+    m_fastOut = on;
+    emit lowLatencyChanged(on);
 }
 
 void CallRoute::onSuccess(pa_context *, int success, void *self)
@@ -494,7 +618,7 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
             if (success)
                 qInfo().noquote() << "voip: call heard on" << r->m_targetProfile << "of" << r->m_card;
             r->m_routed = true;
-            r->listUcmSink();
+            r->listCallSink();
         } else {
             r->listSinks();
         }
@@ -504,11 +628,13 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
             qInfo().noquote() << "voip: call heard on" << r->m_portName;
         else
             qWarning().noquote() << "voip: the port" << r->m_portName << "was refused";
-        r->done();
+        // the call's streams on the call's sink, at the start and after
+        // a change of route
+        r->listCallSink();
         break;
-    case Step::UcmMove:
+    case Step::Move:
         if (!success)
-            qWarning() << "voip: the call could not be moved to the card's sink";
+            qWarning().noquote() << "voip: the call could not be moved to" << r->m_callSinkName;
         r->moveNextInput();
         break;
     case Step::RestoreProfile:
@@ -537,7 +663,9 @@ void CallRoute::onTimeout(pa_mainloop_api *, pa_time_event *, const struct timev
 // for the next restore
 void CallRoute::giveUp(const char *why)
 {
-    static const char *const steps[] = { "idle", "connecting", "cards", "profile", "sinks", "port", "restoring the profile", "restoring the port" };
+    static const char *const steps[] = { "idle", "connecting", "cards", "profile", "sinks", "port", "restoring the profile", "restoring the port",
+                                         "the call's sink", "the call's streams", "moving a stream" };
+    static_assert(sizeof(steps) / sizeof(steps[0]) == int(Step::Move) + 1, "a name for every step");
     qWarning().noquote() << "voip: call route given up," << why << "at" << steps[int(m_step)];
     if (m_op) {
         pa_operation_cancel(m_op);
@@ -561,6 +689,7 @@ void CallRoute::dropContext()
     pa_context *ctx = m_ctx;
     m_ctx = nullptr;
     pa_context_set_state_callback(ctx, nullptr, nullptr);
+    pa_context_set_subscribe_callback(ctx, nullptr, nullptr);
     pa_context_disconnect(ctx);
     pa_context_unref(ctx);
 }
