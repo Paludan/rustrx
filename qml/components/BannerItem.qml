@@ -34,7 +34,12 @@ BackgroundItem {
         anchors.verticalCenter: parent.verticalCenter
         wrapMode: Text.Wrap
         maximumLineCount: 3
-        truncationMode: TruncationMode.Fade
+        // Elide, not Fade: a wrapped label shows the same either way (Fade
+        // fades only one line wider than the label, which wrapping never
+        // leaves, and elides from two lines on, as Elide does), but Fade
+        // switches the elide by the line count, which the elide changes:
+        // Silica's binding loop on _elideText
+        truncationMode: TruncationMode.Elide
         color: Theme.highlightColor
         font.pixelSize: Theme.fontSizeSmall
     }

@@ -130,7 +130,7 @@ Page {
         // (the unread line stays until the room is left)
         if (status === PageStatus.Deactivating) {
             sendReceipt()
-            fxLoader.active = false
+            stopFx()
         }
         if (status === PageStatus.Active && readOnly) {
             if (!inTimeline) { firstPage = false; rustrx.openRoom(roomId, app.settings.hideChanges) }
@@ -172,12 +172,16 @@ Page {
     Timer {
         id: attachInfo
         interval: 0
+        // pushAttached attaches to whatever page is on top: only to this
+        // one, in front and still; else at its next return to the front
         onTriggered: {
-            if (page.infoAttached) return
+            if (page.infoAttached || page.status !== PageStatus.Active || pageStack.currentPage !== page) return
+            if (pageStack.busy) { attachInfoLater.restart(); return }
             page.infoAttached = true
             pageStack.pushAttached(Qt.resolvedUrl("RoomInfoPage.qml"), { roomId: roomId })
         }
     }
+    Timer { id: attachInfoLater; interval: Tunables.retryIntervalMs; onTriggered: attachInfo.start() }
 
     // a few seconds of patience before an empty room says so while
     // offline; online it says so once the first page of its history is
@@ -688,16 +692,23 @@ Page {
         sourceComponent: Component {
             ChatEffect {
                 name: fxLoader.name
-                onDone: fxEnd.start()
+                onDone: page.stopFx()
             }
         }
     }
-    // the effect goes once its own signal has returned
-    Timer { id: fxEnd; interval: 0; onTriggered: fxLoader.active = false }
+    // what plays stops at once and goes a little later, once the render
+    // thread has let go of its animators (ChatEffect.halt); the effect goes
+    // only after its own signal has returned, too
+    function stopFx() {
+        if (!fxLoader.active || fxEnd.running) return
+        if (fxLoader.item) fxLoader.item.halt()
+        fxEnd.start()
+    }
+    Timer { id: fxEnd; interval: Tunables.effectUnloadMs; onTriggered: fxLoader.active = false }
     // a page over the chat or the app sent away: what plays stops
     Connections {
         target: Qt.application
-        onActiveChanged: if (!app.mainActive) fxLoader.active = false
+        onActiveChanged: if (!app.mainActive) page.stopFx()
     }
     // the first unread message is above the view: a pill under the header
     // goes back to it
@@ -867,9 +878,12 @@ Page {
         // line), nothing once the beginning is reached; above it the room
         // the messages leave free (chatFiller), so the message field, the
         // header, stays at the bottom while they are few or still loading
+        // Its height is written by feedDeficit, not bound: a binding here was
+        // re-entered through the list's content height (feedDeficit sets
+        // chatFiller from it), a binding loop on every room open
         footer: Item {
             width: list.width
-            height: page.footerLine + page.chatFiller
+            Component.onCompleted: height = page.footerLine + page.chatFiller
             BusyIndicator {
                 visible: running
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -1446,9 +1460,15 @@ Page {
     property bool deficitBusy
     property bool deficitAgain
     readonly property real footerLine: paginating || page.seeking ? Theme.itemSizeSmall : Theme.paddingLarge
+    onFooterLineChanged: feedDeficit()
     property real chatFiller
+    // the footer's height: its line and the filler (written, not bound: footer above)
+    function fitFooter() {
+        var f = list.footerItem
+        if (f && f.height !== footerLine + chatFiller) f.height = footerLine + chatFiller
+    }
     function feedDeficit() {
-        if (!pushUp.hasOwnProperty("_contentDeficit")) return
+        if (!pushUp.hasOwnProperty("_contentDeficit")) { fitFooter(); return }
         if (deficitBusy) { deficitAgain = true; return }
         deficitBusy = true
         var rounds = 0
@@ -1456,7 +1476,9 @@ Page {
             deficitAgain = false
             // no pull-down menu here and the menu's spacing is 0: the two terms stay fixed
             var free = list.height - pushUp._pdmHeight - pushUp.spacing
-            var natural = list.contentHeight - chatFiller
+            // the content without the filler: the footer counts with its
+            // line as it is now, whatever height it still has
+            var natural = list.contentHeight - (list.footerItem ? list.footerItem.height : 0) + footerLine
             // with no rows (a room's first open) the list lays the field
             // out below its content's end (Qt 5.6's empty bottom-to-top
             // extents): that much less filler and no deficit leave the list
@@ -1465,6 +1487,8 @@ Page {
             var header = list.count === 0 && list.headerItem ? list.headerItem.height : 0
             var filler = Math.max(free - natural - header, 0)
             if (filler !== chatFiller) chatFiller = filler
+            // a change of the content height this causes comes back as deficitAgain
+            fitFooter()
             pushUp._contentDeficit = Math.max(free - (natural + filler + header), 0)
         } while (deficitAgain && ++rounds < 4)
         deficitBusy = false

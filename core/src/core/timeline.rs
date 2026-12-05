@@ -485,12 +485,15 @@ impl Core {
         // who of the members changed identity (trust.rs): a warning above
         // the composer; never ends on its own, so the timeline goes on
         let identities = self.watch_identities(room.clone());
-        tokio::select! {
-            _ = items => {}
-            _ = typing => {}
-            _ = settings => {}
-            _ = identities => {}
-        }
+        // none of these ends while the room is open; one that does ends the
+        // others and the room's page stops getting news: said in the log
+        let ended = tokio::select! {
+            _ = items => "timeline stream",
+            _ = typing => "typing",
+            _ = settings => "settings",
+            _ = identities => "identities",
+        };
+        tracing::warn!(room = %room_id, ended, "open room: a watch ended, the timeline task with it");
     }
 
     /// A timeline with this focus; `track` follows the read marker and the

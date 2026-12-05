@@ -567,7 +567,7 @@ def test_state_and_profile_rows_get_words_and_levels_refresh_the_settings():
     assert "changes_room_settings(" in task and "event_handler_drop_guard" in task
     assert re.search(r"self\.room_settings\(room_id\.as_str\(\)\)", task)
     sel = task[task.index("tokio::select! {"):]
-    assert "_ = settings => {}" in sel
+    assert re.search(r"_ = settings => \"settings\"", sel)
     # the transcript takes the row's body for state rows
     js = read("qml/transcript.js")
     assert re.search(r'case "membership": case "state": case "call":\s*t = head \+ "\* " \+ body', js)

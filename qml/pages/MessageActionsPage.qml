@@ -76,7 +76,10 @@ Page {
             //% "Removing"
             remorse.execute(qsTrId("rustrx-re-removing"), function () {
                 core.command({ cmd: "redact", room_id: room, event_id: id })
-                pageStack.pop()
+                // a remorse runs out at once when its page goes (a back
+                // swipe), inside that pop: a second pop there was refused
+                // ("Cannot pop while operation is in progress")
+                if (page.status === PageStatus.Active) pageStack.pop()
             })
         } else {
             actions.run(key, info, emote, page)

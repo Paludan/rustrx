@@ -525,7 +525,9 @@ ApplicationWindow {
         var main = pageStack.find(function (p) { return p.objectName === "main" })
         if (!main) return
         if (pageStack.busy) { listLater.restart(); return }
-        pageStack.pop(main)
+        // inside another page operation (a remorse run out by the page's
+        // own going) the stack throws rather than waits: again later
+        try { pageStack.pop(main) } catch (e) { listLater.restart() }
     }
     Timer { id: listLater; interval: Tunables.retryIntervalMs; onTriggered: app.backToList() }
     function showVoip() {
@@ -1645,7 +1647,9 @@ ApplicationWindow {
         // its account is still coming to the front
         if (switchingAccount) { pendingRoom = roomId; pendingRoomHeld = held; pendingRoomRetry.restart(); return }
         var main = pageStack.find(function (p) { return p.objectName === "main" })
-        if (!main || !rustrx.roomInfo(roomId).name) { pendingRoom = roomId; pendingRoomHeld = held; pendingRoomRetry.restart(); return }
+        // a page transition in flight refuses the pop and the push below
+        // (a search's or the inbox's landing while a page still moves)
+        if (!main || !rustrx.roomInfo(roomId).name || pageStack.busy) { pendingRoom = roomId; pendingRoomHeld = held; pendingRoomRetry.restart(); return }
         pendingRoom = ""
         pendingRoomHeld = false
         pageStack.pop(main, PageStackAction.Immediate)

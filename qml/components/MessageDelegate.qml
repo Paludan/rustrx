@@ -1209,8 +1209,16 @@ ListItem {
                                             source: rustrx.picture(model.media_path)
                                             playing: msg.gifRun
                                             paused: msg.gifRun && msg.listMoving
+                                            // frameCount as a property that notifies: Qt 5.6's has
+                                            // no signal, and a binding on it wrote two warning lines
+                                            // per GIF row; read in the handlers instead
+                                            property int frames
+                                            onStatusChanged: frames = frameCount
                                             // no looping: it stops on its last frame
-                                            onCurrentFrameChanged: if (!app.settings.gifLoop && frameCount > 1 && currentFrame === frameCount - 1) msg.gifDone = true
+                                            onCurrentFrameChanged: {
+                                                frames = frameCount
+                                                if (!app.settings.gifLoop && frames > 1 && currentFrame === frames - 1) msg.gifDone = true
+                                            }
                                             // one that ends by itself (its own loop count) counts as done; looping, it starts again
                                             onPlayingChanged: if (!playing && msg.gifWanted) {
                                                 msg.gifDone = true
@@ -1220,7 +1228,7 @@ ListItem {
                                         }
                                     }
                                 }
-                                Binding { target: msg; property: "gifAnimating"; value: !!gif.item && gif.item.visible && gif.item.playing && gif.item.frameCount > 1 }
+                                Binding { target: msg; property: "gifAnimating"; value: !!gif.item && gif.item.visible && gif.item.playing && gif.item.frames > 1 }
                                 // a GIF standing still says what it is, so a tap is expected to play it
                                 Rectangle {
                                     visible: isGif && !msg.gifAnimating

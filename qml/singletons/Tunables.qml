@@ -181,6 +181,9 @@ QtObject {
     readonly property int ageTickMs: 60000
     // page stack not ready yet: try again after this long
     readonly property int retryIntervalMs: 300
+    // a chat effect stopped (ChatEffect.halt) is unloaded after this long:
+    // a few frames, so the render thread has let go of its animators
+    readonly property int effectUnloadMs: 100
     // a pending room waits a little longer per try
     readonly property int pendingRoomPollMs: 500
     // tries before giving up (40 x 300 ms = 12 s, 40 x 500 ms = 20 s)

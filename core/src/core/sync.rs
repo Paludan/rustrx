@@ -199,6 +199,11 @@ impl Core {
                     // network error switched off send what waits
                     if matches!(state, SyncState::Running) {
                         queues.send_queue().set_enabled(true).await;
+                        // a session the server forgot (M_UNKNOWN_POS: a long
+                        // network drop or sleep) comes back without its room
+                        // subscriptions, the SDK clears them: the open room's
+                        // again, or it was synced like any room of the list
+                        self.resubscribe_open_room(&svc).await;
                         running_since = Some(std::time::Instant::now());
                     } else if let Some(since) = running_since.take() {
                         if since.elapsed() < SYNC_QUICK_FAIL {
@@ -237,6 +242,16 @@ impl Core {
         }
         st.login_tasks.push(enc);
         Ok(())
+    }
+
+    /// The open room's subscription (open_room), set again on every return
+    /// of the sync service to running; unchanged, the SDK sends nothing.
+    async fn resubscribe_open_room(&self, service: &SyncService) {
+        let open = self.state.lock().await.open.as_ref().map(|o| o.room_id.clone());
+        if let Some(room_id) = open {
+            tracing::info!("sync service running: the open room's subscription set again");
+            service.room_list_service().set_room_subscriptions(&[&room_id]).await;
+        }
     }
 
     /// Room list snapshots on every notable room change, coalesced.

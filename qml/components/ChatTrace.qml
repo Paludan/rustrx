@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick 2.6
+import QtQuick.Window 2.2
 import Sailfish.Silica 1.0
 
 // Chat position trace: every move of the room's list with what caused it,
@@ -141,7 +142,9 @@ Item {
             // the row's kind and its text's length, never the text
             tb = r.kind === "event" ? "event " + String(r.body || "").length : r.kind
         }
-        var f = app.activeFocusItem
+        // the window's (the Window attached property, Qt 5.4+): the
+        // ApplicationWindow item has no activeFocusItem, it read n/a
+        var f = trace.Window.activeFocusItem
         var fn = f === undefined ? "n/a" : f ? (f.objectName || String(f).split("(")[0]) : "none"
         var c = page.composer
         console.log("chatpos: " + ev + " y=" + Math.round(list.contentY) + " oy=" + Math.round(list.originY)

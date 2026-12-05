@@ -16,6 +16,16 @@ Item {
     property string name
     signal done()
 
+    // stopped before it is unloaded: render-thread animators whose items
+    // were destroyed mid-run are a known crash in Qt 5.6 (Paludan's crashes
+    // on gestures, 0.8.8.x); halt() stops them and hides it, the page
+    // unloads it a little later (RoomPage.stopFx)
+    property bool playing: true
+    function halt() {
+        playing = false
+        visible = false
+    }
+
     enabled: false
 
     // The falling and rising effects are a stream (the author, 12-02: the
@@ -77,7 +87,7 @@ Item {
                     x: Math.random() * (effect.width - size)
                     y: -size
                     SequentialAnimation {
-                        running: true
+                        running: effect.playing
                         PauseAnimation { duration: effect.setOff() }
                         YAnimator { target: flake; from: -flake.size; to: effect.height; duration: effect.crossing() }
                     }
@@ -106,13 +116,13 @@ Item {
                     x: startX
                     y: effect.height
                     SequentialAnimation {
-                        running: true
+                        running: effect.playing
                         PauseAnimation { duration: bit.start }
                         YAnimator { target: bit; from: effect.height; to: bit.peak; duration: bit.up; easing.type: Easing.OutQuad }
                         YAnimator { target: bit; from: bit.peak; to: effect.height; duration: bit.down; easing.type: Easing.InQuad }
                     }
                     SequentialAnimation {
-                        running: true
+                        running: effect.playing
                         PauseAnimation { duration: bit.start }
                         XAnimator {
                             target: bit
@@ -152,7 +162,7 @@ Item {
                     x: Math.random() * (effect.width - size)
                     y: from
                     SequentialAnimation {
-                        running: true
+                        running: effect.playing
                         PauseAnimation { duration: effect.setOff() }
                         YAnimator { target: bit; from: bit.from; to: bit.to; duration: effect.crossing() }
                     }
@@ -202,7 +212,7 @@ Item {
                             GradientStop { position: 1; color: "transparent" }
                         }
                         SequentialAnimation {
-                            running: true
+                            running: effect.playing
                             PauseAnimation { duration: rocket.start }
                             ParallelAnimation {
                                 PropertyAction { target: body; property: "opacity"; value: 1 }
@@ -221,7 +231,7 @@ Item {
                         y: rocket.burstY
                         opacity: 0
                         SequentialAnimation {
-                            running: true
+                            running: effect.playing
                             PauseAnimation { duration: rocket.start + rocket.flight }
                             ParallelAnimation {
                                 OpacityAnimator { target: burst; from: 1; to: 0; duration: 1300; easing.type: Easing.InQuad }
@@ -241,7 +251,7 @@ Item {
                                     transformOrigin: Item.Left
                                     scale: 0
                                     SequentialAnimation {
-                                        running: true
+                                        running: effect.playing
                                         PauseAnimation { duration: rocket.start + rocket.flight }
                                         ParallelAnimation {
                                             XAnimator { target: line; from: 0; to: rocket.reach * 0.55; duration: 900; easing.type: Easing.OutCubic }

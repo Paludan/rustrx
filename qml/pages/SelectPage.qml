@@ -101,7 +101,8 @@ Page {
         remorse.execute(qsTrId("rustrx-re-removing-several", order.length), function () {
             for (var i = 0; i < order.length; i++)
                 core.command({ cmd: "redact", room_id: room, event_id: order[i] })
-            pageStack.pop()
+            // run out early as the page goes: it is going already (MessageActionsPage)
+            if (page.status === PageStatus.Active) pageStack.pop()
         })
     }
     function copy() {
