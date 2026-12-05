@@ -296,6 +296,19 @@ inline Answer answerFor(bool fromBus, bool ringing)
     return !fromBus || ringing ? Answer::Call : Answer::OpenRoom;
 }
 
+// What a notification's Reply does with the text typed into it: sent for
+// a room line that is up (Posted), from inside the process (QML) always;
+// otherwise (no such line, or this process is leaving, its core already
+// stopped) it is not sent, and the user is told so in the room's line
+// (Service.qml's notifyReplyFailed), never dropped without a word.
+enum class Reply { Send, NotSent };
+inline Reply replyFor(bool fromBus, bool lineUp, bool leaving)
+{
+    if (leaving)
+        return Reply::NotSent;
+    return !fromBus || lineUp ? Reply::Send : Reply::NotSent;
+}
+
 // A random secret in a 0600 file in the data folder, made once: only a
 // process in Rustrx's sandbox (or an unsandboxed one of the user, which
 // could do anything anyway) can read it. A second launch hands it to the

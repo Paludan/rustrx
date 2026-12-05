@@ -20,6 +20,7 @@
 #include "Handover.h"
 #include "NotifyGate.h"
 #include "PixelGate.h"
+#include "ReplyWait.h"
 #include "Presence.h"
 #include "RoomLists.h"
 
@@ -466,6 +467,17 @@ public:
     // still queued (BusLeave) only hand over to the app; the core's events
     // other than its log, and the actions that need the core, are dropped
     void setLeaving() { m_leaving = true; }
+    // the end of this process (every quit but the dev hook's): it stays,
+    // headless, until each notification reply it took has its answer, at
+    // the most capMs from now (ReplyWait), then quits; a second call can
+    // only bring the end nearer
+    void leaveWithin(qint64 capMs);
+    // SIGTERM: as Quit, with the short wait (ReplyWait::kSignalHoldMs)
+    void quitForSignal();
+    // the app's window closed: as Quit, with the reply's full hold
+    void quitForWindowClosed();
+    // a quit has begun (it may be waiting for a reply's answer)
+    bool quitting() const { return m_quitDeadline >= 0; }
     // the objects that take D-Bus calls on the bus name (BusLeave)
     QList<QObject *> busObjects() const;
     // called by the share adaptor
@@ -530,6 +542,10 @@ public:
     // actions are taken only while they are up (NotifyGate::Posted)
     Q_INVOKABLE void notePosted(int account, const QString &roomId, const QString &eventId, const QStringList &emoji);
     Q_INVOKABLE void noteClosed(int account, const QString &roomId);
+    // a notification's reply that will not be sent (its account not logged
+    // in in time, or a push-woken process at the end of its hold): its
+    // "not sent" line, through replyFailed
+    Q_INVOKABLE void replyGaveUp(int account, const QString &roomId);
     // the stand-in's line posted (true) or closed, by its Quit, a swipe or Rustrx
     Q_INVOKABLE void noteStandInLine(bool up);
     Q_INVOKABLE void noteRinging(int account, const QString &roomId, const QString &eventId, int forMs);
@@ -920,6 +936,11 @@ private:
     // the stand-in's own line: only while it is up is its Quit taken over D-Bus
     NotifyGate::StandInLine m_standInLine;
     bool m_leaving = false;
+    // notification replies without an answer yet, and the quit waiting for them
+    ReplyWait m_replies;
+    qint64 m_quitDeadline = -1;
+    bool m_lingerSaid = false;
+    void leaveStep();
     // the stand-in leaves for push that works again (once)
     bool m_standInLeaving = false;
     bool m_outdated = false;

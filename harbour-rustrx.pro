@@ -45,6 +45,7 @@ SOURCES += src/main.cpp \
 HEADERS += src/Rustrx.h \
     src/BusLeave.h \
     src/QuitSignals.h \
+    src/ReplyWait.h \
     src/Handover.h \
     src/Media.h \
     src/EmojiPicture.h \

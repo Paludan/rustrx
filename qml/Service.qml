@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Nemo.Notifications 1.0
 import Nemo.KeepAlive 1.2
 import "components"
+import "reply-wait.js" as ReplyWait
 
 // Notifications and, in background mode, the wake job, apart from the pages
 // (harbour-rustrx.qml reaches this as `service`).
@@ -170,17 +171,36 @@ Item {
 
     // commands from a notification's buttons: a process woken for one
     // (push wake) logs in first, so they wait for it
-    // account: whose (Account key); none means the shown account
+    // account: whose (Account key); none means the shown account; at:
+    // when it was first queued (a reply waits Tunables.replyLoginWaitMs)
     property var pendingCommands: []
-    function whenLoggedIn(account, cmd) {
+    function whenLoggedIn(account, cmd, at) {
         if (account === undefined) account = rustrx.accountKey
-        if (rustrx.accountLoggedIn(account)) rustrx.commandTo(account, cmd)
-        else pendingCommands.push({ account: account, cmd: cmd })
+        if (rustrx.accountLoggedIn(account)) {
+            rustrx.commandTo(account, cmd)
+            return
+        }
+        pendingCommands.push({ account: account, cmd: cmd, at: at || Date.now() })
+        if (ReplyWait.isReply(pendingCommands[pendingCommands.length - 1])) replyLoginWait.start()
     }
     function flushPending() {
         var waiting = pendingCommands
         pendingCommands = []
-        for (var i = 0; i < waiting.length; i++) whenLoggedIn(waiting[i].account, waiting[i].cmd)
+        for (var i = 0; i < waiting.length; i++) whenLoggedIn(waiting[i].account, waiting[i].cmd, waiting[i].at)
+    }
+    // a reply whose account is not logged in in time (its session ended,
+    // no network for the login) is not sent: said in the room's line
+    // (Rustrx::replyGaveUp), never kept waiting without end
+    Timer {
+        id: replyLoginWait
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            var r = ReplyWait.split(service.pendingCommands, Date.now(), Tunables.replyLoginWaitMs)
+            service.pendingCommands = r.keep
+            for (var i = 0; i < r.gaveUp.length; i++) rustrx.replyGaveUp(r.gaveUp[i].account, r.gaveUp[i].roomId)
+            if (!ReplyWait.waitsForReply(r.keep)) stop()
+        }
     }
     // shown: false leaves the unread line where it is (the room page moves
     // it when the room is left); eventId: read up to this message only,

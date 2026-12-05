@@ -21,6 +21,7 @@
 #include <QScopedPointer>
 #include <QStandardPaths>
 #include <QtQml>
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -44,6 +45,7 @@
 #include "NameProof.h"
 #include "NotifyGate.h"
 #include "QuitSignals.h"
+#include "ReplyWait.h"
 #include "Rustrx.h"
 #include "UnifiedPush.h"
 #include "Voip.h"
@@ -302,7 +304,7 @@ int main(int argc, char *argv[])
     // as the Quit button does: the stand-in's line closed, then the order above
     QuitSignals::watch(app.data(), [&rustrx](int sig) {
         qInfo() << "quit: signal" << sig << "received, quitting";
-        rustrx.quit();
+        rustrx.quitForSignal();
     });
     rustrx.setStandIn(standIn);
     rustrx.setPushWake(pushWake);
@@ -336,13 +338,13 @@ int main(int argc, char *argv[])
         QMetaObject::invokeMethod(service.data(), "takeOverOld");
 
     if (pushWake) {
-        // gone 30 s after the last push, after 2 minutes at the most; a
+        // gone 30 s after the last push, after 2 minutes at the most (a
+        // reply it took holds the end until its answer, ReplyWait); a
         // call ringing here (a pushed invite) holds both until its ring
         // ends, then the 30 s for its missed call, Decline or Answer
         QTimer idle;
         idle.setSingleShot(true);
         idle.setInterval(Keys::kPushIdleMs);
-        QObject::connect(&idle, &QTimer::timeout, app.data(), &QCoreApplication::quit);
         Voip *voip = rustrx.voip();
         const auto ringing = [voip]() { return voip->state() == QLatin1String("incoming"); };
         const auto kick = [&idle, ringing]() { if (!ringing()) idle.start(); };
@@ -354,15 +356,25 @@ int main(int argc, char *argv[])
         // a reply's outcome, so its "not sent" notification is still posted
         QObject::connect(&rustrx, &Rustrx::replySent, &idle, kick);
         QObject::connect(&rustrx, &Rustrx::replyFailed, &idle, kick);
+        // a reply taken here keeps the process until its answer
+        // (Rustrx::leaveWithin, ReplyWait): a quit before it lost the
+        // reply without a word
+        const auto leave = [&rustrx, ringing]() {
+            // a ring's end starts the idle wait again
+            if (ringing())
+                return;
+            rustrx.leaveWithin(ReplyWait::kHoldMs);
+        };
+        QObject::connect(&idle, &QTimer::timeout, app.data(), leave);
         idle.start();
         QTimer maxLife;
         maxLife.setSingleShot(true);
         bool overdue = false;
-        QObject::connect(&maxLife, &QTimer::timeout, app.data(), [&overdue, ringing]() {
+        QObject::connect(&maxLife, &QTimer::timeout, app.data(), [&overdue, ringing, leave]() {
             if (ringing())
                 overdue = true;
             else
-                QCoreApplication::quit();
+                leave();
         });
         bool rang = false;
         QObject::connect(voip, &Voip::changed, &idle, [&]() {
@@ -443,12 +455,23 @@ int main(int argc, char *argv[])
     // frame timing in the log, for comparing builds: RUSTRX_FRAMES=1
     if (qgetenv("RUSTRX_FRAMES") == "1")
         new FrameStats(view.data());
-    QObject::connect(&rustrx, &Rustrx::activateRequested, view.data(), [&view]() {
+    QObject::connect(&rustrx, &Rustrx::activateRequested, view.data(), [&view, &rustrx]() {
+        // closed and only waiting for a reply's answer: the window is not
+        // made again (lipstick crashed on a window taken down and made
+        // later); a launch after the process is gone opens the app
+        if (rustrx.quitting()) {
+            qInfo() << "quit: asked for the window while leaving, not shown";
+            return;
+        }
         view->showFullScreen();
         view->raise();
         view->requestActivate();
     });
     QObject::connect(&rustrx, &Rustrx::closeRequested, view.data(), &QWindow::close);
+    // the window closed: the process ends through Rustrx's quit, which
+    // first waits (headless) for a notification reply still on its way
+    app->setQuitOnLastWindowClosed(false);
+    QObject::connect(app.data(), &QGuiApplication::lastWindowClosed, &rustrx, &Rustrx::quitForWindowClosed);
     view->show();
     Perf::mark("show");
     const int rc = app->exec();

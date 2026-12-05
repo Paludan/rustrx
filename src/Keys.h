@@ -244,7 +244,8 @@ static const int kMallocArenas = 2;
 static const int kTrimAfterMs = 3000;
 // a push-woken process quits this long after the last push, at the latest
 // after kPushMaxLifeMs; a classic call ringing there holds both, and the
-// process quits kPushIdleMs after its ring ended (main.cpp)
+// process quits kPushIdleMs after its ring ended; a notification reply it
+// took holds both until its answer, ReplyWait::kHoldMs at the most (main.cpp)
 static const int kPushIdleMs = 30000;
 static const int kPushMaxLifeMs = 120000;
 // a stand-in that asked for the app waits this long for its activateWith,
@@ -252,6 +253,8 @@ static const int kPushMaxLifeMs = 120000;
 static const int kAppComingTimeoutMs = 15000;
 // time for the close to reach the notification server before quitting
 static const int kQuitDelayMs = 300;
+// a quit waiting for a notification reply's answer looks again this often (ReplyWait.h)
+static const int kReplyLingerLookMs = 250;
 // an update installed under a running Rustrx (InstallCheck.h): its lib/
 // and translations/ folders quiet this long before it is looked at; the
 // stand-in then ends with this status, so its unit (Restart=on-failure)

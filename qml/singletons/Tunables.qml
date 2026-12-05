@@ -263,6 +263,9 @@ QtObject {
     readonly property int anchorStepMs: 150
     // the wake job holds the device awake this long
     readonly property int wakeHoldMs: 20000
+    // a notification's reply waits this long for its account's login,
+    // then the user is told it was not sent (Service.qml, src/ReplyWait.h)
+    readonly property int replyLoginWaitMs: 30000
     // live location (components/LiveShare.qml): the position is read this
     // often while a share runs; a wake waits this long for a fresh fix
     // (one made up to liveFixSlackMs before the wake counts), and this long

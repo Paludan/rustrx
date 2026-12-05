@@ -34,6 +34,10 @@ public:
     int quits = 0;
     bool direct(const QString &roomId) { return answer(roomId); }
     bool directQuit() { return quit(); }
+    int sent = 0;
+    int notSent = 0;
+    bool leaving = false;
+    bool directReply(const QString &roomId) { return reply(roomId); }
 public slots:
     Q_SCRIPTABLE bool answer(const QString &roomId)
     {
@@ -45,6 +49,19 @@ public slots:
         }
         ++taken;
         return true;
+    }
+    // as Rustrx::replyFromAccountNotification: the text sent, or the user
+    // told it was not; another user's call gets neither
+    Q_SCRIPTABLE bool reply(const QString &roomId)
+    {
+        if (!NotifyGate::fromUser(*this, "test"))
+            return false;
+        if (NotifyGate::replyFor(calledFromDBus(), posted.hasRoom(0, roomId), leaving) == NotifyGate::Reply::Send) {
+            ++sent;
+            return true;
+        }
+        ++notSent;
+        return false;
     }
     Q_SCRIPTABLE bool quit()
     {
@@ -71,6 +88,22 @@ class TestNotifyGate : public QObject
                                                         QStringLiteral("net.mowerk.test"), quit ? QStringLiteral("quit") : QStringLiteral("answer"));
         if (!quit)
             m << roomId;
+        QDBusPendingCall p = from.asyncCall(m, 5000);
+        QElapsedTimer t;
+        t.start();
+        while (!p.isFinished() && t.elapsed() < 6000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        const QDBusMessage r = p.reply();
+        if (r.type() != QDBusMessage::ReplyMessage || r.arguments().isEmpty())
+            return QVariant();
+        return r.arguments().first();
+    }
+    // a Reply from the connection `from`: true when its text was sent
+    QVariant replyFrom(QDBusConnection from, const QString &roomId)
+    {
+        QDBusMessage m = QDBusMessage::createMethodCall(QStringLiteral("net.mowerk.test.target"), QStringLiteral("/t"),
+                                                        QStringLiteral("net.mowerk.test"), QStringLiteral("reply"));
+        m << roomId;
         QDBusPendingCall p = from.asyncCall(m, 5000);
         QElapsedTimer t;
         t.start();
@@ -200,6 +233,62 @@ private slots:
         t.lineUp = false;
         QVERIFY(t.directQuit());
         QCOMPARE(t.quits, 3);
+    }
+
+    // a notification's Reply: sent for a room with a line, otherwise the
+    // user is told it was not sent, never dropped without a word
+    void reply()
+    {
+        QDBusConnection target = QDBusConnection::connectToBus(m_address, QStringLiteral("target"));
+        QDBusConnection other = QDBusConnection::connectToBus(m_address, QStringLiteral("other"));
+        QVERIFY(target.isConnected() && other.isConnected());
+        Target t;
+        t.posted.setPath(file("reply.json"));
+        t.posted.create();
+        target.unregisterService(QStringLiteral("net.mowerk.test.target"));
+        target.unregisterObject(QStringLiteral("/t"));
+        QVERIFY(target.registerObject(QStringLiteral("/t"), &t, QDBusConnection::ExportScriptableSlots));
+        QVERIFY(target.registerService(QStringLiteral("net.mowerk.test.target")));
+        const QString room = QStringLiteral("!r:x");
+
+        // no line for the room: not sent, and said
+        // Planted-bug: the line check dropped (any app's reply sent)
+        QCOMPARE(replyFrom(other, room), QVariant(false));
+        QCOMPARE(t.sent, 0);
+        QCOMPARE(t.notSent, 1);
+        // its line up: sent, only for that room
+        t.posted.roomPosted(0, room, QStringLiteral("$e"), {});
+        QCOMPARE(replyFrom(other, room), QVariant(true));
+        QCOMPARE(t.sent, 1);
+        QCOMPARE(replyFrom(other, QStringLiteral("!other:x")), QVariant(false));
+        QCOMPARE(t.notSent, 2);
+        // the process leaving (its core stopped): not sent, and said
+        // Planted-bug: the leaving check dropped (the text queued for a core that is gone)
+        t.leaving = true;
+        QCOMPARE(replyFrom(other, room), QVariant(false));
+        QCOMPARE(t.sent, 1);
+        QCOMPARE(t.notSent, 3);
+        t.leaving = false;
+        // the line closed (the room read): not sent, and said
+        t.posted.roomClosed(0, room);
+        QCOMPARE(replyFrom(other, room), QVariant(false));
+        QCOMPARE(t.notSent, 4);
+        // from inside the process (QML): sent without a line
+        // Planted-bug: replyFor refuses in-process calls
+        QVERIFY(t.directReply(room));
+        QCOMPARE(t.sent, 2);
+        target.unregisterService(QStringLiteral("net.mowerk.test.target"));
+        target.unregisterObject(QStringLiteral("/t"));
+    }
+
+    void replyFor()
+    {
+        using NotifyGate::Reply;
+        QVERIFY(NotifyGate::replyFor(true, true, false) == Reply::Send);
+        QVERIFY(NotifyGate::replyFor(false, false, false) == Reply::Send);
+        QVERIFY(NotifyGate::replyFor(true, false, false) == Reply::NotSent);
+        QVERIFY(NotifyGate::replyFor(true, true, true) == Reply::NotSent);
+        QVERIFY(NotifyGate::replyFor(false, true, true) == Reply::NotSent);
     }
 
     // the uid the bus tells against this process's: another user, or no

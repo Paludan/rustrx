@@ -250,6 +250,14 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_trim->setSingleShot(true);
     m_trim->setInterval(Keys::kTrimAfterMs);
     connect(m_trim, &QTimer::timeout, this, []() { MemProbe::trim(); });
+    // each notification reply from its taking to its answer (ReplyWait)
+    connect(this, &Rustrx::replyRequested, this, [this](const QString &roomId, const QString &, int account) {
+        m_replies.started(account, roomId, QDateTime::currentMSecsSinceEpoch());
+    });
+    connect(this, &Rustrx::replySent, this, [this](const QString &roomId, int account) { m_replies.ended(account, roomId); });
+    connect(this, &Rustrx::replyFailed, this, [this](const QString &roomId, const QString &, bool, int account) {
+        m_replies.ended(account, roomId);
+    });
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
             if (st != Qt::ApplicationActive) {
@@ -609,18 +617,24 @@ void Rustrx::markAccountRoomRead(const QString &account, const QString &roomId)
     emit markReadRequested(roomId, account.toInt());
 }
 
+// the user typed text: it is sent, or they are told it was not
+// (NotifyGate::replyFor); another user's call gets neither
 void Rustrx::replyFromAccountNotification(const QString &account, const QString &roomId, const QString &text)
 {
-    if (leaving("reply"))
-        return;
     if (!fromNotifications("reply"))
         return;
-    if (calledFromDBus() && !m_posted.hasRoom(account.toInt(), roomId)) {
-        qInfo() << "notification: reply for no line of ours, ignored; account" << account;
+    const int key = account.toInt();
+    if (NotifyGate::replyFor(calledFromDBus(), m_posted.hasRoom(key, roomId), m_leaving) == NotifyGate::Reply::Send) {
+        qInfo() << "notification: reply, account" << account;
+        emit replyRequested(roomId, text, key);
         return;
     }
-    qInfo() << "notification: reply, account" << account;
-    emit replyRequested(roomId, text, account.toInt());
+    qInfo() << (m_leaving ? "notification: reply came while Rustrx was leaving, not sent; account"
+                          : "notification: reply for no line of ours, not sent; account") << account;
+    // said in the room's line; the text is not kept as a draft, it may
+    // come from any app of the user
+    if (this->account(key))
+        emit replyFailed(roomId, QString(), false, key);
 }
 
 void Rustrx::reactFromAccountNotification(const QString &account, const QString &roomId,
@@ -697,7 +711,47 @@ void Rustrx::quit()
             && !NotifyGate::mayQuit(*this, m_handover.standIn(), m_standInLine.up(QDateTime::currentMSecsSinceEpoch())))
         return;
     emit quitRequested();
-    // time for the close to reach the notification server
+    leaveWithin(ReplyWait::kHoldMs);
+}
+
+void Rustrx::quitForSignal()
+{
+    emit quitRequested();
+    leaveWithin(ReplyWait::kSignalHoldMs);
+}
+
+void Rustrx::quitForWindowClosed()
+{
+    emit quitRequested();
+    leaveWithin(ReplyWait::kHoldMs);
+}
+
+void Rustrx::leaveWithin(qint64 capMs)
+{
+    const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + capMs;
+    if (m_quitDeadline >= 0) {
+        m_quitDeadline = qMin(m_quitDeadline, deadline);
+        return;
+    }
+    m_quitDeadline = deadline;
+    leaveStep();
+}
+
+void Rustrx::leaveStep()
+{
+    QList<ReplyWait::Open> late;
+    const ReplyWait::Step step = m_replies.step(QDateTime::currentMSecsSinceEpoch(), m_quitDeadline, late);
+    // said in each room's line before the process goes
+    for (const ReplyWait::Open &o : late)
+        replyGaveUp(o.account, o.roomId);
+    if (step == ReplyWait::Step::Wait) {
+        if (!m_lingerSaid)
+            qInfo() << "quit: a notification reply has no answer yet, waiting for it";
+        m_lingerSaid = true;
+        QTimer::singleShot(Keys::kReplyLingerLookMs, this, &Rustrx::leaveStep);
+        return;
+    }
+    // time for the close (and a "not sent" line) to reach the notification server
     QTimer::singleShot(Keys::kQuitDelayMs, qApp, &QCoreApplication::quit);
 }
 
@@ -729,7 +783,8 @@ bool Rustrx::activateWith(const QString &secret)
     // for is written again, so the app finds it fresh
     if (!m_voip->ringing().isEmpty() || m_handover.asked())
         m_handover.handOver();
-    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    // the app waits for the name: a reply here gets the short wait
+    QTimer::singleShot(0, this, [this]() { leaveWithin(ReplyWait::kSignalHoldMs); });
     return true;
 }
 
@@ -1659,6 +1714,12 @@ void Rustrx::notePosted(int account, const QString &roomId, const QString &event
 void Rustrx::noteClosed(int account, const QString &roomId)
 {
     m_posted.roomClosed(account, roomId);
+}
+
+void Rustrx::replyGaveUp(int account, const QString &roomId)
+{
+    qInfo() << "notification: reply without an answer in time, not sent; account" << account;
+    emit replyFailed(roomId, QString(), false, account);
 }
 
 void Rustrx::noteStandInLine(bool up)
