@@ -25,6 +25,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -298,6 +299,12 @@ void UnifiedPush::distributorFound(QStringList names)
     }
     if (m_state.value("dropped").toBool())
         watchDistributor();
+    // a pusher found missing before the lookup: a new endpoint, else the
+    // old one set again (registerIfFree)
+    if (renewPending()) {
+        m_registerWanted = false;
+        return;
+    }
     if (m_registerWanted) {
         m_registerWanted = false;
         registerIfFree();
@@ -451,7 +458,10 @@ void UnifiedPush::setConnector(int state)
             p->setStatus(QStringLiteral("connector name held by another app"));
         } else if (state != ConnectorChecking && p->m_waitingForConnector) {
             p->m_waitingForConnector = false;
-            p->registerIfFree();
+            if (!p->renewPending())
+                p->registerIfFree();
+        } else if (state != ConnectorChecking && p->m_renewPending && !p->renewPending()) {
+            p->setPusherIfNeeded();
         }
         emit p->changed();
     }
@@ -554,6 +564,7 @@ void UnifiedPush::setEnabled(bool on)
             call << QVariantMap{ { "token", m_state.value("token") } };
             QDBusConnection::sessionBus().asyncCall(call);
         }
+        unregisterToken(m_state.take("staleToken").toString());
         m_state.remove("endpoint");
         m_state.remove("pusherSet");
         // push off: nothing waits for a new registration
@@ -570,6 +581,7 @@ void UnifiedPush::setEnabled(bool on)
 void UnifiedPush::loggedIn()
 {
     m_loggedIn = true;
+    m_loggedInAt = QDateTime::currentMSecsSinceEpoch();
     // pushers for endpoints the distributor dropped before this login
     const QStringList dead = m_state.value("dropEndpoints").toStringList();
     if (!dead.isEmpty()) {
@@ -597,6 +609,7 @@ void UnifiedPush::loggedOut()
         call << QVariantMap{ { "token", m_state.value("token") } };
         QDBusConnection::sessionBus().asyncCall(call);
     }
+    unregisterToken(m_state.value("staleToken").toString());
     // the distributor chosen (IPC3) and the connector's state outlive the login
     const bool on = enabled();
     const QVariant pin = m_state.value("distributor");
@@ -622,15 +635,24 @@ void UnifiedPush::registerApp()
         m_state.insert("token", QUuid::createUuid().toString().mid(1, 36));
         save();
     }
+    // the same registration asked for while its answer is out: Foghorn
+    // answers the first once the push server gave the endpoint, the second
+    // ran into the timeout (the jp26, 2026-12-05)
+    const QString token = m_state.value("token").toString();
+    if (token == m_registering)
+        return;
+    m_registering = token;
     QDBusMessage call = QDBusMessage::createMethodCall(m_distributor, QString::fromLatin1(Keys::kDistributorPath),
             QString::fromLatin1(Keys::kDistributorInterface), QStringLiteral("Register"));
     call << QVariantMap{ { "service", QString::fromLatin1(kConnectorName) },
-                         { "token", m_state.value("token") },
+                         { "token", token },
                          { "description", QStringLiteral("Rustrx") } };
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, Keys::kRegisterTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, token](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QVariantMap> reply = *w;
         w->deleteLater();
+        if (m_registering == token)
+            m_registering.clear();
         const bool dropped = m_state.value("dropped").toBool();
         const QVariantMap r = reply.isError() ? QVariantMap() : reply.value();
         if (!reply.isError() && r.value("success").toString() == QLatin1String("REGISTRATION_SUCCEEDED")) {
@@ -647,11 +669,22 @@ void UnifiedPush::registerApp()
     });
 }
 
+void UnifiedPush::unregisterToken(const QString &token)
+{
+    if (m_distributor.isEmpty() || token.isEmpty())
+        return;
+    QDBusMessage call = QDBusMessage::createMethodCall(m_distributor, QString::fromLatin1(Keys::kDistributorPath),
+            QString::fromLatin1(Keys::kDistributorInterface), QStringLiteral("Unregister"));
+    call << QVariantMap{ { "token", token } };
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
 void UnifiedPush::setPusherIfNeeded()
 {
     const QString endpoint = m_state.value("endpoint").toString();
     const QString gateway = m_state.value("gateway").toString();
-    if (!m_loggedIn || !enabled() || blocked() || endpoint.isEmpty() || m_state.value("pusherSet").toBool())
+    // a dead endpoint waits for its replacement (renewPending), not set again
+    if (!m_loggedIn || !enabled() || blocked() || endpoint.isEmpty() || m_state.value("pusherSet").toBool() || m_renewPending)
         return;
     if (gateway.isEmpty()) {
         discoverGateway();
@@ -669,14 +702,137 @@ void UnifiedPush::checkPusher()
         emit command({ { "cmd", "push_check" }, { "endpoint", m_state.value("endpoint") } });
 }
 
+// A pusher the homeserver dropped: mostly the gateway refused its
+// endpoint (the push server's channel is gone), so setting the same one
+// again only repeats that. A new registration with a new token gets a new
+// endpoint (the UnifiedPush spec); within the backoff the old one is set
+// again, as before
 void UnifiedPush::pusherChecked(const QString &endpoint, bool present)
 {
     if (present || endpoint != m_state.value("endpoint").toString())
         return;
-    qWarning() << "push: the homeserver had dropped the pusher, setting it again";
     m_state.remove("pusherSet");
     save();
-    setPusherIfNeeded();
+    m_renewPending = true;
+    if (renewPending())
+        return;
+    if (m_renewPending)
+        qWarning() << "push: the homeserver had dropped the pusher, a new endpoint once the distributor is looked up";
+    else
+        setPusherIfNeeded();
+}
+
+// a pusher found missing, once the distributor is looked up and the
+// connector's name is no longer being asked about (a start right after
+// another Rustrx left: the jp26, 2026-12-05): a new endpoint, else (false)
+// the same one again by the caller (setPusherIfNeeded, registerIfFree)
+bool UnifiedPush::renewPending()
+{
+    if (!m_renewPending || !m_lookedUp || s_connector == ConnectorChecking)
+        return false;
+    m_renewPending = false;
+    if (renew("the homeserver had dropped the pusher"))
+        return true;
+    qWarning() << "push: the homeserver had dropped the pusher, setting it again";
+    return false;
+}
+
+bool UnifiedPush::renewDue(qint64 now, qint64 renewedAt, int renewals)
+{
+    if (renewedAt <= 0)
+        return true;
+    qint64 wait = Keys::kPushRenewWaitMs;
+    for (int i = 0; i < renewals && wait < Keys::kPushRenewMaxWaitMs; ++i)
+        wait *= 4;
+    return now - renewedAt >= qMin(wait, Keys::kPushRenewMaxWaitMs);
+}
+
+bool UnifiedPush::livenessDue(qint64 now, qint64 loggedInAt, qint64 lastMiss, bool checking)
+{
+    return !checking && now - loggedInAt >= Keys::kPushSettleMs && (lastMiss <= 0 || now - lastMiss >= Keys::kPushMissGapMs);
+}
+
+bool UnifiedPush::pushedFor(qint64 seenAt, qint64 lastPush)
+{
+    return lastPush > 0 && lastPush >= seenAt - Keys::kPushSlackMs;
+}
+
+bool UnifiedPush::renew(const char *why)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    // a dropped registration has its own way back (unregistered); a woken
+    // process never registers at its start; another app's name: no push
+    if (m_renewTried || s_woken || !m_loggedIn || !enabled() || m_distributor.isEmpty()
+            || s_connector == ConnectorBlocked || s_connector == ConnectorChecking
+            || m_state.value("dropped").toBool() || m_state.value("token").toString().isEmpty())
+        return false;
+    if (!renewDue(now, m_state.value("renewedAt").toLongLong(), m_state.value("renewals").toInt())) {
+        qInfo() << "push:" << why << "- no new endpoint yet, one was asked for lately";
+        return false;
+    }
+    m_renewTried = true;
+    qWarning() << "push:" << why << "- asking the distributor for a new endpoint";
+    // the old registration goes once the new endpoint is in (newEndpoint):
+    // a Register for the old token still on its way (every start asks)
+    // would otherwise bring it back after the Unregister (the jp26,
+    // 2026-12-05); its Unregistered carries the old token, ours no more
+    // (fromDistributor), so it is no drop
+    const QString stale = m_state.value("staleToken").toString();
+    if (!stale.isEmpty())
+        unregisterToken(stale);
+    m_state.insert("staleToken", m_state.value("token"));
+    // the old pusher, if the server still has it, goes with the new one's
+    // push_set; one older still waiting for that goes now
+    const QString endpoint = m_state.value("endpoint").toString();
+    const QString older = m_state.value("oldEndpoint").toString();
+    if (!endpoint.isEmpty()) {
+        if (!older.isEmpty() && older != endpoint)
+            removePusher(older);
+        m_state.insert("oldEndpoint", endpoint);
+    }
+    m_state.remove("endpoint");
+    m_state.remove("pusherSet");
+    m_state.remove("token");
+    m_state.insert("renewedAt", now);
+    m_state.insert("renewals", m_state.value("renewals").toInt() + 1);
+    m_misses = 0;
+    save();
+    // Settings shows the register answer's status, as at any registration
+    registerApp();
+    return true;
+}
+
+// With push active, a message the server counts as notifying (its own
+// count rose, RoomLists::pushExpected) comes with a push (the homeserver
+// pushes it whether Rustrx runs or not, and the distributor
+// hands it to whoever holds the connector's name: this process). A row of
+// them without any push is a channel that went dead behind a pusher the
+// homeserver still has (pusher checked: present), which only a new
+// endpoint mends
+void UnifiedPush::notifyingSeen()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (s_woken || !m_loggedIn || !active() || s_connector != ConnectorOurs || m_renewTried
+            || !livenessDue(now, m_loggedInAt, m_lastMiss, m_checking))
+        return;
+    m_checking = true;
+    QTimer::singleShot(Keys::kPushWaitMs, this, [this, now]() { livenessChecked(now); });
+}
+
+void UnifiedPush::livenessChecked(qint64 seenAt)
+{
+    m_checking = false;
+    if (!active())
+        return;
+    if (pushedFor(seenAt, m_lastPush)) {
+        m_misses = 0;
+        return;
+    }
+    m_lastMiss = QDateTime::currentMSecsSinceEpoch();
+    ++m_misses;
+    qInfo() << "push: a notifying message came without a push," << m_misses << "in a row";
+    if (m_misses >= Keys::kPushMisses)
+        renew("no push for the last notifying messages");
 }
 
 void UnifiedPush::pusherSet(const QString &endpoint)
@@ -793,14 +949,22 @@ QVariantMap UnifiedPush::newEndpoint(const QVariantMap &args)
         qInfo() << "push: registered again after the distributor dropped it";
         emit changed();
     }
+    // a renewal's new endpoint: now the old registration goes
+    const QString stale = m_state.take("staleToken").toString();
+    if (!stale.isEmpty()) {
+        unregisterToken(stale);
+        save();
+    }
     if (endpoint != m_state.value("endpoint").toString()) {
         const QString old = m_state.value("endpoint").toString();
         if (!old.isEmpty() && m_state.value("pusherSet").toBool())
             m_state.insert("oldEndpoint", old);
         m_state.insert("endpoint", endpoint);
         m_state.remove("pusherSet");
-        // a new push server may have its own gateway
-        if (QUrl(old).host() != QUrl(endpoint).host()) {
+        // a new push server may have its own gateway (after a renewal the
+        // endpoint it replaces is the old one)
+        const QString was = old.isEmpty() ? m_state.value("oldEndpoint").toString() : old;
+        if (QUrl(was).host() != QUrl(endpoint).host()) {
             m_state.remove("gateway");
             m_state.remove("gatewayGuess");
         }
@@ -866,6 +1030,13 @@ QVariantMap UnifiedPush::message(const QVariantMap &args)
         answer.insert("id", args.value("id"));
     if (!fromDistributor(args))
         return answer;
+    // the channel works: the liveness check's row ends, the backoff relaxes
+    m_lastPush = QDateTime::currentMSecsSinceEpoch();
+    m_misses = 0;
+    if (m_state.contains("renewals")) {
+        m_state.remove("renewals");
+        save();
+    }
     const QJsonObject n = QJsonDocument::fromJson(args.value("message").toByteArray()).object().value("notification").toObject();
     const QString roomId = n.value("room_id").toString();
     const QString eventId = n.value("event_id").toString();

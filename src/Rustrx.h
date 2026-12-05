@@ -640,9 +640,13 @@ signals:
     void allKnockRequestsChanged();
     void inboxChanged();
     void allInboxChanged();
-    // a pushed message, fetched (the woken process shows it); account: whose
+    // a pushed message, fetched (the woken process shows it); account: whose.
+    // provisional: its fetch waits (a missing room key), shown without the
+    // text; the same event's next one updates that notification in place
     void pushNotification(const QString &roomId, const QString &eventId, const QString &roomName, const QString &senderName,
-                          const QString &body, bool isDm, bool noisy, int account);
+                          const QString &body, bool isDm, bool noisy, int account, bool provisional);
+    // a provisional push notification's event shows nothing once fetched
+    void pushRetracted(const QString &roomId, const QString &eventId, int account);
     // a push came, for any account (the woken process stays a while)
     void pushed();
     // a room's threads (thread_list): { root, latest, count }

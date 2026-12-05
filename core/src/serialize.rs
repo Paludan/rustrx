@@ -421,6 +421,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         // and read receipts when those are higher (the server's stayed at 0
         // for a room set to "all messages")
         "notifications": counts.notification_count.max(ours.notifications),
+        // the server's own count: a rise is a message the homeserver pushed
+        // (the push channel's liveness check, src/UnifiedPush.cpp)
+        "server_notifications": counts.notification_count,
         "highlights": counts.highlight_count.max(ours.mentions),
         // the unread mentions the inbox lists (core/inbox.rs), newest first
         "inbox": crate::core::inbox::row_items(room.own_user_id(), room.room_id()),

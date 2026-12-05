@@ -13,6 +13,7 @@
 #include "NameProof.h"
 
 #include <QDBusConnection>
+#include <QDateTime>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,6 +38,7 @@ class FakeDistributor : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.unifiedpush.Distributor2")
 public:
     QStringList tokens;
+    QStringList unregistered;
     bool accept = true;
 public slots:
     QVariantMap Register(const QVariantMap &args)
@@ -46,7 +48,11 @@ public slots:
             return { { "success", QStringLiteral("REGISTRATION_SUCCEEDED") } };
         return { { "success", QStringLiteral("REGISTRATION_FAILED") }, { "reason", QStringLiteral("ACTION_REQUIRED") } };
     }
-    QVariantMap Unregister(const QVariantMap &) { return QVariantMap(); }
+    QVariantMap Unregister(const QVariantMap &args)
+    {
+        unregistered << args.value("token").toString();
+        return QVariantMap();
+    }
 };
 
 class TestUnifiedPush : public QObject
@@ -491,6 +497,208 @@ private slots:
     // another endpoint replaces the pusher (push_set names the old one,
     // which the core deletes), also when it comes before the login.
     // Planted-bug: the old endpoint not handed to push_set.
+    // The backoff for a new endpoint and the liveness window. Planted-bugs:
+    // no wait after a renewal, a wait that grows without a cap, a push
+    // before the slack (or none at all) counted as the message's.
+    void renewBackoffAndPushWindow()
+    {
+        const qint64 h = 60 * 60 * 1000;
+        const qint64 t = 1000 * h;
+        QVERIFY(UnifiedPush::renewDue(t, 0, 0));
+        QVERIFY(!UnifiedPush::renewDue(t, t - h + 1, 0));
+        QVERIFY(UnifiedPush::renewDue(t, t - h, 0));
+        QVERIFY(!UnifiedPush::renewDue(t, t - 3 * h, 1));
+        QVERIFY(UnifiedPush::renewDue(t, t - 4 * h, 1));
+        QVERIFY(!UnifiedPush::renewDue(t, t - 15 * h, 2));
+        QVERIFY(UnifiedPush::renewDue(t, t - 16 * h, 2));
+        QVERIFY(!UnifiedPush::renewDue(t, t - 23 * h, 3));
+        QVERIFY(UnifiedPush::renewDue(t, t - 24 * h, 3));
+        QVERIFY(UnifiedPush::renewDue(t, t - 24 * h, 40));
+        QVERIFY(!UnifiedPush::pushedFor(t, 0));
+        QVERIFY(UnifiedPush::pushedFor(t, t - Keys::kPushSlackMs));
+        QVERIFY(!UnifiedPush::pushedFor(t, t - Keys::kPushSlackMs - 1));
+        QVERIFY(UnifiedPush::pushedFor(t, t + Keys::kPushWaitMs));
+        // Planted-bugs: the catch-up after the login counted, two checks at
+        // once, misses counted closer than the gap
+        QVERIFY(!UnifiedPush::livenessDue(t, t - Keys::kPushSettleMs + 1, 0, false));
+        QVERIFY(UnifiedPush::livenessDue(t, t - Keys::kPushSettleMs, 0, false));
+        QVERIFY(!UnifiedPush::livenessDue(t, t - h, 0, true));
+        QVERIFY(!UnifiedPush::livenessDue(t, t - h, t - Keys::kPushMissGapMs + 1, false));
+        QVERIFY(UnifiedPush::livenessDue(t, t - h, t - Keys::kPushMissGapMs, false));
+    }
+
+    // The distributor refuses the new registration a renewal asks for: no
+    // endpoint, the old registration kept until a new endpoint comes (not
+    // dropped, not refused), and the next start asks again with the new
+    // token. Planted-bugs: the refusal taken as a drop, the token lost.
+    void renewalRefusedAsksAgainAtTheNextStart()
+    {
+        startFake();
+        m_fake->accept = false;
+        const QString d = dir("renew-refused");
+        write(d, kLive);
+        QString t2;
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 1, 5000);
+            up.pusherChecked(QStringLiteral("https://push.invalid/a"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 2, 5000);
+            t2 = m_fake->tokens.last();
+            QTRY_VERIFY_WITH_TIMEOUT(up.status().startsWith(QLatin1String("register failed")), 5000);
+            QVERIFY(!up.refused());
+            QVERIFY(up.registered());
+            QVERIFY(!up.active());
+            QCOMPARE(state(d).value("token").toString(), t2);
+            QCOMPARE(state(d).value("staleToken").toString(), QStringLiteral("t1"));
+            QVERIFY(m_fake->unregistered.isEmpty());
+        }
+        m_fake->accept = true;
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 3, 5000);
+            QCOMPARE(m_fake->tokens.last(), t2);
+            UnifiedPush::dispatchNewEndpoint({ { "token", t2 }, { "endpoint", QStringLiteral("https://push.invalid/r") } });
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->unregistered, QStringList{ QStringLiteral("t1") }, 5000);
+        }
+    }
+
+    // The homeserver dropped the pusher (the gateway refused a dead
+    // endpoint): a new registration with a new token, not the dead
+    // endpoint again; the old token's Unregistered is no drop; the new
+    // endpoint's pusher replaces the old one; once per start, and the
+    // backoff across starts. Planted-bugs: push_set with the old endpoint,
+    // the same token, the old Unregistered taken as a drop, a second
+    // renewal in the same start or the next.
+    void missingPusherAsksForANewEndpoint()
+    {
+        startFake();
+        const QString d = dir("renew");
+        write(d, kLive);
+        QString t2;
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens, QStringList{ QStringLiteral("t1") }, 5000);
+            up.pusherChecked(QStringLiteral("https://push.invalid/a"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 2, 5000);
+            // the old registration stays until the new endpoint is in (a
+            // Register for it still on its way would bring it back)
+            QVERIFY(m_fake->unregistered.isEmpty());
+            t2 = m_fake->tokens.last();
+            QVERIFY(!t2.isEmpty() && t2 != QLatin1String("t1"));
+            QCOMPARE(sent(commands, "push_set"), QStringList());
+            QVERIFY(!up.active());
+            QVERIFY(!UnifiedPush::activeOnDisk(d));
+            QCOMPARE(state(d).value("renewals").toInt(), 1);
+            // the distributor confirms the old one's end: not ours any more
+            UnifiedPush::dispatchUnregistered({ { "token", QStringLiteral("t1") } });
+            QVERIFY(up.registered());
+            QVERIFY(!UnifiedPush::droppedOnDisk(d));
+            // the new endpoint (another host: its gateway is asked first)
+            UnifiedPush::dispatchNewEndpoint({ { "token", t2 }, { "endpoint", QStringLiteral("https://push.invalid/b") } });
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->unregistered, QStringList{ QStringLiteral("t1") }, 5000);
+            QVERIFY(!state(d).contains("staleToken"));
+            QTRY_COMPARE_WITH_TIMEOUT(sent(commands, "push_set"), QStringList{ QStringLiteral("https://push.invalid/b") }, 60000);
+            QCOMPARE(sent(commands, "push_set", "old"), QStringList{ QStringLiteral("https://push.invalid/a") });
+            up.pusherSet(QStringLiteral("https://push.invalid/b"));
+            QVERIFY(up.active());
+            // dropped again in the same start: the endpoint set again, no new one
+            up.pusherChecked(QStringLiteral("https://push.invalid/b"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(sent(commands, "push_set").size(), 2, 5000);
+            QCOMPARE(sent(commands, "push_set").last(), QStringLiteral("https://push.invalid/b"));
+            up.pusherSet(QStringLiteral("https://push.invalid/b"));
+            QTest::qWait(300);
+            QCOMPARE(m_fake->tokens.size(), 2);
+            QCOMPARE(m_fake->unregistered.size(), 1);
+        }
+        // the next start within the backoff: set again, no new endpoint
+        {
+            UnifiedPush up(d);
+            QVERIFY(up.exportConnector());
+            QSignalSpy commands(&up, &UnifiedPush::command);
+            up.loggedIn();
+            QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 3, 5000);
+            QCOMPARE(m_fake->tokens.last(), t2);
+            up.pusherChecked(QStringLiteral("https://push.invalid/b"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(sent(commands, "push_set"), QStringList{ QStringLiteral("https://push.invalid/b") }, 5000);
+            QTest::qWait(300);
+            QCOMPARE(m_fake->unregistered.size(), 1);
+            QCOMPARE(m_fake->tokens.size(), 3);
+        }
+    }
+
+    // A channel that died behind a pusher the homeserver keeps: notifying messages without any
+    // push, three in a row, ask for a new endpoint; any push ends the row.
+    // Planted-bugs: a renewal at the first miss, a push not resetting the
+    // row, a renewal while push is not active.
+    void notifyingMessagesWithoutPushRenew()
+    {
+        startFake();
+        const QString d = dir("liveness");
+        write(d, kLive);
+        UnifiedPush up(d);
+        QVERIFY(up.exportConnector());
+        up.loggedIn();
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens, QStringList{ QStringLiteral("t1") }, 5000);
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        up.livenessChecked(now);
+        up.livenessChecked(now);
+        // a push (counts only) ends the row
+        UnifiedPush::dispatchMessage({ { "token", QStringLiteral("t1") }, { "message", QByteArray("{}") } });
+        const qint64 later = QDateTime::currentMSecsSinceEpoch() + Keys::kPushSlackMs + 10000;
+        up.livenessChecked(later);
+        up.livenessChecked(later + 1000);
+        QTest::qWait(300);
+        QVERIFY(m_fake->unregistered.isEmpty());
+        // the messages around a push count as pushed, and end the row too
+        up.livenessChecked(now - 1000);
+        up.livenessChecked(later);
+        up.livenessChecked(later + 1000);
+        QTest::qWait(300);
+        QVERIFY(m_fake->unregistered.isEmpty());
+        QCOMPARE(m_fake->tokens.size(), 1);
+        // the third in a row: a new endpoint, then the old registration goes
+        up.livenessChecked(later + 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 2, 5000);
+        QVERIFY(m_fake->tokens.last() != QLatin1String("t1"));
+        UnifiedPush::dispatchNewEndpoint({ { "token", m_fake->tokens.last() }, { "endpoint", QStringLiteral("https://push.invalid/n") } });
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->unregistered, QStringList{ QStringLiteral("t1") }, 5000);
+        // not active meanwhile: no more counting, no second renewal
+        up.livenessChecked(later + 3000);
+        up.livenessChecked(later + 4000);
+        up.livenessChecked(later + 5000);
+        QTest::qWait(300);
+        QCOMPARE(m_fake->tokens.size(), 2);
+    }
+
+    // The pusher found missing before the distributor's lookup is in (a
+    // start right after another Rustrx): the renewal waits for it instead
+    // of setting the dead endpoint again. Planted-bug: the old endpoint's
+    // push_set before the lookup, or a Register for the old token first.
+    void missingPusherBeforeTheLookupWaits()
+    {
+        startFake();
+        const QString d = dir("renew-early");
+        write(d, kLive);
+        UnifiedPush up(d);
+        QVERIFY(up.exportConnector());
+        QSignalSpy commands(&up, &UnifiedPush::command);
+        up.loggedIn();
+        up.pusherChecked(QStringLiteral("https://push.invalid/a"), false);
+        QCOMPARE(sent(commands, "push_set"), QStringList());
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens.size(), 1, 5000);
+        QVERIFY(m_fake->tokens.first() != QLatin1String("t1"));
+        QTest::qWait(300);
+        QCOMPARE(sent(commands, "push_set"), QStringList());
+        QCOMPARE(m_fake->tokens.size(), 1);
+    }
+
     void changedEndpointReplacesThePusher()
     {
         startFake();

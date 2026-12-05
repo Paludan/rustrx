@@ -118,6 +118,22 @@ public:
     bool registered() const;
     bool refused() const { return m_refused; }
 
+    // A dead push channel (docs/PUSH.md, "A dead endpoint"): whether a new
+    // endpoint may be asked for now, `renewals` asked since the last push
+    // came, the last at `renewedAt` (ms; 0 never)
+    static bool renewDue(qint64 now, qint64 renewedAt, int renewals);
+    // a notifying message the sync saw at `seenAt` counts as pushed when the
+    // last push came at `lastPush` (ms; 0 none in this process)
+    static bool pushedFor(qint64 seenAt, qint64 lastPush);
+    // whether a notifying message at `now` is checked: not in the catch-up
+    // after the login, one check at a time, a miss counted per gap at most
+    static bool livenessDue(qint64 now, qint64 loggedInAt, qint64 lastMiss, bool checking);
+    // the app or the stand-in: the server's own count of a room rose (a
+    // message it pushed); with push active its push should come
+    void notifyingSeen();
+    // its check, kPushWaitMs later (public for the tests)
+    void livenessChecked(qint64 seenAt);
+
     // the connector object on the bus and its name (app, stand-in, woken process)
     bool exportConnector();
     // logged in: register with the distributor, set the pusher where needed
@@ -176,9 +192,14 @@ private:
     // dropped: the distributor's name watched, its return asks again
     void watchDistributor();
     void emitAllChanged();
+    // a new endpoint from the distributor (a new token), the pusher moved
+    // to it; false when not now (backoff, once per start, not registered)
+    bool renew(const char *why);
+    void unregisterToken(const QString &token);
+    bool renewPending();
 
     QString m_path;
-    QVariantMap m_state;   // enabled, token, endpoint, oldEndpoint, gateway, gatewayGuess, pusherSet
+    QVariantMap m_state;   // enabled, token, endpoint, oldEndpoint, gateway, gatewayGuess, pusherSet, renewedAt, renewals, staleToken
     QString m_distributor;
     QString m_status;
     bool m_loggedIn = false;
@@ -201,6 +222,19 @@ private:
     bool m_startTry = true;
     bool m_refused = false;
     QDBusServiceWatcher *m_watcher = nullptr;
+    // a dead channel: renewed once per start at most; a missing pusher found
+    // before the distributor was looked up waits for the lookup
+    bool m_renewTried = false;
+    bool m_renewPending = false;
+    // the liveness check (notifyingSeen): the last push in this process,
+    // the login, misses in a row, the last counted miss, one check at a time
+    qint64 m_lastPush = 0;
+    qint64 m_loggedInAt = 0;
+    int m_misses = 0;
+    qint64 m_lastMiss = 0;
+    bool m_checking = false;
+    // the token whose Register waits for its answer
+    QString m_registering;
 };
 
 // org.unifiedpush.Connector2 at /org/unifiedpush/Connector

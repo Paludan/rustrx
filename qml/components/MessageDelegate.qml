@@ -405,7 +405,7 @@ ListItem {
     onGifWantedChanged: { updateGifRun(); fetchGif() }
     property bool gifAsked
     function fetchGif() {
-        if (gifAsked || !gifWanted || !eventId.length || model.media_path && model.media_path.length || held || largeWaits) return
+        if (gifAsked || !gifWanted || !mediaRowNow() || !eventId.length || model.media_path && model.media_path.length || held || largeWaits) return
         gifAsked = true
         rustrx.getMedia(roomId, eventId, false)
     }
@@ -569,8 +569,16 @@ ListItem {
     // a media row asks for its picture once it is on screen: the thumbnail
     // where there is one, else the image itself. An upload still on its way
     // has no event yet; it asks once the server has given it one.
+    // the row's type as the model has it now: a reused row that takes
+    // another event runs onEventIdChanged before msgType follows, and a
+    // call row asked for a picture ("Loading the picture did not work",
+    // when a call's chat opened, 12-05)
+    function mediaRowNow() {
+        var t = model.type
+        return t === "image" || t === "video" || t === "sticker"
+    }
     function requestPicture() {
-        if (!isMedia || !eventId.length) return
+        if (!isMedia || !mediaRowNow() || !eventId.length) return
         if (model.thumb_path && model.thumb_path.length || model.media_path && model.media_path.length) return
         if (held) return
         if (model.has_thumb) rustrx.getMedia(roomId, eventId, true)

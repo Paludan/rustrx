@@ -118,6 +118,31 @@ def after_load(name, gif):
     return json.loads(out.stdout)
 
 
+def function_body(name):
+    s = DELEGATE.read_text(encoding="utf-8")
+    start = s.index("    function %s(" % name)
+    return s[start:s.index("\n    }\n", start) + 6]
+
+
+def asked_for(fn, msg_type, model, gif_wanted=False):
+    """Which getMedia calls `fn` makes for a row whose msgType binding may
+    lag behind its model (the delegate's names stubbed)."""
+    script = """
+var asked = [];
+var rustrx = { getMedia: function (r, e, t) { asked.push([e, t]); } };
+var model = %s, msgType = %s, roomId = "!r", eventId = model.event_id || "";
+var isMedia = msgType === "image" || msgType === "video" || msgType === "sticker";
+var held = false, largeWaits = false, gifAsked = false, gifWanted = %s;
+%s
+%s
+%s();
+process.stdout.write(JSON.stringify(asked));
+""" % (json.dumps(model), json.dumps(msg_type), json.dumps(gif_wanted),
+       function_body("mediaRowNow"), function_body(fn), fn)
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
 @needs_node
 @pytest.mark.parametrize("name", ["loadHeld", "loadLarge"])
 def test_the_loading_tap_also_plays_a_gif(name):
@@ -144,3 +169,22 @@ def test_a_one_frame_gif_opens_like_a_still_picture():
     tap = s[s.index("} else if (isGif && !gifAnimating && gifFrames !== 1) {"):]
     # the viewer is the next branch for pictures and stickers
     assert tap.index('} else if (msgType === "image" || msgType === "sticker") {') < tap.index("ImagePage.qml")
+
+def test_a_reused_row_asks_no_picture_for_a_call():
+    """A row reused for another event runs onEventIdChanged while msgType
+    still says "image": the call row asked for a picture and the app said
+    "Loading the picture did not work" when a call's chat opened (C2 and
+    jp26, 12-05). Planted-bug: requestPicture or fetchGif deciding on
+    msgType alone."""
+    call_row = {"type": "call", "event_id": "$call"}
+    assert asked_for("requestPicture", "image", call_row) == []
+    assert asked_for("fetchGif", "image", call_row, gif_wanted=True) == []
+
+
+@needs_node
+def test_picture_rows_still_ask():
+    """Planted-bug: the guard stops real pictures, videos' thumbnails or GIFs."""
+    assert asked_for("requestPicture", "image", {"type": "image", "event_id": "$p"}) == [["$p", False]]
+    assert asked_for("requestPicture", "video", {"type": "video", "event_id": "$v", "has_thumb": True}) == [["$v", True]]
+    assert asked_for("requestPicture", "sticker", {"type": "sticker", "event_id": "$s"}) == [["$s", False]]
+    assert asked_for("fetchGif", "image", {"type": "image", "event_id": "$g"}, gif_wanted=True) == [["$g", False]]

@@ -102,7 +102,8 @@ Item {
         onInviteGone: service.closeInvite(account, roomId)
         onCallRing: service.ringCall(account, roomId, roomName, senderName, ring, eventId, expiresMs)
         onNewKnock: service.notifyKnock(account, roomName, isSpace, name, reason)
-        onPushNotification: service.notifyPush(account, roomId, eventId, roomName, senderName, body, isDm)
+        onPushNotification: service.notifyPush(account, roomId, eventId, roomName, senderName, body, isDm, provisional)
+        onPushRetracted: service.retractPush(account, roomId, eventId)
         // each account's requests have their own line
         onAccountKnocksChanged: if (rustrx.knockCountIn(account) === 0) service.closeKnocks(account)
         onCallAnswered: service.stopRinging(roomId, false)
@@ -586,29 +587,70 @@ Item {
     }
 
     // a pushed message (a process woken for it): the room's line, as a
-    // message seen by the sync would make it; text as Settings has it
-    function notifyPush(account, roomId, eventId, roomName, senderName, body, isDm) {
+    // message seen by the sync would make it; text as Settings has it.
+    // provisional: its fetch waits (a missing room key), posted at once
+    // without the text; the same event's next call updates that line in
+    // place, quietly (no second banner), and adds nothing to its count
+    property var provisionalPushes: ({})
+    function notifyPush(account, roomId, eventId, roomName, senderName, body, isDm, provisional) {
         takeOverOld()
+        var k = noteKey(account, roomId)
+        var early = provisionalPushes[k]
+        var update = !!early && early.eventId === eventId
+        if (update) delete provisionalPushes[k]
         if (holdsLine(account, roomId)) {
-            var before = heldLines[noteKey(account, roomId)]
-            heldLines[noteKey(account, roomId)] = { push: true, eventId: eventId, roomName: roomName, senderName: senderName,
-                                                    body: body, isDm: isDm, pushes: (before && before.push ? before.pushes : 0) + 1 }
+            var before = heldLines[k]
+            heldLines[k] = { push: true, eventId: eventId, roomName: roomName, senderName: senderName,
+                             body: body, isDm: isDm, pushes: (before && before.push ? before.pushes : 0) + (update ? 0 : 1) }
             console.log("notify: push held while the room rings, account", account)
             return
         }
-        console.log("notify: push, account", account)
+        console.log(provisional ? "notify: push, its text to follow, account" : update ? "notify: push, its text, account"
+                                : "notify: push, account", account)
+        var created = !roomNotifications[k]
         var n = roomNote(account, roomId)
-        var pending = (roomPending[noteKey(account, roomId)] || 0) + 1
-        roomPending[noteKey(account, roomId)] = pending
+        if (provisional)
+            provisionalPushes[k] = { eventId: eventId, created: created, pending: roomPending[k] || 0,
+                                     body: n.body, summary: n.summary }
+        var pending = (roomPending[k] || 0) + (update ? 0 : 1)
+        roomPending[k] = pending
         var who = senderName && !isDm && chatDetails ? senderName + ": " : ""
         n.remoteActions = roomActions(account, roomId, eventId)
         n.icon = senderIcon(rustrx.roomInfoIn(account, roomId), eventId)
         n.summary = chatDetails ? roomName : "Rustrx"
-        n.previewSummary = n.summary
         n.body = body && notifyText ? who + body : qsTrId("rustrx-no-new-messages", pending)
-        n.previewBody = n.body
+        n.previewSummary = update ? "" : n.summary
+        n.previewBody = update ? "" : n.body
         n.itemCount = pending
         publishRoom(n, account, roomId, eventId)
+    }
+    // the provisional line's event shows nothing once fetched (filtered out
+    // by the rules, a call's other event, redacted): the line as it was, or
+    // gone when the provisional one made it
+    function retractPush(account, roomId, eventId) {
+        var k = noteKey(account, roomId)
+        var early = provisionalPushes[k]
+        if (!early || early.eventId !== eventId) return
+        delete provisionalPushes[k]
+        console.log("notify: push taken back, account", account)
+        if (holdsLine(account, roomId)) {
+            var held = heldLines[k]
+            if (held && held.push && held.pushes > 0) held.pushes--
+            return
+        }
+        if (early.created) {
+            closeNotification(account, roomId)
+            return
+        }
+        var n = roomNotifications[k]
+        if (!n) return
+        roomPending[k] = early.pending
+        n.summary = early.summary
+        n.body = early.body
+        n.previewSummary = ""
+        n.previewBody = ""
+        n.itemCount = early.pending
+        n.publish()
     }
 
     // requests to join: one notification per account, the latest request
@@ -819,6 +861,7 @@ Item {
         takeOverOld()
         var k = noteKey(account, roomId)
         delete roomPending[k]
+        delete provisionalPushes[k]
         // read meanwhile: nothing left to post after a ring
         delete heldLines[k]
         // also a line an earlier process posted that is gone from the list

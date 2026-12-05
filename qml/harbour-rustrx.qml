@@ -633,6 +633,14 @@ ApplicationWindow {
         onRingingChanged: {
             var r = app.elementRing()
             if (!r) { app.ringShown = ""; return }
+            // this room's call runs here already (joined, not ended): no
+            // ring page over it; a page that waits behind the call notice
+            // or ended under its chat lets a new ring through
+            var live = app.elementCallPage && app.elementCallPage.started && !app.elementCallPage.ended
+            if (CallGate.ringForOpenCall(r, live ? app.elementCallPage.roomId : "", rustrx.accountKey)) {
+                service.stopRinging(r.roomId, false)
+                return
+            }
             if (r.roomId === app.ringShown || rustrx.voip.state !== "idle") return
             app.ringShown = r.roomId
             app.ringUp(r)
@@ -1363,7 +1371,14 @@ ApplicationWindow {
                 pageStack.push(Qt.resolvedUrl("pages/CallAddonDialog.qml"))
                 return
             }
-            if (cfg.callNoticeSeen)
+            // joined while this room's ring page is in front (from the
+            // room's line, or the dev hook): the call takes its place, which
+            // would otherwise stay under the call and show again after it
+            // (C2, 12-05)
+            var top = pageStack.currentPage
+            if (cfg.callNoticeSeen && top && top.objectName === "voipPage" && top.ring && top.ring.roomId === roomId)
+                pageStack.replace(app.callPage(), { roomId: roomId, url: url })
+            else if (cfg.callNoticeSeen)
                 pageStack.push(app.callPage(), { roomId: roomId, url: url })
             else
                 pageStack.push(Qt.resolvedUrl("pages/CallNotice.qml"), { roomId: roomId, url: url, callPage: app.callPage() })

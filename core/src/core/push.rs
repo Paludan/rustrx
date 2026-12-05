@@ -36,6 +36,13 @@ fn body_of(event: &AnySyncTimelineEvent) -> Option<String> {
     }
 }
 
+/// Whether a waiting fetch gets a notification before its text: not in a
+/// muted room, nor where only mentions notify (what the decrypted event is
+/// cannot be told yet)
+fn provisional_wanted(mode: Option<RoomNotificationMode>) -> bool {
+    matches!(mode, None | Some(RoomNotificationMode::AllMessages))
+}
+
 impl Core {
     /// The homeserver pushes to this gateway for this endpoint (the push
     /// address, a secret: never logged); a changed endpoint replaces the
@@ -110,6 +117,9 @@ impl Core {
                 }
             }
         }
+        // a notification at once when the fetch waits (on a missing room
+        // key, mostly), updated in place by the push_notification below
+        let mut provisional = false;
         let (room_name, sender_name, body, is_dm, noisy) = if sliding {
             // In the app (or the stand-in) the sync service runs in this
             // process: the notification client works with it, not beside
@@ -121,7 +131,26 @@ impl Core {
                 None => NotificationProcessSetup::MultipleProcesses,
             };
             let nc = NotificationClient::new(client.clone(), setup).await?;
-            match nc.get_notification(&room_id, &event_id).await? {
+            let fetch = nc.get_notification(&room_id, &event_id);
+            let mut fetch = std::pin::pin!(fetch);
+            let status = if wake {
+                match tokio::time::timeout(PUSH_PROVISIONAL_AFTER, fetch.as_mut()).await {
+                    Ok(status) => status,
+                    Err(_) => {
+                        // beside the fetch, which goes on meanwhile; a fetch
+                        // done first takes it back before it is sent (its
+                        // send has no await after it: done or not sent)
+                        let early = self.rt.spawn(self.push_provisional(client.clone(), room_id.clone(), event_id.clone()));
+                        let status = fetch.await;
+                        early.abort();
+                        provisional = early.await.unwrap_or(false);
+                        status
+                    }
+                }
+            } else {
+                fetch.await
+            };
+            match status? {
                 NotificationStatus::Event(item) => {
                     if let RawNotificationEvent::Timeline(raw) = &item.raw_event {
                         if let Some(ev) = VoipEvent::of(raw) {
@@ -134,6 +163,7 @@ impl Core {
                                                item.is_direct_message_room, ring);
                             }
                             if !ev.is_invite() {
+                                self.push_retract(provisional, &room_id, &event_id);
                                 return Ok(());
                             }
                         }
@@ -156,6 +186,7 @@ impl Core {
                     )
                 }
                 other => {
+                    self.push_retract(provisional, &room_id, &event_id);
                     tracing::info!(ms = t.elapsed().as_millis() as u64, "push: nothing to show ({})",
                         match other {
                             NotificationStatus::EventFilteredOut => "filtered out",
@@ -191,13 +222,52 @@ impl Core {
             let name = room_name(&room);
             (name, sender_name, parsed.as_ref().and_then(body_of), room.is_direct().await.unwrap_or(false), true)
         };
-        tracing::info!(ms = t.elapsed().as_millis() as u64, sliding, "push: message fetched");
+        tracing::info!(ms = t.elapsed().as_millis() as u64, sliding, provisional, "push: message fetched");
         self.emit(json!({
             "ev": "push_notification", "room_id": room_id.as_str(), "event_id": event_id.as_str(),
             "room_name": room_name, "sender_name": sender_name, "body": body,
             "is_dm": is_dm, "noisy": noisy,
         }));
         Ok(())
+    }
+
+    /// The notification for a pushed event whose fetch waits: the room and
+    /// the sender (an encrypted event's sender is plain), no text; the
+    /// push_notification for the same event replaces it (Service.qml). Not
+    /// where the room's mode may filter it out once decrypted (muted, or
+    /// mentions only); false when nothing was sent.
+    async fn push_provisional(&'static self, client: Client, room_id: OwnedRoomId, event_id: OwnedEventId) -> bool {
+        let Some(room) = client.get_room(&room_id) else { return false };
+        if !provisional_wanted(room.notification_mode().await) {
+            return false;
+        }
+        let sender = match tokio::time::timeout(PUSH_SENDER_WAIT, room.event(&event_id, None)).await {
+            Ok(Ok(ev)) => ev.raw().get_field::<OwnedUserId>("sender").ok().flatten(),
+            _ => None,
+        };
+        let sender_name = match &sender {
+            Some(u) => match room.get_member_no_sync(u).await {
+                Ok(Some(m)) => crate::serialize::shown_name(m.name(), u, m.name_ambiguous()),
+                _ => member_name(&room, u).await,
+            },
+            None => String::new(),
+        };
+        tracing::info!("push: the fetch waits, notified without the text");
+        self.emit(json!({
+            "ev": "push_notification", "room_id": room_id.as_str(), "event_id": event_id.as_str(),
+            "room_name": room_name(&room), "sender_name": sender_name, "body": null,
+            "is_dm": room.is_direct().await.unwrap_or(false), "noisy": true, "provisional": true,
+        }));
+        true
+    }
+
+    /// The provisional notification's event turned out to show nothing (the
+    /// rules filter it once decrypted, a call's other events, redacted):
+    /// the UI takes it back
+    fn push_retract(&self, provisional: bool, room_id: &RoomId, event_id: &EventId) {
+        if provisional {
+            self.emit(json!({"ev": "push_retract", "room_id": room_id.as_str(), "event_id": event_id.as_str()}));
+        }
     }
 
     /// A pushed event of the call ringing in the room (its hangup, say),
@@ -221,5 +291,20 @@ impl Core {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Planted-bug: a provisional notification in a muted or mentions-only
+    /// room (a message that stays quiet once decrypted would still show).
+    #[test]
+    fn provisional_only_where_every_message_notifies() {
+        assert!(provisional_wanted(None));
+        assert!(provisional_wanted(Some(RoomNotificationMode::AllMessages)));
+        assert!(!provisional_wanted(Some(RoomNotificationMode::Mute)));
+        assert!(!provisional_wanted(Some(RoomNotificationMode::MentionsAndKeywordsOnly)));
     }
 }

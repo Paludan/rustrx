@@ -315,6 +315,7 @@ void RoomLists::readRow(Row &r) const
     r.space = m.value(QStringLiteral("is_space")).toBool();
     r.muted = m.value(QStringLiteral("muted")).toBool();
     r.notifications = m.value(QStringLiteral("notifications")).toInt();
+    r.serverNotifications = m.value(QStringLiteral("server_notifications")).toInt();
     // the same number the row badge shows
     r.badge = badgeCount(m);
     r.badgeFloor = badgeFloor(m);
@@ -955,6 +956,7 @@ void RoomLists::distributeRooms()
             announce(id, name, n, latest);
         m_notificationCounts.insert(id, n);
         m_latestSeen.insert(id, latest);
+        notePushExpected(r);
     }
     if (!m_displayOnly)
         notifyInvites();
@@ -1057,6 +1059,7 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
             announce(id, name, n, latest);
         m_notificationCounts.insert(id, n);
         m_latestSeen.insert(id, latest);
+        notePushExpected(r);
     }
     if (invites && !m_displayOnly)
         notifyInvites();
@@ -1186,6 +1189,14 @@ void RoomLists::announce(const QString &id, const QString &name, int n, const QS
         m_awaitTimer->start();
 }
 
+void RoomLists::notePushExpected(const Row &r)
+{
+    const int was = m_serverCounts.value(r.id, -1);
+    if (was >= 0 && r.serverNotifications > was)
+        m_pendingSignals.append([this]() { emit pushExpected(); });
+    m_serverCounts.insert(r.id, r.serverNotifications);
+}
+
 void RoomLists::flushAwaited()
 {
     const auto waiting = m_awaitLatest;
@@ -1249,6 +1260,7 @@ void RoomLists::clear()
     emit knockRequestsChanged();
     updateInbox();
     m_notificationCounts.clear();
+    m_serverCounts.clear();
     m_latestSeen.clear();
     m_awaitLatest.clear();
     m_roomsById.clear();

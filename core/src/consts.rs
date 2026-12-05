@@ -27,6 +27,14 @@ pub(crate) const CLIENT_URI: &str = "https://github.com/moWerk/rustrx";
 // Timing
 
 /// Room list updates arriving this close together are sent as one.
+/// A push-woken process whose fetch takes longer than this (the room key
+/// missing: 10-18 s on the jp26, the SDK waits for its key queries) posts
+/// the notification at once without the text and updates it when the
+/// event decrypts (`push_handle`); a fetch with the key at hand takes
+/// 0.1-3 s
+pub(crate) const PUSH_PROVISIONAL_AFTER: Duration = Duration::from_millis(1500);
+/// how long the provisional notification waits for the sender's name
+pub(crate) const PUSH_SENDER_WAIT: Duration = Duration::from_secs(2);
 pub(crate) const ROOM_LIST_BATCH: Duration = Duration::from_millis(150);
 /// The room list is rebuilt in full at the first update this long after
 /// the last full pass (and after a lagged update stream).

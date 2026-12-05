@@ -100,7 +100,17 @@ const frame = { addEventListener() {}, addMessageListener() {}, sendAsyncMessage
 vm.createContext(frame); vm.runInContext(src, frame);
 const events = [];
 const win = { CustomEvent: function (n) { this.type = n; }, dispatchEvent(e) { events.push(e.type); },
-  addEventListener() {}, console: { error() {}, warn() {} }, Intl: { Segmenter: function () {} } };
+  addEventListener() {}, console: { error() {}, warn() {} }, Intl: { Segmenter: function () {} },
+  document: { readyState: "complete", addEventListener() {}, createElement() { return {}; },
+              head: { appendChild(s) { win.styled = s.textContent; } } },
+  Event: function (n) { this.type = n; } };
+const onMessage = [];
+win.addEventListener = function (n, f) { if (n === "message") onMessage.push(f); };
+const probe = { asked: [], stopped: 0, fired: [] };
+win.document.dispatchEvent = function (e) { probe.fired.push("document:" + e.type); };
+win.navigator = { mediaDevices: {
+  getUserMedia(c) { probe.asked.push(c); return { then(ok) { ok({ getTracks() { return [{ stop() { probe.stopped++; } }]; } }); } }; },
+  dispatchEvent(e) { probe.fired.push(e.type); } } };
 win.window = win; vm.createContext(win);
 vm.runInContext(vm.runInContext("POLYFILL", frame), win);
 // Element Call sets window.controls as it starts, without the host's hook
@@ -111,7 +121,15 @@ const kept = typeof win.controls.enablePip === "function";
 // a host hook already there stays
 vm.runInContext("window.controls = { onBackButtonPressed: function () { window.own = 1 } }", win);
 win.controls.onBackButtonPressed();
-process.stdout.write(JSON.stringify({ hooked, kept, minimised: events.filter(e => e === "rustrx-minimise").length, own: win.own === 1 }));
+const before = probe.asked.length;
+// another message, then Element Call's join (posted to its own window), twice
+onMessage.forEach(f => f({ data: { api: "fromWidget", action: "content_loaded" } }));
+const beforeJoin = probe.asked.length;
+for (let i = 0; i < 2; i++)
+  onMessage.forEach(f => f({ data: { api: "fromWidget", action: "io.element.join", requestId: "r" + i } }));
+process.stdout.write(JSON.stringify({ hooked, kept, minimised: events.filter(e => e === "rustrx-minimise").length, own: win.own === 1,
+  styled: win.styled || "", probe: { before: before + beforeJoin, asked: probe.asked, stopped: probe.stopped, fired: probe.fired,
+  probed: events.filter(e => e === "rustrx-probed").length } }));
 """
 
 
@@ -124,7 +142,18 @@ def test_minimise_button_reaches_the_app():
     out = subprocess.run([NODE, "-e", HOOK, str(ROOT / "qml/call-bridge.js")],
                          capture_output=True, text=True, check=True)
     got = json.loads(out.stdout)
+    styled = got.pop("styled")
+    probe = got.pop("probe")
+    # the devices named for Element Call: one microphone capture when it
+    # joins, once, stopped at once, then word to the frame script, after
+    # which the call page takes the view out of view and back (planted-bugs:
+    # no probe, the buttons stay off; a probe before Element Call listens; a
+    # camera taken too; the track left running; no word, no reactivation)
+    assert probe == {"before": 0, "asked": [{"audio": True}], "stopped": 1, "fired": [], "probed": 1}, probe
     assert got == {"hooked": True, "kept": True, "minimised": 1, "own": True}, got
+    # the opaque page (the author, 12-05): Element Call's own dark colour
+    # under its transparent page (planted-bug: no style, or another colour)
+    assert styled == "html, body, #root { background-color: #101317 !important; }", styled
 
 
 def test_the_chat_beside_a_call_keeps_the_room_open():
@@ -141,3 +170,192 @@ def test_the_chat_beside_a_call_keeps_the_room_open():
     fn = room[room.index("function otherPageOfRoomInFront()"):]
     fn = fn[:fn.index("\n    }\n")]
     assert "p !== page" in fn and "p.roomId === page.roomId" in fn and "PageStatus.Active" in fn
+
+
+def ring_for_open_call(ring, open_room, account):
+    src = read("qml/call-gate.js").replace(".pragma library", "")
+    script = src + "\nprocess.stdout.write(JSON.stringify(ringForOpenCall(%s, %s, %s)))" % (
+        json.dumps(ring), json.dumps(open_room), json.dumps(account))
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+@needs_node
+@pytest.mark.parametrize("ring, open_room, account, want", [
+    # this room's call page is open on this account: no ring page over it
+    # (planted-bug: no check, the ring page hid the joining call, 12-05)
+    ({"account": 0, "roomId": "!a"}, "!a", 0, True),
+    # another room rings: its page comes as before (planted-bug: any open
+    # call page swallows every ring)
+    ({"account": 0, "roomId": "!b"}, "!a", 0, False),
+    # the same room id on another account is another call (planted-bug:
+    # compare the room alone)
+    ({"account": 1, "roomId": "!a"}, "!a", 0, False),
+    # no call page: rings as before (planted-bug: an empty room id matches)
+    ({"account": 0, "roomId": ""}, "", 0, False),
+    ({"account": 0, "roomId": "!a"}, "", 0, False),
+    (None, "!a", 0, False),
+])
+def test_a_ring_for_the_open_call_shows_no_ring_page(ring, open_room, account, want):
+    assert ring_for_open_call(ring, open_room, account) == want
+
+
+def test_the_ring_check_comes_before_the_ring_page():
+    """The app asks call-gate.js before ringUp and ends the ring as answered
+    here (planted-bug: the check after ringUp, or a ring left sounding)."""
+    main = read("qml/harbour-rustrx.qml")
+    block = main[main.index("onRingingChanged: {\n            var r = app.elementRing()"):]
+    block = block[:block.index("\n        }\n")]
+    # only a joined call that has not ended counts: a page behind the call
+    # notice, or one that ended under its chat, lets a new ring through
+    # (planted-bug: the open page alone, a call back after a hang-up was
+    # swallowed without a missed note)
+    assert re.search(r"var live = app\.elementCallPage && app\.elementCallPage\.started && !app\.elementCallPage\.ended", block)
+    assert "CallGate.ringForOpenCall(r, live ? app.elementCallPage.roomId : \"\", rustrx.accountKey)" in block
+    check = block.index("CallGate.ringForOpenCall(")
+    assert check < block.index("app.ringUp(r)")
+    assert "service.stopRinging(r.roomId, false)" in block[check:block.index("app.ringUp(r)")]
+
+
+def test_joining_answers_the_rooms_ring():
+    """A join from the room while its ring is up ends that ring
+    (planted-bug: the ring page stays and goes over the call)."""
+    page = read("qml/pages/CallPage.qml")
+    fn = page[page.index("function startCall()"):]
+    fn = fn[:fn.index("\n    }\n")]
+    assert "service.stopRinging(roomId, false)" in fn
+    assert fn.index("stopRinging") < fn.index("web.url = page.url")
+
+
+def test_camera_and_microphone_are_granted_to_element_call_only():
+    """The call page gives camera and microphone to Element Call's origin
+    without the engine's prompt, once the view is up (planted-bugs: the add
+    in Component.onCompleted, where the engine was not there yet and the
+    grant was lost on the C2; another origin than the frame script's; a
+    wildcard or a third type)."""
+    page = read("qml/pages/CallPage.qml")
+    origin = re.search(r'readonly property string callOrigin: "([^"]+)"', page).group(1)
+    assert origin == re.search(r'const ORIGIN = "([^"]+)"', read("qml/call-bridge.js")).group(1)
+    adds = re.findall(r'PermissionManager\.add\(([^)]*)\)', page)
+    assert sorted(adds) == sorted([
+        'page.callOrigin, "camera", PermissionManager.Allow, PermissionManager.Never',
+        'page.callOrigin, "microphone", PermissionManager.Allow, PermissionManager.Never'])
+    init = page[page.index("onViewInitialized: {"):]
+    init = init[:init.index("\n        }\n")]
+    assert init.count("PermissionManager.add(") == 2
+    assert init.index("PermissionManager.add(") < init.index("loadFrameScript")
+
+
+def test_the_addon_page_swaps_every_engine_import():
+    """CallPageNext153.qml is CallPage.qml with the engine imports swapped
+    by the spec's sed: an import of the system's WebView module left in it
+    loads both engines into one page (planted-bug: a new
+    Sailfish.WebView.Controls import without its sed line)."""
+    page = read("qml/pages/CallPage.qml")
+    spec = read("rpm/harbour-rustrx.spec")
+    for imp in re.findall(r"^import (Sailfish\.(?:WebView|WebEngine)[\w.]*) [\d.]+$", page, re.M):
+        assert "s/^import " + imp.replace(".", "\\.") + " " in spec, imp
+
+
+def member_joined(msg, own="@me:hs", now=1_000_000):
+    src = read("qml/call-gate.js").replace(".pragma library", "")
+    script = src + "\nprocess.stdout.write(JSON.stringify(memberJoinedIn(%s, %s, %s)))" % (
+        json.dumps(json.dumps(msg) if not isinstance(msg, str) else msg), json.dumps(own), json.dumps(now))
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def member(sender, content, typ="org.matrix.msc3401.call.member", key=None):
+    return {"type": typ, "sender": sender, "state_key": key if key is not None else "_%s_DEV_m.call" % sender,
+            "content": content}
+
+
+def driver(action, data, response=None):
+    m = {"api": "toWidget", "widgetId": "w", "requestId": "r", "action": action, "data": data}
+    if response is not None:
+        m["response"] = response
+    return m
+
+
+LIVE = {"application": "m.call", "call_id": "", "device_id": "DEV", "scope": "m.room",
+        "focus_active": {"type": "livekit"}}
+
+
+@needs_node
+@pytest.mark.parametrize("msg, want", [
+    # the other side's membership in the room state: the call shows
+    # (planted-bug: no check, the cover never goes)
+    (driver("update_state", {"state": [member("@peer:hs", LIVE)]}), True),
+    (driver("send_event", member("@peer:hs", LIVE)), True),
+    (driver("update_state", {"state": [member("@peer:hs", LIVE, typ="m.rtc.member")]}), True),
+    # our own membership (this device's, or a stale one of ours) is not
+    # someone else (planted-bug: any membership lifts the cover at once)
+    (driver("update_state", {"state": [member("@me:hs", LIVE)]}), False),
+    # a leave empties the content (planted-bug: a leave counts as a join)
+    (driver("send_event", member("@peer:hs", {})), False),
+    # a stale membership past its expiry (planted-bug: expiry ignored)
+    (driver("update_state", {"state": [member("@peer:hs", dict(LIVE, created_ts=1000, expires=5000))]}), False),
+    (driver("update_state", {"state": [member("@peer:hs", dict(LIVE, created_ts=999_000, expires=5000))]}), True),
+    # the legacy form, devices in a list: an empty list is nobody
+    (driver("update_state", {"state": [member("@peer:hs", {"memberships": []}, key="@peer:hs")]}), False),
+    (driver("update_state", {"state": [member("@peer:hs", {"memberships": [{"device_id": "D"}]}, key="@peer:hs")]}), True),
+    # other events and messages are not a join (planted-bug: any state
+    # event, the page's own requests, or the answers)
+    (driver("update_state", {"state": [{"type": "m.room.member", "sender": "@peer:hs", "state_key": "@peer:hs",
+                                        "content": {"membership": "join"}}]}), False),
+    (driver("send_event", {"type": "org.matrix.msc3401.call.member", "sender": "@peer:hs", "content": LIVE}), False),
+    (dict(driver("update_state", {"state": [member("@peer:hs", LIVE)]}), api="fromWidget"), False),
+    (driver("update_state", {"state": [member("@peer:hs", LIVE)]}, response={}), False),
+    ("not json", False),
+])
+def test_when_someone_else_is_in_the_call(msg, want):
+    assert member_joined(msg) == want
+
+
+def test_the_cover_hides_the_view_until_someone_joins():
+    """The web view stays hidden (opacity, so it goes on rendering) under
+    the page's background and a busy indicator until the driver shows
+    another member (planted-bugs: visible: false, which stops the view;
+    no hook in onCallMessage, so the cover never goes; a cover that blocks
+    the back gesture, the way to hang up)."""
+    page = read("qml/pages/CallPage.qml")
+    web = page[page.index("    WebView {\n        id: web"):]
+    assert "opacity: page.peerJoined ? 1 : 0" in web[:web.index("onViewInitialized")]
+    assert "visible: page.peerJoined" not in page
+    busy = page[page.index("    BusyIndicator {"):]
+    busy = busy[:busy.index("\n    }\n")]
+    assert "BusyIndicatorSize.Large" in busy and "running: !page.peerJoined" in busy
+    assert page.index("    BusyIndicator {") < page.index("    WebView {")
+    msg = page[page.index("onCallMessage: {"):]
+    msg = msg[:msg.index("\n        }\n")]
+    assert "CallGate.memberJoinedIn(data, rustrx.userId, Date.now())" in msg
+    assert "page.peerJoined = true" in msg
+    assert "backNavigation" not in page
+
+
+def test_the_view_comes_back_after_the_probe():
+    """After the capture that names the devices the call page takes the
+    view out of view for a moment and gives it back its own binding
+    (planted-bugs: no listener for rustrx:probed; the view left inactive;
+    a fixed true that ignores the app going to the background)."""
+    page = read("qml/pages/CallPage.qml")
+    assert 'web.addMessageListener("rustrx:probed")' in page
+    assert re.search(r'message === "rustrx:probed"\)\s*devicesShown\.start\(\)', page)
+    back = page[page.index("id: devicesBack"):]
+    back = back[:back.index("\n    }\n")]
+    assert "web.active = Qt.binding(" in back
+    assert "Qt.application.state === Qt.ApplicationActive" in back
+    assert "PageStatus.Active" in back and "PageStatus.Deactivating" in back
+
+
+def test_a_join_takes_the_ring_pages_place():
+    """A call started while this room's ring page is in front replaces that
+    page; pushed above it, the ring page stayed under the call and showed
+    "is calling you" after the hang-up (C2, 12-05). Planted-bugs: always
+    push; replace any ring page, another room's too."""
+    main = read("qml/harbour-rustrx.qml")
+    block = main[main.index("onCallUrl: {"):]
+    block = block[:block.index("onDevUi:")]
+    assert re.search(r'top\.objectName === "voipPage" && top\.ring && top\.ring\.roomId === roomId', block)
+    assert "pageStack.replace(app.callPage(), { roomId: roomId, url: url })" in block
+    assert block.index("pageStack.replace(") < block.index("pageStack.push(app.callPage()")

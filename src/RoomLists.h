@@ -185,6 +185,10 @@ signals:
     void newKnock(const QString &roomId, const QString &roomName, bool isSpace,
                   const QString &name, const QString &reason);
     void newMessages(const QString &roomId, const QString &roomName, int count);
+    // the server's own count of a room rose: the homeserver pushed a message
+    // (UnifiedPush::notifyingSeen; ours, counted here, may be higher where
+    // the server notifies nothing)
+    void pushExpected();
     void roomRead(const QString &roomId);
     // known: the inviter shares a room with us
     void invited(const QString &roomId, const QString &roomName, const QString &inviter, bool direct, bool known);
@@ -201,6 +205,7 @@ private:
         bool invited = false, fav = false, low = false, dm = false, space = false, muted = false;
         bool shown = false;     // matches the filter
         int badge = 0, notifications = 0, highlights = 0;
+        int serverNotifications = 0;    // the server's count alone
         bool badgeFloor = false;    // the badge's number is a floor
         QString name;
         QStringList tags;       // the user's own tags (`tags`)
@@ -303,6 +308,9 @@ private:
     int m_unreadChats = 0;
     int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor
     QHash<QString, int> m_notificationCounts;
+    // the server's counts: a rise is a message the homeserver pushed
+    QHash<QString, int> m_serverCounts;
+    void notePushExpected(const Row &r);
     // a room's newest message as last seen, and the rooms whose count rose
     // while it had not changed yet (the core sends the count and the newest
     // message apart: the notification would show the one before, often

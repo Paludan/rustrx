@@ -697,3 +697,151 @@ published both. On the jp26 that request stayed pending and no dialog
 showed, also in the unencrypted control room (where Element Call shows its
 lobby). Not checked on the system WebView. Not fixed in Rustrx yet.
 
+
+## Element Call glitches (0.9, 2026-12-05)
+
+The author's report: on the C2 a white screen and garbled screens while
+the call waits for the other side, an error about pictures that did not
+load, and no way to turn on the camera or the microphone; on the jp26 it
+works better. Both phones: SFOS 5.2.0.22, the same add-on (xulrunner-qt5-next153
+153.2.0-12, sailfish-components-webview-qt5-next153 1.7.0-3,
+embedlite-components-qt5-next153 2.0.0-9) and Mali GPUs (C2: Unisoc T606,
+720x1600 at pixel ratio 1.0, Gecko devPixelsPerPx 1.5; jp26: MT6858, ratio
+1.5, devPixelsPerPx 2). Measured with temporary logging in the installed
+call page (not in Rustrx).
+
+**The picture error was Rustrx's.** "Loading the picture did not work"
+came from the chat attached to the call page: a row reused for the call
+event still had `msgType` "image" when `onEventIdChanged` asked for its
+picture, and the core answered "no media in this event". Two errors at
+every call start, on both phones. `MessageDelegate` now asks by the row's
+current `model.type` (`mediaRowNow`, tests/test_gif_rows.py).
+
+**Camera and microphone (the C2).** The jp26's profile has had both
+allowed for call.element.io since 2026-11-15 (a "Remember"), the C2's
+had none. Element Call keeps its microphone and camera buttons disabled
+(`aria-disabled`, measured on the C2; greyed in the jp26's screenshots too)
+while it rings, and asks for the
+devices only later; on the C2 every request (here set off by a test
+`getUserMedia` from the frame script) then put the engine's dialog
+over the call page, one per request (the microphone twice, then the
+camera), and nothing was kept without "Remember". While a dialog is up the
+call page is not active and the web view stops. The call page now gives
+the origin both permissions through `PermissionManager.add` once the view
+is up (called in `Component.onCompleted` the grant was lost: the engine
+was not there yet). With it a `getUserMedia({audio})` resolves in 24 ms
+without a dialog on the C2.
+
+**A ring over the joining call.** On the jp26 the ring of the C2's call
+came a few seconds after its own join (the sync brings it late), and the
+ring page went over the call page: the page left the front, the web view
+was hidden (`visibilityState` hidden) and the jp26 was in the call
+without showing it. A ring for the room whose call page is open on the
+shown account now ends as answered (`ringForOpenCall` in call-gate.js);
+joining from the room while it rings ends its ring too.
+
+**The white and empty screens at the start (the hand-over).** From the
+push of the call page: the add-on's view paints white (`backgroundColor`
+#ffffff) before it has a page, then transparent (the ambience and the
+view's own busy indicator show through), then Element Call's
+"Loading...". C2: white about 1.7 s, the page loaded after about 6 s;
+jp26: white about 1.8 s, loaded after 2.7 s. Not changed (a cover is a
+look choice; proposed to the author).
+
+**The cover (the author's choice, 12-05).** From the push until someone
+else is in the call the web view is hidden (opacity 0, so it goes on
+rendering) and the page shows its own background (the ambience) and a
+large busy indicator in the middle, as the add-on itself shows in its
+transparent phase. The signal is the driver's: a call membership state
+event (`org.matrix.msc3401.call.member` or `m.rtc.member`) with content,
+from another user, in a toWidget `update_state` (the room's state, so a
+join to a running call shows it at once) or `send_event`
+(`memberJoinedIn` in call-gate.js). Own memberships do not count (a stale
+one of this device would lift the cover at once), nor emptied ones (a
+leave) or ones past their `expires`. Element Call sends the host no
+"connected" message (its client actions are join, device_mute,
+set_always_on_screen, tile_layout, spotlight, close), so there is no
+second signal; with nobody joining the cover stays until the user goes
+back, which hangs up as before. Element Call's controls are under the
+cover and still take taps there.
+
+**Update, evening 12-05: the one frame a second found.** The engine
+treats the call page's document as an in-process frame out of view and
+throttles it (`layout.throttle_in_process_iframes`, true by default): one
+`requestAnimationFrame` a second for any https page in the view
+(example.org too), 60 a second for data: and file: pages. With the pref
+off (Rustrx's own engine profile, set by the call page) Element Call runs
+at 60 a second on the C2 and 90 on the jp26. The undrawn frames are a
+second matter: on the C2 the pref together with an opaque page background
+gave clean frames in three runs of three; on the jp26 the view stayed
+empty while it rang in every run with the pref, but drew in the runs where
+a camera or microphone was taken (the media then drives the drawing).
+Element Call framed inside a file: page of the app draws cleanly on both
+phones at the display's rate, but there the camera fails ("NotReadableError:
+Failed to allocate videosource", both phones; the microphone works) and its
+widget messages need a stand-in `window.parent`.
+
+**The garbled and empty screens while it rings: the add-on's renderer.**
+While Element Call waits for the other side its page gets one
+`requestAnimationFrame` a second on both phones (Gecko's rate for a
+throttled document), with the event loop idle, the document visible
+(`hidden` false, the browsing context active) and the view active. The
+frames the view shows alternate between Element Call's page and frames
+that were never drawn: transparent on the jp26 (the ambience shows), random
+blocks on the C2. The same view with a plain page runs at 60 frames a
+second and draws cleanly, so the call page, the attached chat and the page
+stack are not the cause. Tried without effect: an opaque page background,
+no CSS animations, transitions or `will-change`, focus on the view, a
+running QML animation, a 1 px resize after load, `layout.frame_rate` 60.
+`layout.throttled_frame_rate` 60 brought the rate to about 40 a second
+but the frames still dropped (and it is an engine-wide pref; not kept).
+The add-on carries its own compositor and vsync code (its log markers
+`EL-AS no dispatcher on thread, sleep-fallback active`, `EL-W4 buffer
+busy - retry`, `EL-VETO publish skipped`, `EL-synthFP`); that is where it
+has to be fixed. The author sees it only until the other side is in; a
+connected call on both phones with this build was not measured (open), nor
+why in one test run both pages closed ten seconds after the jp26 joined.
+The order in the logs: an error from Element Call on the C2 (its text is
+not logged), then on the jp26 the driver's `update_state` (a membership
+change) and right after it Element Call's own `set_always_on_screen` and
+`io.element.close`, its normal end of a call; the C2 closed a second
+later. Most likely the C2's Element Call failed and left, and the jp26's
+ended the direct call because the other side had gone. What failed on
+the C2 needs its console text, which only a diagnosis build logs.
+Not yet checked either: the call page with its new
+`Sailfish.WebView.Controls` import on the system WebView (unencrypted
+rooms without the add-on), and whether the C2 publishes picture and sound
+once connected with the grant.
+
+**What 0.9 does (built and tested 12-05 night, 922.ecall6).** The call page
+sets `layout.throttle_in_process_iframes` false; the bridge puts Element
+Call's own dark colour (#101317) under its page (the author's yes); the
+view is covered (opacity 0, the page's ambience and a large busy
+indicator) until another user's call membership comes (`memberJoinedIn`);
+camera and microphone are granted to the origin (`PermissionManager`).
+Element Call turns devices on only once it has listed them by name, and
+the engine names them only after a capture: when Element Call joins, the
+bridge takes the microphone once and stops it at once (`rustrx:probed`),
+and the call page takes the view out of view for 300 ms and back, after
+which the engine tells the page and Element Call lists the devices and
+turns on microphone and camera (a "devicechange" or "visibilitychange"
+sent from the page did not do it, measured on the C2). A call started
+while its room's ring page is in front takes that page's place (pushed
+above it, the ring page showed "is calling you" after the hang-up).
+
+Tested on both phones (C2 and jp26, SFOS 5.2.0.22, add-on 153.2.0), five
+calls in the test DM, three placed from the jp26 and two from the C2: the
+cover while it rings, then both sides' cameras on both screens (each the
+other's picture large and its own small), microphone and camera buttons
+on, a sink input and a source output of the engine on both phones
+(PulseAudio, uncorked), hang-up on one side ends the other's page within
+2 s, and a second call right after works. The C2's system media volume
+(role x-maemo) stood at 0 %: a setting of that phone, not Rustrx. Element
+Call on the C2 logs a "MissingKey ... at index 0" for the other side as
+the call starts (its keys come a moment later) and a ResizeObserver note.
+The C2's LiveKit (tchncs.de) failed once in the afternoon
+("ServerUnreachable"), not in these calls.
+
+Open: with nobody joining the cover stays, also over an error page of
+Element Call (seen on the system WebView, where an encrypted room ends in
+E2EE_NOT_SUPPORTED behind it); back hangs up.

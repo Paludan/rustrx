@@ -113,6 +113,21 @@ static const char kCommonGateway[] = "https://matrix.gateway.unifiedpush.org/_ma
 // as a guess (audit NET-11)
 static const int kGatewayProbeRetries = 3;
 static const int kGatewayProbeRetryMs = 30 * 1000;
+// a push channel that went dead (docs/PUSH.md, "A dead endpoint"): a
+// rise of a room's server count counts as pushed when a push came at
+// most kPushSlackMs before it or within kPushWaitMs after it; only after
+// kPushSettleMs from the login (not the catch-up), at most one counted
+// miss per kPushMissGapMs, and kPushMisses misses in a row (any push ends
+// the row) ask the distributor for a new endpoint
+static const int kPushWaitMs = 2 * 60 * 1000;
+static const int kPushSlackMs = 60 * 1000;
+static const int kPushSettleMs = 2 * 60 * 1000;
+static const int kPushMissGapMs = 10 * 60 * 1000;
+static const int kPushMisses = 3;
+// a new endpoint at most once per start, and not again before 1 h, then
+// 4 h, 16 h and 24 h while no push came in between
+static const qint64 kPushRenewWaitMs = 60 * 60 * 1000;
+static const qint64 kPushRenewMaxWaitMs = 24 * 60 * 60 * 1000;
 
 // system services
 static const char kDbusService[] = "org.freedesktop.DBus";

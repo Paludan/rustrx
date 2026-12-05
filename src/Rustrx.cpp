@@ -2428,7 +2428,9 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
     } else if (type == QLatin1String("push_notification")) {
         emit pushNotification(ev.value("room_id").toString(), ev.value("event_id").toString(), ev.value("room_name").toString(),
                               ev.value("sender_name").toString(), ev.value("body").toString(),
-                              ev.value("is_dm").toBool(), ev.value("noisy").toBool(), a->key);
+                              ev.value("is_dm").toBool(), ev.value("noisy").toBool(), a->key, ev.value("provisional").toBool());
+    } else if (type == QLatin1String("push_retract")) {
+        emit pushRetracted(ev.value("room_id").toString(), ev.value("event_id").toString(), a->key);
     }
 }
 
@@ -2474,6 +2476,12 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     });
     connect(lists, &RoomLists::newMessages, this, [this, a](const QString &roomId, const QString &roomName, int count) {
         emit newMessages(roomId, roomName, count, a->key);
+    });
+    // a message the homeserver pushed: its push should come (a dead push
+    // channel, docs/PUSH.md)
+    connect(lists, &RoomLists::pushExpected, this, [this, a]() {
+        if (a->push && !m_handover.pushWake())
+            a->push->notifyingSeen();
     });
     connect(lists, &RoomLists::roomRead, this, [this, a](const QString &roomId) { emit roomRead(roomId, a->key); });
     connect(lists, &RoomLists::invited, this,

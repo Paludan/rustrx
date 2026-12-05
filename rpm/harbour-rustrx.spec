@@ -90,9 +90,13 @@ cd build-secrets && %qmake5_install && cd ..
 # installed, for the calls Gecko 115 can not do (encrypted ones)
 sed -e 's/^import Sailfish\.WebView 1\.0$/import SailfishNext153.WebView 1.0/' \
     -e 's/^import Sailfish\.WebEngine 1\.0$/import SailfishNext153.WebEngine 1.0/' \
+    -e 's/^import Sailfish\.WebView\.Controls 1\.0$/import SailfishNext153.WebView.Controls 1.0/' \
     %{buildroot}%{_datadir}/%{name}/qml/pages/CallPage.qml \
     > %{buildroot}%{_datadir}/%{name}/qml/pages/CallPageNext153.qml
 grep -q '^import SailfishNext153.WebView 1.0$' %{buildroot}%{_datadir}/%{name}/qml/pages/CallPageNext153.qml
+grep -q '^import SailfishNext153.WebView.Controls 1.0$' %{buildroot}%{_datadir}/%{name}/qml/pages/CallPageNext153.qml
+# no import of the system's engine left in it (two engines in one page)
+if grep -q -E '^import Sailfish\.(WebView|WebEngine)' %{buildroot}%{_datadir}/%{name}/qml/pages/CallPageNext153.qml; then exit 1; fi
 # the background unit is wanted by the session; it checks the app's flag file itself
 mkdir -p %{buildroot}%{_userunitdir}/post-user-session.target.wants
 ln -s ../harbour-rustrx.service %{buildroot}%{_userunitdir}/post-user-session.target.wants/harbour-rustrx.service

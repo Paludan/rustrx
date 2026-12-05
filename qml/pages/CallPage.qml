@@ -18,6 +18,8 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Sailfish.WebView 1.0
 import Sailfish.WebEngine 1.0
+import Sailfish.WebView.Controls 1.0
+import "../call-gate.js" as CallGate
 
 // A call: Element Call (a web app) in a WebView, its Matrix requests
 // answered by the SDK's widget driver in the core (call-bridge.js carries
@@ -37,10 +39,14 @@ WebViewPage {
     // loading then joined the call (and rang the other side) before Call
     // was tapped
     property bool viewReady
+    // Element Call's origin, as the frame script's ORIGIN (call-bridge.js)
+    readonly property string callOrigin: "https://call.element.io"
     property bool started
     function startCall() {
         if (started || !viewReady || status !== PageStatus.Active) return
         started = true
+        // joined from the room while its ring was up: the ring is answered
+        if (service.ringing[roomId]) service.stopRinging(roomId, false)
         web.url = page.url
     }
     onStatusChanged: {
@@ -62,6 +68,13 @@ WebViewPage {
         }
     }
 
+    // someone else is in the call (call-gate.js memberJoinedIn, from the
+    // driver's messages): until then the web view is hidden under the
+    // page's own background and a busy indicator (the author, 12-05: the
+    // add-on draws white, then garbage or nothing while it rings). Element
+    // Call has no "connected" message of its own; with nobody joining the
+    // cover stays until the user leaves (back, which hangs up)
+    property bool peerJoined
     // ended (Element Call hung up, the driver stopped) while the chat was
     // above: the page goes when it is shown again
     property bool ended
@@ -91,6 +104,13 @@ WebViewPage {
         // a call plays the others' audio without a tap first
         WebEngineSettings.setPreference("media.autoplay.default", 0)
         WebEngineSettings.setPreference("media.autoplay.blocking_policy", 0)
+        // the call page's document is a frame of the engine's own window, and
+        // the engine took it for an in-process frame out of view: one
+        // animation frame a second, and on the Gecko 153 add-on frames shown
+        // undrawn (garbage on the C2, nothing on the jp26) while it rang.
+        // Rustrx's own engine profile only; nothing else of Rustrx shows web
+        // pages in frames (12-05, measured: 1 to 60 frames a second)
+        WebEngineSettings.setPreference("layout.throttle_in_process_iframes", false)
     }
     Component.onDestruction: {
         if (pageErrors > 1) console.log("call page:", pageErrors, "errors from Element Call")
@@ -128,16 +148,60 @@ WebViewPage {
         }
     }
 
+    BusyIndicator {
+        id: joining
+        anchors.centerIn: parent
+        size: BusyIndicatorSize.Large
+        running: !page.peerJoined
+        visible: running
+    }
+    // above the spinner while the cover is up (the author, 12-05: a
+    // reassuring line); Silica's InfoLabel, as other waiting pages use
+    InfoLabel {
+        anchors { bottom: joining.top; bottomMargin: Theme.paddingLarge }
+        visible: joining.visible
+        //% "Call is being established"
+        text: qsTrId("rustrx-la-call-establishing")
+    }
+
+    Timer {
+        id: devicesShown
+        interval: 0
+        onTriggered: { if (page.status === PageStatus.Active) { web.active = false; devicesBack.start() } }
+    }
+    Timer {
+        id: devicesBack
+        interval: 300
+        // back to the view's own binding (WebView.qml: the page in front, the app active)
+        onTriggered: web.active = Qt.binding(function () {
+            return Qt.application.state === Qt.ApplicationActive
+                    && (page.status === PageStatus.Active || page.status === PageStatus.Deactivating)
+        })
+    }
+
     WebView {
         id: web
         anchors.fill: parent
+        // still rendering underneath, only not shown
+        opacity: page.peerJoined ? 1 : 0
         onLoadingChanged: if (rustrx.devMode) console.log("call page loading", loading, "progress", loadProgress, url.toString().split("?")[0])
         onViewInitialized: {
+            // camera and microphone for Element Call without the engine's
+            // prompt, as Element X gives them to its call view: the call was
+            // started here, and Rustrx has both from its sandbox. The prompt
+            // came once per request (microphone twice, then the camera, each
+            // over the call page, which stopped the view while it was up) and
+            // was not kept unless "Remember" was set; Element Call's own
+            // buttons stay off until a first grant (C2, 12-05). The engine
+            // takes it only from here (before, the add was lost).
+            PermissionManager.add(page.callOrigin, "camera", PermissionManager.Allow, PermissionManager.Never)
+            PermissionManager.add(page.callOrigin, "microphone", PermissionManager.Allow, PermissionManager.Never)
             web.loadFrameScript(Qt.resolvedUrl("../call-bridge.js"))
             web.addMessageListener("rustrx:fromWidget")
             web.addMessageListener("rustrx:close")
             web.addMessageListener("rustrx:console")
             web.addMessageListener("rustrx:minimise")
+            web.addMessageListener("rustrx:probed")
             // only now: the frame script puts its polyfill into the page
             // before Element Call's scripts run
             page.viewReady = true
@@ -159,6 +223,10 @@ WebViewPage {
                 page.close()
             else if (message === "rustrx:minimise")
                 page.showChat()
+            // the devices are named now (call-bridge.js): out of view and back,
+            // after which the engine tells Element Call and it turns them on
+            else if (message === "rustrx:probed")
+                devicesShown.start()
         }
     }
 
@@ -166,6 +234,10 @@ WebViewPage {
         target: rustrx
         onCallMessage: {
             page.trace("driver", data)
+            if (!page.peerJoined && CallGate.memberJoinedIn(data, rustrx.userId, Date.now())) {
+                page.peerJoined = true
+                console.log("call page: someone else joined, the call shows")
+            }
             web.sendAsyncMessage("rustrx:toWidget", { data: data })
         }
         onCallEnded: if (roomId === page.roomId) page.close()

@@ -57,6 +57,15 @@ offered when a distributor is installed).
 5. **Notify.** The woken core fetches and decrypts the event and shows
    the notification as now, following the privacy settings (text or "New
    message") and the account's push rules (muted stays quiet).
+   A fetch that takes longer than 1.5 s (the room key missing: the SDK's
+   encryption sync then waits for its own key queries, 10-18 s on the
+   jp26 for an account in large federated rooms) posts the room's line at
+   once without the text, as "%n new messages" with the room's name as
+   the privacy settings allow (not in a muted or mentions-only room), and
+   the decrypted event updates that line in place, quietly, without a
+   second count or banner; an event that shows nothing once decrypted
+   takes it back (`push_retract`); a key that never comes leaves the
+   first line.
    A classic call's invite (`m.call.invite`) rings in the woken process
    as it does in the stand-in: `push_handle` sends it to the UI as the
    sync handler would ("voip"), the room's line is held while it rings,
@@ -93,6 +102,41 @@ offered when a distributor is installed).
    never during one). A NewEndpoint with another endpoint and no
    Unregistered (the push server moved the address) replaces the pusher:
    `push_set` names the old endpoint, which the core deletes.
+
+8. **A dead endpoint.** A push server can lose the channel behind an
+   endpoint (its own restart or expiry) while the distributor still lists
+   the registration. Two ways it shows, and both get a new endpoint: the
+   gateway refuses the endpoint and the homeserver deletes the pusher
+   (`push_check` at the login finds it gone), or the gateway takes the
+   pushes and they go nowhere, the homeserver keeps the pusher and nothing
+   tells (deleting Rustrx's registration in Foghorn mends it by hand). For
+   the second, the app and the stand-in compare: a rise of a room's count
+   as the server keeps it (`server_notifications`, not the count Rustrx
+   computes, which can be higher where the server notifies nothing) is a
+   message the homeserver pushed, and with push active the push reaches
+   the process holding the connector, the app included. A notifying message
+   with no push from 1 min before it to 2 min after it is a miss; three in
+   a row (any push ends the row), at most one counted per 10 min and none
+   in the first 2 min after the login (the catch-up), mean a dead channel.
+   The new endpoint: `Register` with a new
+   token (the spec: a new token, a new endpoint), and once that endpoint
+   is in, `Unregister` with the old one (`staleToken` in push.json until
+   then: sent first, it lost against the start's own `Register` for the
+   old token, still on its way, and Foghorn kept the old registration);
+   the distributor's `Unregistered` for the old token is no longer ours
+   and is no drop; the new endpoint's `push_set` removes the
+   old pusher. Once per start, then not before 1 h, 4 h, 16 h and 24 h
+   while no push came between (`renewedAt`, `renewals` in push.json);
+   within that the same endpoint is set again, as before.
+   A pusher found missing before the distributor is looked up, or while
+   the connector's name is still being asked about (a start right after
+   another Rustrx left), waits for both, and the dead endpoint is not set
+   again meanwhile; a second `Register` for a token whose answer is still
+   out is not sent (Foghorn answers once the push server gave the
+   endpoint; the second ran into the 10 s timeout). The log says
+   only that it happened, never an endpoint or a token. Settings shows what it shows at any
+   registration ("Setting up: registered, waiting for an endpoint") until
+   the new pusher is set: no new text.
 
 ## What leaves the phone
 

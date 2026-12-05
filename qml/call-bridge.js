@@ -91,6 +91,45 @@ const POLYFILL = "(" + function () {
             if (c && typeof c === "object" && !c.onBackButtonPressed) c.onBackButtonPressed = minimise;
         }
     });
+} + ")();"
+// An opaque page (the author, 12-05): Element Call's own dark colour under
+// all of it. Its page is transparent for the host to show through, and the
+// Gecko 153 add-on then showed frames it never drew (garbage on the C2)
+// while the call rang.
++ "(" + function () {
+    function paint() {
+        var s = document.createElement("style");
+        s.textContent = "html, body, #root { background-color: #101317 !important; }";
+        (document.head || document.documentElement).appendChild(s);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paint);
+    else paint();
+} + ")();"
+// Element Call turns on only devices it has seen by name, and the engine
+// names them only after a first capture in the page: with the call page's
+// grant (CallPage.qml) no prompt ever comes, so its microphone and camera
+// buttons stayed off and greyed in a connected call (both phones, 12-05).
+// When it joins (its io.element.join, which it posts to its own window):
+// one short capture of the microphone, stopped at once; then the call page
+// takes the view out of view and back for a moment, after which Element
+// Call lists the devices again, now by name, and turns them on (measured on
+// the C2: a "devicechange" or "visibilitychange" sent from the page did not
+// do it; at the page's load it was not listening yet).
++ "(" + function () {
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) return;
+    var done = false;
+    window.addEventListener("message", function (e) {
+        var m = e.data;
+        if (done || !m || m.api !== "fromWidget" || m.action !== "io.element.join" || m.response !== undefined) return;
+        done = true;
+        md.getUserMedia({ audio: true }).then(function (stream) {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            // the engine tells the page of the named devices only when the
+            // view comes back into view: the call page does that (CallPage.qml)
+            window.dispatchEvent(new CustomEvent("rustrx-probed"));
+        }, function () {});
+    });
 } + ")();";
 
 // A line for the debug log, which a user shares: capped (a flood would push
@@ -112,6 +151,13 @@ addEventListener("rustrx-console", function (e) {
     var d = String(Components.utils.waiveXrays(e).detail || "");
     var i = d.indexOf("|");
     forward(d.slice(0, i), d.slice(i + 1));
+}, true, true);
+
+// the capture that names the devices is done, from Element Call only
+addEventListener("rustrx-probed", function (e) {
+    var t = e.target, win = t && (t.ownerGlobal || t.defaultView || t);
+    if (!win || !win.location || win.location.origin !== ORIGIN) return;
+    sendAsyncMessage("rustrx:probed", {});
 }, true, true);
 
 // the minimise button, from Element Call only

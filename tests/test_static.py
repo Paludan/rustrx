@@ -2019,3 +2019,31 @@ def test_allowed_free_text_words_still_exist():
         lang = "rust" if rel.endswith(".rs") else "cpp" if rel.startswith("src/") else "qml"
         stmts = [re.sub(r"\s+", " ", s) for s in log_statements(code(ROOT / rel), lang)]
         assert any(st.startswith(flat) for st in stmts), (rel, flat, why)
+
+
+def test_a_waiting_push_notifies_at_once_and_updates_in_place():
+    """A push-woken fetch that waits (a missing room key: 10-18 s on the
+    jp26) posts the room's line at once without the text, and the same
+    event's second push_notification updates that line in place: no second
+    count, no second banner; an event that shows nothing once fetched takes
+    the line back. Not in a muted or mentions-only room.
+    Planted-bug: the update counted again (`+ 1` back).
+    Planted-bug: the update with its preview (a second banner).
+    Planted-bug: no take-back on a filtered event.
+    Planted-bug: the provisional one sent while the fetch is paused."""
+    s = code(ROOT / "qml/Service.qml")
+    push = s[s.index("function notifyPush("):s.index("function retractPush(")]
+    assert "var update = !!early && early.eventId === eventId" in push
+    assert push.count("(update ? 0 : 1)") == 2, push
+    assert 'n.previewBody = update ? "" : n.body' in push
+    assert 'n.previewSummary = update ? "" : n.summary' in push
+    assert "onPushRetracted: service.retractPush(account, roomId, eventId)" in s
+    retract = s[s.index("function retractPush("):]
+    assert "if (early.created) {\n            closeNotification(account, roomId)" in retract
+    core = read("core/src/core/push.rs")
+    assert '"body": null,' in core and '"provisional": true,' in core
+    other = core[core.index("                other => {"):]
+    assert other.index("self.push_retract(provisional, &room_id, &event_id);") < other.index("return Ok(());")
+    assert "let early = self.rt.spawn(self.push_provisional(" in core
+    assert "matches!(mode, None | Some(RoomNotificationMode::AllMessages))" in core
+    assert 'ev.value("provisional").toBool()' in read("src/Rustrx.cpp")

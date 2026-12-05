@@ -3788,6 +3788,10 @@
         <extracomment>after &quot;Joining the Rustrx testing room did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-call-establishing">
+        <source>Call is being established</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-err-lead">
         <source>%1 did not work.</source>
         <translation type="unfinished"></translation>
