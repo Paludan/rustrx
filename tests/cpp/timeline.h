@@ -28,6 +28,11 @@ public:
 
     // a message's formatted body (the core's "html")
     QString html(const QString &html) { return row({ { "html", html } }, "html").toString(); }
+    // a plain body as the delegate gets it (body_html), a text message
+    QString bodyHtml(const QString &body)
+    {
+        return row({ { "type", "text" }, { "body", body } }, "body_html").toString();
+    }
     // the same HTML as a reply's quoted original
     QString replyHtml(const QString &html)
     {

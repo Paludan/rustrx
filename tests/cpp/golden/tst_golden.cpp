@@ -111,11 +111,21 @@ class TestGolden : public QObject
         return kind.startsWith(QLatin1String("preview")) ? Twemoji::inHtml(now, kPreview) : now;
     }
 
+    // The fourth intended change (0.9.0, the author's spec of 12-05): a
+    // text or notice body with a ``` fence draws its code in a box
+    // (TimelineModel::fencedBody); those are set aside and counted in the
+    // log line, and the cases without one must still be the old output
+    // (the fences themselves: tests/cpp/renderhtml, plainBodyFences).
+    static bool fenced(const QString &kind, const QVariantMap &in)
+    {
+        return kind == QLatin1String("body") && !TimelineModel::fencedBody(in.value("body").toString(), kEmote).isEmpty();
+    }
+
     // every case of a kind (and message type, for bodies): the number
     // checked; a difference fails with the first few shown
     void check(const QString &kind, const QString &type = QString())
     {
-        int checked = 0, differ = 0, setAside = 0;
+        int checked = 0, differ = 0, setAside = 0, fences = 0;
         for (const QJsonValue &v : cases) {
             const QJsonObject c = v.toObject();
             const QVariantMap in = c.value("in").toObject().toVariantMap();
@@ -129,6 +139,10 @@ class TestGolden : public QObject
                 ++setAside;
                 continue;
             }
+            if (fenced(kind, in) && (in.value("type").toString() == QLatin1String("text") || in.value("type").toString() == QLatin1String("notice"))) {
+                ++fences;
+                continue;
+            }
             ++checked;
             const QString want = withI3(c.value("out").toString().replace(QStringLiteral("@DIR@"), kDir));
             const QString got = previewAsBefore(kind, now(kind, in));
@@ -137,8 +151,8 @@ class TestGolden : public QObject
                          QJsonDocument(c.value("in").toObject()).toJson(QJsonDocument::Compact).constData(),
                          qPrintable(want.left(300)), qPrintable(got.left(300)));
         }
-        qInfo("%s%s: %d cases, %d set aside (bare domains)", qPrintable(kind),
-              qPrintable(type.isEmpty() ? type : QLatin1Char(' ') + type), checked, setAside);
+        qInfo("%s%s: %d cases, %d set aside (bare domains), %d with code fences", qPrintable(kind),
+              qPrintable(type.isEmpty() ? type : QLatin1Char(' ') + type), checked, setAside, fences);
         QVERIFY(checked > 100);
         QCOMPARE(differ, 0);
     }

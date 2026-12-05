@@ -280,7 +280,7 @@ QString TimelineModel::cachedHtml(const QVariantMap &item) const
 {
     Rendered &r = rendered(item);
     if (!r.hasHtml) {
-        r.html = renderHtml(item.value(QStringLiteral("html")).toString());
+        r.html = renderHtml(item.value(QStringLiteral("html")).toString(), 0, false, true);
         r.hasHtml = true;
     }
     return r.html;
@@ -332,11 +332,68 @@ QString TimelineModel::cachedBody(const QVariantMap &item) const
                 name = item.value(QStringLiteral("sender")).toString();
             r.body = Twemoji::inHtml(StyledText::escaped(name + QLatin1Char(' ') + body), m_emoteSize);
         } else if (type == QLatin1String("text") || type == QLatin1String("notice")) {
-            r.body = Twemoji::inHtml(StyledText::linkified(body), m_emoteSize);
+            if (body.contains(QLatin1String("```")))
+                r.body = fencedBody(body, m_emoteSize);
+            if (r.body.isEmpty())
+                r.body = Twemoji::inHtml(StyledText::linkified(body), m_emoteSize);
         }
         r.hasBody = true;
     }
     return r.body;
+}
+
+// A plain body (a client that sent no HTML) with its ``` fences as code
+// blocks, as CommonMark has them: a line of three or more backticks, at
+// most three spaces in front and no backtick after them, opens one; a
+// line of at least as many alone closes it, or the end of the text does.
+// The lines between the blocks linkified with Twemoji, as a plain body.
+// Empty when there is no block.
+QString TimelineModel::fencedBody(const QString &body, int emojiHeight)
+{
+    static const QRegularExpression open(QStringLiteral("^ {0,3}(`{3,})[^`]*$"));
+    static const QRegularExpression close(QStringLiteral("^ {0,3}(`{3,})[ \\t]*$"));
+    QString out;
+    QStringList run;      // the lines since the last fence
+    int fence = 0;        // the open fence's backticks, 0 outside a block
+    bool any = false;
+    // the text between blocks, without the empty lines next to them
+    auto text = [&]() {
+        while (!run.isEmpty() && run.first().trimmed().isEmpty())
+            run.removeFirst();
+        while (!run.isEmpty() && run.last().trimmed().isEmpty())
+            run.removeLast();
+        if (!run.isEmpty())
+            out += Twemoji::inHtml(StyledText::linkified(run.join(QLatin1Char('\n'))), emojiHeight);
+        run.clear();
+    };
+    auto block = [&]() {
+        out += QLatin1String(kCodeOpen) + StyledText::escaped(run.join(QLatin1Char('\n'))) + QLatin1String(kCodeClose);
+        run.clear();
+        any = true;
+    };
+    for (const QString &line : body.split(QLatin1Char('\n'))) {
+        if (fence == 0) {
+            const QRegularExpressionMatch m = open.match(line);
+            if (m.hasMatch()) {
+                text();
+                fence = m.capturedLength(1);
+                continue;
+            }
+        } else {
+            const QRegularExpressionMatch m = close.match(line);
+            if (m.hasMatch() && m.capturedLength(1) >= fence) {
+                block();
+                fence = 0;
+                continue;
+            }
+        }
+        run << line;
+    }
+    if (fence > 0)
+        block();
+    else
+        text();
+    return any ? out : QString();
 }
 
 // the text sent with a picture, a video or a file, its addresses linked
@@ -445,7 +502,14 @@ QVariantMap TimelineModel::withMedia(QVariantMap item) const
 // becomes its name, so a message cannot make the phone fetch from any
 // address. A reply's quoted fallback (<mx-reply>) goes. A message that
 // would draw more than kMaxDrawn characters is kTooLong instead.
-QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spoilersShown) const
+// With codeMarks (the message itself, not its quote) a <pre> outside a
+// spoiler becomes a code block: the tags open around it closed before it
+// and opened again after it, between them kCodeOpen, the code's text
+// escaped (tags inside it dropped, a <br> a new line, no Twemoji, a
+// spoiler's characters covered by blocks) and kCodeClose; a <code>
+// outside one stays a bare <code>. Without it a <pre> passes bare and a
+// <code> keeps only its text, as StyledText takes them.
+QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spoilersShown, bool codeMarks) const
 {
     if (emojiHeight <= 0)
         emojiHeight = m_emoteSize;
@@ -502,7 +566,9 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         return res;
     };
 
-    struct Open { QString name; QString close; bool hides; bool list; };
+    // open: what was emitted for it (opened again after a code block);
+    // code: the <pre> of a code block; codeHides: a spoiler inside one
+    struct Open { QString name; QString close; bool hides; bool list; QString open; bool code; bool codeHides; };
     QVector<Open> stack;
     // how many of each name are open: a close with none open is dropped
     // without a walk down the stack (audit UC9)
@@ -516,10 +582,26 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
     int covered = 0;       // the characters of its line so far, one block each
     bool coveredLine = false;   // a line of it has been covered already
     QString out;
+    bool inCode = false;   // inside a code block: its text goes to codeText
+    int codeHidden = 0;    // inside a spoiler inside it
+    QString codeText;
+    // text in a code block: as escaped, no Twemoji; a spoiler's covered
+    // character by character, its lines kept
+    auto codeAdd = [&](const QString &s) {
+        if (codeHidden) {
+            for (const uint c : QString(s).replace(namedEntity, QStringLiteral("x")).toUcs4())
+                codeText += c == '\n' ? QChar('\n') : QChar(0x2588);
+        } else {
+            codeText += s;
+        }
+        drawn += s.size();
+    };
     auto emit_ = [&](const QString &s) { if (!hidden) out += s; };
     // text between tags, its emoji as Twemoji pictures
     auto emitText = [&](const QString &s) {
-        if (!hidden)
+        if (inCode)
+            codeAdd(s);
+        else if (!hidden)
             drawn += s.size(), out += Twemoji::inHtml(s, emojiHeight);
         else
             covered += QString(s).replace(namedEntity, QStringLiteral("x")).toUcs4().size();
@@ -534,6 +616,23 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
     auto closeTop = [&]() {
         const Open o = stack.takeLast();
         --openCount[o.name];
+        if (o.codeHides)
+            --codeHidden;
+        if (o.code) {
+            // the new line after <pre> and before </pre> is not the code's
+            if (codeText.startsWith(QLatin1Char('\n')))
+                codeText.remove(0, 1);
+            if (codeText.endsWith(QLatin1Char('\n')))
+                codeText.chop(1);
+            out += QLatin1String(kCodeOpen) + codeText + QLatin1String(kCodeClose);
+            ++drawn;
+            codeText.clear();
+            inCode = false;
+            // the ones open around it go on after it
+            for (const Open &a : stack)
+                out += a.open;
+            return;
+        }
         if (o.list)
             --lists;
         if (o.hides && --hidden == 0) {
@@ -568,6 +667,37 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
                 continue;   // a close without its open: dropped
             while (stack.size() > i)
                 closeTop();
+            continue;
+        }
+
+        // inside a code block: only its text and lines; every other tag
+        // is kept on the stack for its close, drawing nothing
+        if (inCode) {
+            if (name == QLatin1String("br") || name == QLatin1String("hr")) {
+                codeAdd(QStringLiteral("\n"));
+            } else if (name == QLatin1String("img")) {
+                QString alt = attribute(tag, QStringLiteral("alt"));
+                if (alt.isEmpty())
+                    alt = attribute(tag, QStringLiteral("title"));
+                codeAdd(StyledText::escaped(alt));
+            } else {
+                const bool spoiler = !spoilersShown && (name == QLatin1String("span") || name == QLatin1String("font"))
+                                     && hasAttribute(tag, QStringLiteral("data-mx-spoiler"));
+                if (spoiler)
+                    ++codeHidden;
+                ++openCount[name];
+                stack.append(Open { name, QString(), false, false, QString(), false, spoiler });
+            }
+            continue;
+        }
+
+        // a code block: what is open closed before it (opened again after)
+        if (codeMarks && !hidden && name == QLatin1String("pre")) {
+            for (int i = stack.size() - 1; i >= 0; --i)
+                out += QString(stack.at(i).close).remove(QLatin1String("<br>")).remove(QLatin1String(" | "));
+            inCode = true;
+            ++openCount[name];
+            stack.append(Open { name, QString(), false, false, QString(), true, false });
             continue;
         }
 
@@ -606,7 +736,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
             continue;
         }
 
-        Open o { name, QString(), false, false };
+        Open o { name, QString(), false, false, QString(), false, false };
         QString open;
         if (plain.contains(name)) {
             // the tags themselves, bare
@@ -649,9 +779,12 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
             o.close = QStringLiteral("<br>");
         } else if (name == QLatin1String("caption") || name == QLatin1String("summary")) {
             open = QStringLiteral("<b>"); o.close = QStringLiteral("</b><br>");
+        } else if (codeMarks && name == QLatin1String("code")) {
+            open = QStringLiteral("<code>"); o.close = QStringLiteral("</code>");
         }
         // anything else (code, del, s, sup, sub, table, details, unknown):
         // its text only
+        o.open = open;
         emit_(open);
         ++openCount[o.name];
         stack.append(o);
@@ -1062,7 +1195,7 @@ QString TimelineModel::spoilersShown(int row) const
         return QString();
     const QVariantMap item = m_items.at(row).toMap();
     m_spoilersOpen.insert(item.value(QStringLiteral("event_id")).toString());
-    return renderHtml(item.value(QStringLiteral("html")).toString(), 0, true);
+    return renderHtml(item.value(QStringLiteral("html")).toString(), 0, true, true);
 }
 
 bool TimelineModel::spoilersOpen(int row) const

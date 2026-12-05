@@ -68,6 +68,11 @@ QtObject {
     readonly property int barWidth: 2
     // quote background, black at this opacity
     readonly property real quoteShade: 0.1
+    // code in a message (the author's spec, 12-05): its box, its text
+    // (whatever the ambience) and its font (installed on the phones)
+    readonly property color codeBackground: "#101010"
+    readonly property color codeColour: "#ffffff"
+    readonly property string codeFont: "Liberation Mono"
     // preview cards (join, space), opacity of highlightBackgroundColor
     readonly property real cardOpacity: 0.3
     // emoji picker background, opacity of highlightDimmerColor

@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""qml/code-blocks.js, a message's code blocks and inline code (the author's
+spec of 12-05), run under node (skipped without it), and the delegate's
+wiring and text colour. Each test names the bug it catches."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
+
+
+def run(expr):
+    src = (ROOT / "qml/code-blocks.js").read_text(encoding="utf-8").replace(".pragma library", "")
+    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def code(rel):
+    """A QML file without its // comments."""
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    return re.sub(r"(?m)^\s*//.*$", "", text)
+
+
+@needs_node
+@pytest.mark.parametrize("html, parts", [
+    # text, block, text: the blank text between </p> and the block left out
+    # (planted-bug: blank() not checked, an empty Label above each box)
+    # and each text part without its paragraph's open and close at its ends
+    # (planted-bug: trimmed() left out, an empty line above and below each
+    # box, seen on the C2)
+    ("<p>a</p>\n<rustrx-code>x &lt; 1</rustrx-code>\n<p>b</p>",
+     [{"code": False, "text": "a"}, {"code": True, "text": "x < 1"}, {"code": False, "text": "b"}]),
+    ("<p>a</p><p>b</p><rustrx-code>c</rustrx-code><p>d <b>e</b></p>\n<p>f</p>",
+     [{"code": False, "text": "a</p><p>b"}, {"code": True, "text": "c"}, {"code": False, "text": "d <b>e</b></p>\n<p>f"}]),
+    # two blocks, nothing between them
+    ("<rustrx-code>a</rustrx-code><rustrx-code>b</rustrx-code>",
+     [{"code": True, "text": "a"}, {"code": True, "text": "b"}]),
+    # the closed and reopened tags around a block draw nothing: left out
+    ("<p><i>q</i></p><rustrx-code>c</rustrx-code><p><i></i></p>",
+     [{"code": False, "text": "<i>q</i>"}, {"code": True, "text": "c"}]),
+    # a picture alone is not blank
+    ('<img src="file:///e.png" width="1" height="1" align="middle"><rustrx-code>c</rustrx-code>',
+     [{"code": False, "text": '<img src="file:///e.png" width="1" height="1" align="middle">'}, {"code": True, "text": "c"}]),
+    # no block (inline code only): one text part as it is
+    ("<p>plain <code>x</code></p>", [{"code": False, "text": "<p>plain <code>x</code></p>"}]),
+    # an unclosed mark (never made by the model) stays text
+    ("a<rustrx-code>b", [{"code": False, "text": "a<rustrx-code>b"}]),
+])
+def test_parts(html, parts):
+    assert run("parts(%s)" % json.dumps(html)) == parts
+
+
+@needs_node
+@pytest.mark.parametrize("escaped, plain", [
+    # planted-bug: "&amp;" decoded first, so code that shows "&lt;" became "<"
+    ("&amp;lt; &lt;b&gt;", "&lt; <b>"),
+    ("&quot;x&quot; it&apos;s a&nbsp;b &amp;&amp;", "\"x\" it's a b &&"),
+    # indents and lines kept (planted-bug: a trim())
+    ("  a\n\tb\n", "  a\n\tb\n"),
+])
+def test_code_as_sent(escaped, plain):
+    assert run("parts(%s)[0].text" % json.dumps("<rustrx-code>" + escaped + "</rustrx-code>")) == plain
+
+
+@needs_node
+def test_marked():
+    """A block goes to MessageText, inline code alone stays in the Label as
+    RichText. Planted-bug: marked() true on inline code (every such row
+    built as a Column of parts, slower on the C2)."""
+    assert run("[marked('a <code>b</code>'), marked('<rustrx-code>x</rustrx-code>'), marked('a &lt;code&gt;'), marked('')]") \
+        == [False, True, False, False]
+    assert run("[rich('a <code>b</code>'), rich('<rustrx-code>x</rustrx-code>'), rich(null)]") == [True, False, False]
+
+
+@needs_node
+def test_rich_text():
+    """Inline code as RichText: the span with the given look and a space on
+    each side, links in the link colour (planted-bug: left out, RichText
+    draws them blue), paragraphs without margins."""
+    look = '{link: "#aabbcc", background: "#101010", colour: "#ffffff", font: "Liberation Mono", size: 24}'
+    out = run("richText(%s, %s)" % (json.dumps('<p>a <code>x&lt;y</code> <a href="https://e.org">l</a></p>'), look))
+    assert out == ('<p style="margin-top:0;margin-bottom:0">a <span style="background-color:#101010;color:#ffffff;'
+                   "font-family:'Liberation Mono';font-size:24px\">&nbsp;x&lt;y&nbsp;</span> "
+                   '<a style="color:#aabbcc" href="https://e.org">l</a></p>')
+    assert run("[rich('a <code>b</code>'), rich('a <b>b</b>')]") == [True, False]
+
+
+def test_delegate_text_colour():
+    """The author's spec of 12-05: one text colour. Planted-bugs: the own
+    tint back in mainColor; the mention's highlight colour back on the
+    body."""
+    s = code("qml/components/MessageDelegate.qml")
+    main = re.search(r"readonly property color mainColor: ([^\n]*)", s).group(1)
+    assert "own" not in main and main.strip() == "highlighted ? Theme.highlightColor : Theme.primaryColor"
+    body = re.search(r"id: body\n(.*?)\n                            text: \{", s, re.S).group(1)
+    colour = re.search(r"\n\s*color: ([^\n]*)", body).group(1)
+    assert "mention" not in colour and "highlightColor" not in colour
+
+
+def test_delegate_draws_code_through_message_text():
+    """Planted-bug: the body Label left visible beside MessageText (the
+    text twice), or MessageText given the html without the mention
+    colours or the opened spoilers."""
+    s = code("qml/components/MessageDelegate.qml")
+    assert "visible: !codeShown" in s
+    assert 'if (codeShown) return ""' in s
+    m = re.search(r"MessageText \{(.*?)\n                                \}", s, re.S).group(1)
+    assert "SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText" in m
+    assert "onLinkTapped: msg.linkTapped(link)" in m
+    # inline code alone: the Label as RichText through richText (planted-bug:
+    # textFormat left StyledText, the code without its box)
+    assert "textFormat: codeInline ? Text.RichText" in s
+    assert "if (codeInline) return CodeBlocks.richText(SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText" in s
+
+
+def test_code_box_look():
+    """The code's look comes from Tunables (the author's numbers): white on
+    near-black in Liberation Mono, the code plain text, so nothing in it is
+    read as markup. Planted-bug: the code Label as StyledText."""
+    t = code("qml/singletons/Tunables.qml")
+    assert 'codeBackground: "#101010"' in t and 'codeColour: "#ffffff"' in t and 'codeFont: "Liberation Mono"' in t
+    m = code("qml/components/MessageText.qml")
+    box = m[m.index("id: codeBox"):]
+    assert "textFormat: Text.PlainText" in box
+    assert "color: Tunables.codeColour" in box and "font.family: Tunables.codeFont" in box
+    assert "color: Tunables.codeBackground" in box

@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import QtMultimedia 5.6
 import Sailfish.Silica 1.0
+import "../code-blocks.js" as CodeBlocks
 import "../linkpreview.js" as LinkPreview
 import "../markup.js" as Markup
 import "../message-details.js" as Details
@@ -151,8 +152,10 @@ ListItem {
     readonly property bool plainLine: msgType === "membership" || msgType === "state"
     readonly property bool isMedia: msgType === "image" || msgType === "video" || msgType === "sticker"
     readonly property bool isFile: msgType === "file" || msgType === "audio"
-    readonly property color mainColor: own || highlighted ? Theme.highlightColor : Theme.primaryColor
-    // a message that mentions us (or a keyword rule) gets the highlight colour
+    // one text colour for every message, own ones and mentions too (the
+    // author, 12-05); the highlight only while pressed
+    readonly property color mainColor: highlighted ? Theme.highlightColor : Theme.primaryColor
+    // a message that mentions us (or a keyword rule): its bar
     readonly property bool mention: model.highlight === true && !own
     // its bar in front of the text, though not in a reply: there the line
     // belongs to the quote above (a reply to us always counts as a mention)
@@ -164,6 +167,11 @@ ListItem {
     readonly property string htmlText: model.html || ""
     // too long to draw safely (audit UC1): the model's mark (TimelineModel::kTooLong)
     readonly property bool tooLongToShow: htmlText === "<rustrx-too-long>"
+    // code blocks in the text (TimelineModel's marks): drawn by MessageText
+    readonly property bool codeShown: (msgType === "text" || msgType === "notice")
+                                      && CodeBlocks.marked(htmlText.length ? htmlText : (model.body_html || ""))
+    // inline code only: the Label draws it as RichText (code-blocks.js)
+    readonly property bool codeInline: !codeShown && app.codeRich && CodeBlocks.rich(htmlText)
     // the message with its spoilers shown, once the reader tapped one
     property string spoilersShown
     // opened once, they stay open when the row scrolls back into view (audit D2)
@@ -172,6 +180,11 @@ ListItem {
         spoilersShown = m && htmlText.length && m.spoilersOpen(index) ? m.spoilersShown(index) : ""
     }
     onHtmlTextChanged: syncSpoilers()
+    // inline code's look in RichText (CodeBlocks.richText), as MessageText's
+    function codeLook() {
+        return { link: String(Theme.secondaryHighlightColor), background: String(Tunables.codeBackground),
+                 colour: String(Tunables.codeColour), font: Tunables.codeFont, size: fontExtraSmall }
+    }
     // a tap on a link in the text: a covered spoiler shows, the rest opens
     function linkTapped(link) {
         if (link === "rustrx:spoiler") spoilersShown = msg.ListView.view.model.spoilersShown(index)
@@ -940,7 +953,7 @@ ListItem {
                         // text (a Row's width from it made a binding loop at
                         // each text size change, 0.8.9)
                         spacing: Theme.paddingSmall
-                        Rectangle { visible: mentionBar; width: Tunables.barWidth; height: body.height; color: Theme.highlightColor }
+                        Rectangle { visible: mentionBar; width: Tunables.barWidth; height: codeShown ? codeText.height : body.height; color: Theme.highlightColor }
                         // the kind of file at a glance (the system's icon for
                         // its type), a pin on a place (0.8 audit, icons)
                         Loader {
@@ -973,11 +986,13 @@ ListItem {
                         }
                         Label {
                             id: body
+                            visible: !codeShown
                             width: Math.min(implicitWidth, innerMax - bodyRow.lead)
                             font.pixelSize: fontMedium
                             wrapMode: Text.Wrap
-                            textFormat: msgType === "text" || msgType === "notice" || msgType === "emote" || htmlText.length > 0 ? Text.StyledText : Text.PlainText
-                            color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : (mention ? Theme.highlightColor : mainColor)
+                            textFormat: codeInline ? Text.RichText
+                                        : msgType === "text" || msgType === "notice" || msgType === "emote" || htmlText.length > 0 ? Text.StyledText : Text.PlainText
+                            color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : mainColor
                             font.italic: msgType === "emote" || msgType === "utd" || msgType === "redacted" || tooLongToShow
                             linkColor: Theme.secondaryHighlightColor
                             // its links' taps (no onLinkActivated: with one the
@@ -989,6 +1004,7 @@ ListItem {
                                 onTapped: linkTapped(link)
                             }
                             text: {
+                                if (codeShown) return ""
                                 //% "Waiting for the key to decrypt this message"
                                 if (msgType === "utd") return qsTrId("rustrx-la-utd")
                                 //% "Message removed"
@@ -1018,9 +1034,33 @@ ListItem {
                                 if (tooLongToShow) return qsTrId("rustrx-la-too-long")
                                 if (msgType === "emote") return model.body_html
                                 // mention pills in their people's colours
+                                if (codeInline) return CodeBlocks.richText(SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours),
+                                                                           msg.codeLook())
                                 if (htmlText.length) return SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours)
                                 if (msgType === "text" || msgType === "notice") return model.body_html
                                 return model.body || ""
+                            }
+                        }
+                        // a text with code: its parts, each block in its box
+                        Loader {
+                            id: codeText
+                            active: codeShown
+                            visible: active
+                            sourceComponent: Component {
+                                MessageText {
+                                    html: htmlText.length ? SenderColours.colourMentions(spoilersShown.length ? spoilersShown : htmlText, app.senderColours)
+                                                          : (model.body_html || "")
+                                    maxWidth: innerMax - bodyRow.lead
+                                    color: mainColor
+                                    fontSize: fontMedium
+                                    codeSize: fontExtraSmall
+                                    codeLook: msg.codeLook()
+                                    codePad: padSmall
+                                    codeRadius: Theme.paddingSmall
+                                    row: msg
+                                    tapsEnabled: !msg.selecting
+                                    onLinkTapped: msg.linkTapped(link)
+                                }
                             }
                         }
                         // a voice message's speed, once its player is there:

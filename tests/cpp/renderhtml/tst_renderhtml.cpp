@@ -43,6 +43,7 @@ bool onlyOwnTags(const QString &out, QString *bad)
         "|<br>"
         "|</a>|<a href=\"(?:https?|ftp|mailto|magnet|matrix):[^\"<>]*\">|<a href=\"rustrx:spoiler\">"
         "|</font>|<font color=\"#[0-9a-fA-F]{6}\">"
+        "|</?rustrx-code>|</?code>"
         "|<img src=\"file://[^\"<>]*\" width=\"\\d+\" height=\"\\d+\" align=\"middle\">)"),
         QRegularExpression::CaseInsensitiveOption);
     for (int i = out.indexOf(QLatin1Char('<')); i >= 0; i = out.indexOf(QLatin1Char('<'), i + 1)) {
@@ -100,9 +101,12 @@ private slots:
     void allowedTagsPassBare()
     {
         QFETCH(QString, name);
+        // a message's <pre> is a code block (codeBlocks); a quote keeps it
         const QString bare = QStringLiteral("<%1>x</%1>").arg(name);
-        QCOMPARE(t.html(QStringLiteral("<%1 class=\"c\" onclick=\"evil()\" style=\"color:red\">x</%1>").arg(name)), bare);
-        QCOMPARE(t.html(QStringLiteral("<%1>x</%1>").arg(name.toUpper())), bare);
+        const QString out = name == QLatin1String("pre") ? U("<rustrx-code>x</rustrx-code>") : bare;
+        QCOMPARE(t.html(QStringLiteral("<%1 class=\"c\" onclick=\"evil()\" style=\"color:red\">x</%1>").arg(name)), out);
+        QCOMPARE(t.html(QStringLiteral("<%1>x</%1>").arg(name.toUpper())), out);
+        QCOMPARE(t.replyHtml(QStringLiteral("<%1 class=\"c\" onclick=\"evil()\">x</%1>").arg(name)), bare);
     }
 
     // Planted-bug: a quote closes with "</p>" only, leaving the <i> open.
@@ -137,8 +141,8 @@ private slots:
         // nothing, and hiding it would hide what was sent
         QTest::newRow("script") << U("<script>alert(1)</script>") << U("alert(1)");
         QTest::newRow("style") << U("<style>p{color:red}</style>x") << U("p{color:red}x");
-        for (const char *n : { "code", "del", "s", "sup", "sub", "table", "iframe", "object", "svg",
-                               "x-foo", "mx-reply", "marquee", "font", "span", "a" })
+        for (const char *n : { "del", "s", "sup", "sub", "table", "iframe", "object", "svg",
+                               "x-foo", "mx-reply", "marquee", "font", "span", "a", "rustrx-code", "rustrx-too-long" })
             QTest::newRow(n) << QStringLiteral("<%1 src=\"http://e/\" onload=\"x()\">t</%1>").arg(QLatin1String(n)) << U("t");
         QTest::newRow("comment") << U("a<!-- c -->b") << U("a&lt;!-- c --&gt;b");
     }
@@ -399,7 +403,7 @@ private slots:
         QTest::newRow("close without open") << U("</b>x</p>") << U("x");
         QTest::newRow("unclosed, closed at the end") << U("<b><i><u>x") << U("<b><i><u>x</u></i></b>");
         QTest::newRow("list items unclosed") << U("<ul><li>a<li>b</ul>") << U("<ul><li>a<li>b</li></li></ul>");
-        QTest::newRow("skips a dropped tag") << U("<b><code>x</b>y") << U("<b>x</b>y");
+        QTest::newRow("skips a dropped tag") << U("<b><del>x</b>y") << U("<b>x</b>y");
     }
     void nesting()
     {
@@ -450,6 +454,9 @@ private slots:
         QTest::newRow("stray lt, picture") << U("<<x>img src=\"http://e.org/p.png\">");
         QTest::newRow("stray lt, link") << U("<<x>a href=\"javascript:alert(1)\">t</a>");
         QTest::newRow("lt and digit") << U("1 <2 and 3> 0");
+        QTest::newRow("tags in code") << U("<pre><code><img src=x alt='<b'><a href=\"javascript:x\">t</a><b>u</b>&#60;i&#62;</code></pre>");
+        QTest::newRow("marker as text") << U("&lt;rustrx-code&gt;x&#60;/rustrx-code&#62;<pre>&lt;/rustrx-code&gt;<b>y</b></pre>");
+        QTest::newRow("inline code") << U("<code class=\"x\" style=\"background:url(http://e/)\"><a href=\"https://e.org\">t</a></code>");
     }
     void outputHasOnlyOwnTags()
     {
@@ -738,6 +745,108 @@ private slots:
         QCOMPARE(got.value(QStringLiteral("goes")).toString(), goes);
         m.model.setItems({ QVariantMap { { "id", "q" }, { "reply_to", QVariantMap { { "html", html } } } } });
         QCOMPARE(m.model.linkHosts(0, link).value(QStringLiteral("goes")).toString(), goes);
+    }
+
+    // The author's spec of 12-05: a <pre> (with or without <code>) in a
+    // message is a code block between kCodeOpen and kCodeClose, its text
+    // escaped and as sent, the text around it going on before and after;
+    // a <code> outside one stays a bare <code>.
+    // Planted-bugs: the reopen loop after a block left out (the bold
+    // after the block lost); the leading/trailing new line kept; tags
+    // inside a block put out (open = tag); a spoiler in a block shown.
+    void codeBlocks_data()
+    {
+        QTest::addColumn<QString>("in");
+        QTest::addColumn<QString>("out");
+        QTest::newRow("text, block, text")
+                << U("<p>a</p>\n<pre><code class=\"language-rust\">fn x() {\n    1 &lt; 2\n}\n</code></pre>\n<p>b</p>")
+                << U("<p>a</p>\n<rustrx-code>fn x() {\n    1 &lt; 2\n}</rustrx-code>\n<p>b</p>");
+        QTest::newRow("two blocks") << U("<pre>a</pre>x<pre>b</pre>")
+                                    << U("<rustrx-code>a</rustrx-code>x<rustrx-code>b</rustrx-code>");
+        QTest::newRow("open tags closed and opened again")
+                << U("<b>x<pre>c</pre>y</b>") << U("<b>x</b><rustrx-code>c</rustrx-code><b>y</b>");
+        QTest::newRow("in a quote") << U("<blockquote>q<pre>c</pre></blockquote>")
+                                    << U("<p><i>q</i></p><rustrx-code>c</rustrx-code><p><i></i></p>");
+        QTest::newRow("in a link") << U("<a href=\"https://e.org\">l<pre>c</pre></a>")
+                                   << U("<a href=\"https://e.org\">l</a><rustrx-code>c</rustrx-code><a href=\"https://e.org\"></a>");
+        QTest::newRow("tags inside dropped") << U("<pre><b>a</b><br>b<font color=\"#ff0000\">c</font><a href=\"https://e.org\">d</a></pre>")
+                                             << U("<rustrx-code>a\nbcd</rustrx-code>");
+        QTest::newRow("no Twemoji, entities") << U("<pre>\xf0\x9f\x98\x80 &#60;b&#62; &amp; &quot;</pre>")
+                                              << U("<rustrx-code>\xf0\x9f\x98\x80 &lt;b&gt; &amp; &quot;</rustrx-code>");
+        QTest::newRow("picture's name") << U("<pre>a<img src=\"mxc://example.org/wide\" alt=\":w&lt;:\">b</pre>")
+                                        << U("<rustrx-code>a:w&lt;:b</rustrx-code>");
+        QTest::newRow("spoiler inside covered") << U("<pre>a<span data-mx-spoiler>s\u00e9\nt</span>b</pre>")
+                                                << U("<rustrx-code>a\u2588\u2588\n\u2588b</rustrx-code>");
+        QTest::newRow("block inside a spoiler stays covered") << U("<span data-mx-spoiler><pre>abc</pre></span>")
+                                                              << spoiler(3);
+        QTest::newRow("unclosed block") << U("x<pre>a\nb") << U("x<rustrx-code>a\nb</rustrx-code>");
+        QTest::newRow("only the first and last new line go") << U("<pre>\n\na\n\n</pre>")
+                                                              << U("<rustrx-code>\na\n</rustrx-code>");
+        QTest::newRow("inline") << U("a <code>x &lt; y</code> b") << U("a <code>x &lt; y</code> b");
+        QTest::newRow("inline in a block is the block's") << U("<pre><code>x</code></pre>")
+                                                          << U("<rustrx-code>x</rustrx-code>");
+        QTest::newRow("inline in a spoiler covered") << U("<span data-mx-spoiler><code>ab</code></span>") << spoiler(2);
+    }
+    void codeBlocks()
+    {
+        QFETCH(QString, in);
+        QFETCH(QString, out);
+        QCOMPARE(t.html(in), out);
+    }
+
+    // Planted-bug: renderReply passes codeMarks (a quote gets the markers,
+    // which its StyledText label would show as nothing).
+    void quoteKeepsPreBare()
+    {
+        QCOMPARE(t.replyHtml(U("a<pre>c</pre><code>d</code>")), U("a<pre>c</pre>d"));
+    }
+
+    // The spoilers a reader opened: the block's text shown.
+    // Planted-bug: spoilersShown without codeMarks.
+    void codeBlockSpoilerShown()
+    {
+        Timeline m;
+        m.model.setItems({ QVariantMap { { "id", "m" }, { "event_id", "$e" },
+                                         { "html", U("<pre>a<span data-mx-spoiler>s</span></pre>") } } });
+        QCOMPARE(m.model.spoilersShown(0), U("<rustrx-code>as</rustrx-code>"));
+    }
+
+    // A code block counts its characters to the drawn cap (audit UC1).
+    // Planted-bug: codeAdd without drawn += (a 300 000 character block
+    // drawn).
+    void codeBlockCountsToTheCap()
+    {
+        const QString big = QStringLiteral("<pre>") + QString(TimelineModel::kMaxDrawn + 10, QLatin1Char('x')) + QStringLiteral("</pre>");
+        QCOMPARE(t.html(big), QString::fromLatin1(TimelineModel::kTooLong));
+    }
+
+    // A plain body's ``` fences (spec item 4, a client that sends no
+    // HTML). Planted-bugs: the closing fence matched with fewer backticks
+    // than the opening one; the code linkified; the empty lines next to a
+    // fence kept (an empty line above the box); an info string with a
+    // backtick taken as a fence.
+    void plainBodyFences_data()
+    {
+        QTest::addColumn<QString>("in");
+        QTest::addColumn<QString>("out");
+        QTest::newRow("text, block, text") << U("look:\n\n```rust\nfn x() {\n\tlet a = 1 < 2; // https://e.org\n}\n```\nthere")
+                                           << U("look:<rustrx-code>fn x() {\n\tlet a = 1 &lt; 2; // https://e.org\n}</rustrx-code>there");
+        QTest::newRow("two blocks") << U("```\na\n```\nb\n```\nc\n```")
+                                    << U("<rustrx-code>a</rustrx-code>b<rustrx-code>c</rustrx-code>");
+        QTest::newRow("longer fence holds a shorter one") << U("````\n```\nx\n````")
+                                                          << U("<rustrx-code>```\nx</rustrx-code>");
+        QTest::newRow("unclosed runs to the end") << U("a\n```\nb\n\nc") << U("a<rustrx-code>b\n\nc</rustrx-code>");
+        QTest::newRow("indented up to three") << U("   ```\n  x\n   ```") << U("<rustrx-code>  x</rustrx-code>");
+        QTest::newRow("four spaces are no fence") << U("    ```\nx") << U("    ```<br>x");
+        QTest::newRow("inline backticks are no fence") << U("use ```x``` here") << U("use ```x``` here");
+        QTest::newRow("info string with a backtick") << U("```a`b\nx") << U("```a`b<br>x");
+        QTest::newRow("no fence: linkified as before") << U("see https://e.org\nok") << U("see <a href=\"https://e.org\">https://e.org</a><br>ok");
+    }
+    void plainBodyFences()
+    {
+        QFETCH(QString, in);
+        QFETCH(QString, out);
+        QCOMPARE(t.bodyHtml(in), out);
     }
 };
 

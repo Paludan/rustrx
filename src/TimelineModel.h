@@ -137,6 +137,14 @@ public:
     // a tag renderHtml never makes, so no message text can come out as it;
     // QML shows its own words in its place
     static constexpr const char *kTooLong = "<rustrx-too-long>";
+    // around a code block in the html and body_html roles (<pre> in the
+    // HTML, a ``` fence in a plain body): tags renderHtml never makes from
+    // the text, holding the code escaped and nothing else; QML draws it in
+    // its box (qml/code-blocks.js). Inline code comes as a bare <code>.
+    static constexpr const char *kCodeOpen = "<rustrx-code>";
+    static constexpr const char *kCodeClose = "</rustrx-code>";
+    // a plain body's ``` fences as code blocks, the rest linkified
+    static QString fencedBody(const QString &body, int emojiHeight);
     // the most characters a message may draw. Qt 5.6's StyledText indents
     // each list item by 6 characters per open list, so nested lists draw
     // far more than they weigh (300 of them in 2.4 KB drew 540 000); a
@@ -180,7 +188,10 @@ private:
     QVector<int> changedRoles(const QVariantMap &from, const QVariantMap &to) const;
     void apply(const QVector<QString> &ids, const QVariantList &target, const QSet<QString> *changed);
     QVariantMap withMedia(QVariantMap item) const;
-    QString renderHtml(const QString &html, int emojiHeight = 0, bool spoilersShown = false) const;
+    // codeMarks: the code as kCodeOpen blocks and bare <code>, for the
+    // message itself (a quote keeps <pre> bare and inline code as text)
+    QString renderHtml(const QString &html, int emojiHeight = 0, bool spoilersShown = false,
+                       bool codeMarks = false) const;
     QVariantList renderReactions(const QVariantList &reactions) const;
     void askEmotes(const QVariantMap &item);
     bool usesEmote(const QVariantMap &item, const QString &mxc) const;

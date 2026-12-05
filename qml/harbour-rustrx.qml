@@ -1687,6 +1687,13 @@ ApplicationWindow {
     // debug: back to the home screen (to look at the tile)
     DebugValue { id: debugMinimize; name: "debugMinimize"; defaultValue: false }
     Connections { target: debugMinimize; onValueChanged: if (debugMinimize.value === true) app.deactivate() }
+    // debug: long code lines scroll sideways in their box instead of
+    // wrapping (to try against the back swipe); inline code without
+    // RichText (to measure its cost on the same rows). MessageDelegate reads them
+    DebugValue { id: debugCodeScroll; name: "debugCodeScroll"; defaultValue: false }
+    readonly property bool codeScroll: debugCodeScroll.value === true
+    DebugValue { id: debugCodeRich; name: "debugCodeRich"; defaultValue: true }
+    readonly property bool codeRich: debugCodeRich.value !== false
 
     Component.onCompleted: {
         rustrx.perf("qml_completed")
