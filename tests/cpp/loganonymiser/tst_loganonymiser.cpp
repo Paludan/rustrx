@@ -123,6 +123,18 @@ private slots:
                  QStringLiteral("missing_devices_by_user={\"user1\": {\"device1\", \"device2\"}}"));
     }
 
+    // A call membership's state key, "_@user:server_DEVICE_m.call" (review
+    // 12): the "@" after "_" is a user too, and the device after it goes.
+    // Planted-bug: the user rule's lookbehind refuses "_" (the user and the
+    // server stay readable); the state-key device pass dropped.
+    void callMembershipStateKeys()
+    {
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("state key _@alice:example.org_ABCDEFGHIJ_m.call sent"), {}),
+                 QStringLiteral("state key _user1_device1_m.call sent"));
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("_@me:example.com_YOaRcACCI0_m.call"), { QStringLiteral("@me:example.com") }),
+                 QStringLiteral("_me_device1_m.call"));
+    }
+
     // Planted-bug: a server pattern that eats a trailing dot or comma, or
     // a sigil that must have a space before it
     void idNextToPunctuation()
