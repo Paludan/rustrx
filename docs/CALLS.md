@@ -487,6 +487,15 @@ native call needs neither.
   So the own path stays, and with it no stand-in libX11 (review item 7).
   The device and the stand-in are in this PR's first commit, if the own
   path's echo cancelling ever falls short.
+- **The call server's token.** Joining asks the focus's JWT service
+  (LiveKit's `/sfu/get`) for an SFU token with an OpenID token of ours,
+  which proves who we are to that server. The focus URL is taken from the
+  call's membership events, which the other members write: a member could
+  name a server of theirs and receive that OpenID token. So the request
+  goes only over HTTPS and gives up after 15 s (`livekit_http` in rtc.rs),
+  and the token proves only our Matrix ID, nothing else (OpenID tokens open
+  no other API). The homeserver's own transports come from the SDK's
+  discovery (`/rtc/transports`, else the well-known `rtc_foci`).
 - The UI: `src/NativeCall.h` has Voip's properties and names (states
   outgoing, connecting, connected, idle; end reasons in Voip's words where
   VoipPage has a text), and Rustrx wires it as it wires Voip: CallRoute,
