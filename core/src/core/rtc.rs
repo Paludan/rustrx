@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native calls: MatrixRTC without the WebView (docs/CALLS.md "Native
 //! calls"). Element's matrix-rust-rtc keeps who is in the call, the media
-//! keys and the ring; rtc_backend.rs is its Matrix side on this SDK; LiveKit's
+//! keys and the ring; core/rtc-backend is its Matrix side on this SDK; LiveKit's
 //! client carries the media, encrypted per participant; rtc_audio.rs is the
 //! sound. The UI sees one call at a time through "rtc" events.
 //!
 //! The call joins in the room-state format (`org.matrix.msc3401.call.member`),
 //! the one Element X and Element Call use by default (2026-12); the newer
-//! sticky format needs a later SDK than 0.20 (rtc_backend.rs).
+//! sticky format needs a later SDK than 0.20 (core/rtc-backend).
 
 use super::*;
 use std::borrow::Cow;
@@ -32,7 +32,7 @@ use matrix_sdk::ruma::UserId;
 use tokio::sync::mpsc;
 
 use super::rtc_audio::{CallAudio, Voices, FRAME, RATE};
-use super::rtc_backend::SdkMatrixBackend;
+use rustrx_rtc_backend::SdkMatrixBackend;
 
 /// How long a call the library ended is kept, so that its own leave goes
 /// out before the room closes (a leave after that has lost the room's format
