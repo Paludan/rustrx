@@ -16,8 +16,6 @@ namespace CallRoutePlan {
 static const char kCommunication[] = "communication";
 static const char kEarpiece[] = "output-earpiece";
 static const char kSpeaker[] = "output-speaker";
-static const char kHeadset[] = "output-wired_headset";
-static const char kHeadphone[] = "output-wired_headphone";
 static const char kParking[] = "output-parking";
 static const char kBuiltinMic[] = "input-builtin_mic";
 
@@ -48,25 +46,6 @@ inline int sink(const QList<Sink> &sinks)
         if (sinks.at(i).ports.contains(QLatin1String(kEarpiece)))
             return i;
     return -1;
-}
-
-// a plugged headset's port on that sink (the call is heard there, not on
-// the earpiece), or ""
-inline QString headsetPort(const Sink &s)
-{
-    if (s.available.contains(QLatin1String(kHeadset)))
-        return QLatin1String(kHeadset);
-    if (s.available.contains(QLatin1String(kHeadphone)))
-        return QLatin1String(kHeadphone);
-    return QString();
-}
-
-// where the call is heard
-inline QString callPort(bool speaker, const QString &headset)
-{
-    if (speaker)
-        return QLatin1String(kSpeaker);
-    return headset.isEmpty() ? QLatin1String(kEarpiece) : headset;
 }
 
 // What can be connected besides the phone, on droid: each output with the
@@ -162,11 +141,14 @@ struct Route {
     bool btSink = false;   // the call plays on that card's own sink (music mode)
 };
 
-// whether to ask which microphone a device's calls use: a plugged one
-// that reports a microphone, with nothing remembered for it yet
+// whether to ask which microphone a device's calls use: a USB one that
+// reports a microphone, with nothing remembered for it yet. A wired jack
+// tells a headset from headphones by its plug (input-wired_headset is
+// there only with a microphone); a USB-C dongle reports its microphone
+// input whatever is plugged into it.
 inline bool needsMicChoice(const Accessory &a, bool remembered)
 {
-    return !remembered && a.profile.isEmpty() && !a.inPort.isEmpty();
+    return !remembered && a.kind == QLatin1String("usb") && !a.inPort.isEmpty();
 }
 
 // The route for an accessory (nullptr: the phone), or the loudspeaker,
@@ -182,11 +164,11 @@ inline Route route(const Accessory *a, bool speaker, bool headsetMic)
         return r;
     if (!a->outPort.isEmpty())
         r.port = a->outPort;
-    // a plugged device's microphone only when chosen for it: a USB-C
-    // dongle reports one whether or not its plug has one (2026-12-06, a
-    // train call with in-ear phones heard nothing); hands-free always has one
-    const bool bluetooth = !a->profile.isEmpty();
-    if (!a->inPort.isEmpty() && (bluetooth || headsetMic))
+    // a USB device's microphone only when chosen for it: a USB-C dongle
+    // reports one whether or not its plug has one (2026-12-06, a train call
+    // with in-ear phones heard nothing); a wired headset's jack and
+    // hands-free know theirs
+    if (!a->inPort.isEmpty() && (a->kind != QLatin1String("usb") || headsetMic))
         r.inPort = a->inPort;
     if (!a->profile.isEmpty()) {
         r.btCard = a->id;
@@ -267,27 +249,46 @@ inline QString restoreInPort(const QString &saved, const QStringList &available)
 // output holds for sink.fast too.
 static const char kLowLatency[] = "droid.output.low_latency";
 
-// one output of the card, as far as the call's streams care
-struct Output { QString name; uint32_t index, card; bool lowLatency; };
+// one output, as far as the call's streams care; bluetooth: a Bluetooth
+// device's own sink (music mode)
+struct Output {
+    Output(const QString &n, uint32_t i, uint32_t c, bool fast, bool bt = false)
+        : name(n), index(i), card(c), lowLatency(fast), bluetooth(bt) {}
+    QString name;
+    uint32_t index, card;
+    bool lowLatency, bluetooth;
+};
 
-// the sink the call's streams play through, or -1 (they stay where the
-// policy put them): on mainline the card's sink (its profile is the
-// output, a profile switch replaces the sink), on droid the card's
-// low-latency output (never the communication mode's own voip_rx, or a
-// sink of another card)
-inline int callSink(const QList<Output> &outputs, uint32_t card, bool ucm)
+// whether a sink is a Bluetooth device's own (PulseAudio's bluez module)
+inline bool bluetoothSink(const char *name)
 {
-    for (int i = 0; i < outputs.size(); ++i)
-        if (outputs.at(i).card == card && (ucm || outputs.at(i).lowLatency))
+    return name && qstrncmp(name, "bluez_sink.", 11) == 0;
+}
+
+// The sink the call's streams play through, or -1 (they stay where the
+// policy put them): a Bluetooth device in music mode, its own sink (its
+// card `btCard`; the phone's card has no way to it); on mainline the card's
+// sink (its profile is the output, a profile switch replaces the sink), on
+// droid the card's low-latency output (never the communication mode's own
+// voip_rx, or a sink of another card): the HAL plays it on whatever the
+// card's route is, a USB-C headset or hands-free included.
+inline int callSink(const QList<Output> &outputs, uint32_t card, bool ucm, uint32_t btCard = uint32_t(-1))
+{
+    for (int i = 0; i < outputs.size(); ++i) {
+        const Output &o = outputs.at(i);
+        if (btCard != uint32_t(-1) ? o.card == btCard && o.bluetooth : o.card == card && (ucm || o.lowLatency))
             return i;
+    }
     return -1;
 }
 
-// whether a call stream on sink `on` goes to the call's sink `to`: on
-// droid only from another output of the call's card (the policy's media
-// output); a sink of its own (a Bluetooth or USB headset's, or one not
-// listed yet) is where the policy sent the call, and it stays there. On
-// mainline from anywhere (the profile switch leaves it on the null sink).
+// Whether a call stream on sink `on` goes to the call's sink `to`: on
+// droid from another output of the call's card (the policy's media
+// output) or a Bluetooth device's sink (the policy sends the call to music
+// mode, and the call is elsewhere: 2026-12-06, the ringback on AirPods,
+// the call on the earpiece); a sink not listed yet, or of another card,
+// stays. On mainline from anywhere (the profile switch leaves it on the
+// null sink).
 inline bool pullBack(const QList<Output> &outputs, uint32_t on, uint32_t to, uint32_t card, bool ucm)
 {
     if (on == to)
@@ -296,8 +297,43 @@ inline bool pullBack(const QList<Output> &outputs, uint32_t on, uint32_t to, uin
         return true;
     for (const Output &o : outputs)
         if (o.index == on)
-            return o.card == card;
+            return o.card == card || o.bluetooth;
     return false;
+}
+
+// A USB sound device's own name and id, by its ALSA card: what the call's
+// route shows ("Kiwi Ears AD1 Pro") and remembers the microphone choice by
+// ("usb:31b2:0113"). Droid's card does not say which device its USB port
+// plays on; the kernel's does (/proc/asound/cards, and the card's usbid).
+struct UsbCard { int number; QString name; };
+
+// the USB cards in /proc/asound/cards: " 1 [AD1Pro         ]: USB-Audio -
+// Kiwi Ears AD1 Pro" (the driver, then the card's own name)
+inline QList<UsbCard> usbCards(const QString &cards)
+{
+    QList<UsbCard> found;
+    static const QLatin1String usb("USB-Audio - ");
+    for (const QString &line : cards.split(QLatin1Char('\n'))) {
+        const int bracket = line.indexOf(QLatin1Char('['));
+        const int driver = line.indexOf(QLatin1String("]: "));
+        if (bracket < 0 || driver < bracket)
+            continue;
+        bool ok = false;
+        const int number = line.left(bracket).trimmed().toInt(&ok);
+        if (!ok || line.mid(driver + 3, usb.size()) != usb)
+            continue;
+        found << UsbCard{ number, line.mid(driver + 3 + usb.size()).trimmed() };
+    }
+    return found;
+}
+
+// what a device's microphone choice is remembered by: a USB one by its id
+// (a card's usbid, "31b2:0113"), "usb" for any where that is not known
+inline QString micKey(const Accessory &a, const QString &usbId)
+{
+    if (a.kind != QLatin1String("usb"))
+        return a.id;
+    return usbId.isEmpty() ? QStringLiteral("usb") : QStringLiteral("usb:") + usbId.trimmed();
 }
 
 // whether one of our own streams belongs to the call: the role "phone"
