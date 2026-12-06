@@ -233,7 +233,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### Native calls (MatrixRTC without the WebView; docs/CALLS.md "Native calls")
 | cmd | fields | answered by |
 |---|---|---|
-| `rtc_call` | `room_id`, `answer?` (a ring being answered, or a running call joined: rings nobody), `video?` (voice only so far: logged, not used) | `rtc` events until one with state `ended`; a native call running elsewhere is ended first |
+| `rtc_call` | `room_id`, `answer?` (a ring being answered, or a running call joined: rings nobody) | `rtc` events until one with state `ended` (also at once with `failed` when the room is not found); a native call running elsewhere is ended first, and the new one joins once it has left |
 | `rtc_pick` | `room_id` (a direct chat) | `rtc_pick`: which call "Direct Matrix call" places there |
 | `rtc_hangup` | | `rtc` with state `ended` |
 | `rtc_mute` | `on` (the microphone off; false: on again) | `rtc` with the new `muted` |
