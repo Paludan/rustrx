@@ -453,8 +453,10 @@ native call needs neither.
   screen, Answer on an Element Call ring in a direct chat keeps the call
   window and shows the native call in it (`CallWindow.call`); the app's
   own call page waits behind the lock.
-- The sound is the call's own (`rtc_audio.rs`): libpulse opened at run
-  time, a playback stream that mixes every remote voice through a short
+- The sound is the call's own (`rtc_audio.rs`): libpulse, linked through
+  libpulse-binding, on one thread of the call's that runs a plain
+  PulseAudio mainloop (waiting at most 20 ms at a time) and both streams,
+  no `unsafe` of ours; a playback stream that mixes every remote voice through a short
   adaptive queue and a microphone stream, both `media.role=phone` (the
   xpolicy rule's aliencall group, as the classic calls; CallRoute's
   callStream), named `Rustrx native call` in PulseAudio's lists; WebRTC's
