@@ -46,8 +46,8 @@ def test_direct_call_only_in_a_direct_chat():
 
 def test_names_agree_with_the_ts():
     items = menu_items()
-    for item, msg_id, name in ((items[-1], "rustrx-me-voip-call", "Direct call"),
-                               (items[-2], "rustrx-me-call-element", "Group call (Element Call)")):
+    for item, msg_id, name in ((items[-1], "rustrx-me-voip-call", "Direct Matrix call"),
+                               (items[-2], "rustrx-me-call-element", "Element group call")):
         assert '//% "' + name + '"' in item, name
         assert ts_source(msg_id) == name, msg_id
 
