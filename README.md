@@ -40,6 +40,10 @@ notifying on its own, and shows them apart or all in one list. What cannot
 be undone sits apart, under a "Danger Zone" header at the end of its page,
 and a message's long-press menu can be put in your own order.
 
+![Rustrx 0.9 on the Jolla Phone 2026: the inbox row under the tabs with the live location pin, "1 mention, 1 invitation" and the yellow bell; the inbox rolled out with the mention and the invitation; search across all rooms with the matches lit and grouped by room; code in black boxes inside a chat message; the app lock's system prompt "Unlock Rustrx" over "Rustrx is locked"](screenshots/rustrx-0.9-new.jpg)
+
+![Rustrx 0.9 on the Jolla Phone 2026: a group room with each sender's name and picture in their colour; the testing room with posted debug logs and a code test; a room's menu and info page; Settings > Privacy with "Lock Rustrx" and "Lock after 30 sec idle"; Settings > App with avatar corners and the chat text size](screenshots/rustrx-0.9-chat-settings.jpg)
+
 ![Rustrx 0.8.9: a video call between the Jolla Phone 2026 (front) and the Jolla C2 in its green case, each showing the other's camera full screen with its own picture small in a corner, mute, speaker, camera and hang-up below](screenshots/rustrx-0.8.9-video-call.jpg)
 
 ![Rustrx 0.8.9 on the Jolla Phone 2026: a room with names, reply quotes and read-by names in each person's own colour and two checks on own messages; AsteroidOS with the sender's picture and coloured name at the start of each run, others' messages keeping space on the right; an own picture post at the right edge with its details open, read by many in their colours, and others' read-marker pictures with "+7"](screenshots/rustrx-0.8.9-chat.jpg)
@@ -442,6 +446,110 @@ and a message's long-press menu can be put in your own order.
   not its text.
 - The cover shows unread counts and the connection state, with actions for
   search and the latest room with unread messages; during a call, the call.
+
+## What 0.9 tackled
+
+An inbox, search across all rooms, an app lock, the main features from
+the comparison with other clients, and every bug and leftover we found
+ourselves. The comparison's long tail follows in 0.9.2 and on.
+
+Inbox:
+
+- A row under the tabs, only while something personal waits: mentions,
+  invitations and requests to join. A filled yellow bell at the right,
+  under the filter icon, with the counts beside it; a tap rolls the
+  list out of the row like the filter and account menus, and a tap on
+  an item jumps to the message or opens the invitation or request. Read
+  items leave by themselves. Mentions in encrypted rooms are found on
+  the phone. With all accounts in one list, one inbox with each
+  account's bar.
+- Settings > App > Appearance > "Mentions in the inbox" turns mentions
+  off; invitations and requests always stay.
+- While you share your live location, a blinking pin sits at the left
+  of the row, and the list leads to the chat.
+
+Search:
+
+- "Search" in the main pull-down searches the messages of all rooms:
+  first what the phone has loaded, which covers encrypted rooms, then
+  the server for unencrypted rooms far back. Results by room, newest
+  first, the matches lit; a tap opens the room at the message, years
+  back too. The search inside a room lights its matches the same way.
+
+App lock:
+
+- Settings > Privacy > "Lock Rustrx" asks for the phone's own security
+  code or fingerprint when Rustrx starts, through the system's prompt.
+  "Lock after 30 sec idle" asks again after Rustrx was out of sight for
+  30 seconds. While locked, nothing of the chats shows, on the cover
+  neither; calls still ring.
+
+Rooms:
+
+- Room tags: Room settings > Tags puts your own tags on a room, and
+  "Filter by tag" in the filter menu narrows the lists to one. They are
+  Matrix room tags, so Element shows them too.
+- "Public rooms on other servers" in Add room or contact: browse or
+  search another server's directory. The last five servers are
+  remembered; a long press forgets one.
+- Inviting someone to an encrypted room says whether they can read the
+  earlier messages; where the room's history allows it, the keys go
+  with the invitation, and those messages say who shared them.
+
+Live location:
+
+- Attach > Live location shares your position for 15 minutes, 1 hour
+  or 8 hours, every 30 seconds, also in the background; a banner in the
+  room stops it, and it ends by itself, on quit and on logout. Received
+  shares show the newest position and open in a maps app. A share left
+  on after a crash shows in the inbox and the room and can be stopped.
+  No position ever reaches the log.
+
+Calls:
+
+- Direct calls play through the phone's low-latency output: about 130
+  ms instead of 270 ms on the Jolla Phone 2026, 125 instead of 220 on
+  the Jolla C2 (thanks Paludan for the find).
+- Element Call draws smoothly (it ran at one frame a second while it
+  rang), shows "Call is being established" until the other side joins,
+  gets camera and microphone at once, and shows its own error screen
+  when it cannot connect.
+
+Chat:
+
+- Code blocks get a black box with the code in white Liberation Mono,
+  between the text around them; inline code too.
+- All chat text is in one colour for readability; names, quotes, links
+  and senders' own colours keep theirs.
+- An unread count Rustrx can only estimate shows as "20+".
+- GIFs play with the tap that loads them.
+
+Notifications:
+
+- A notification no longer waits up to 15 seconds for a message's key:
+  it shows at once and fills in the text when the key arrives.
+- When the push channel goes dead, Rustrx asks the distributor for a
+  fresh one by itself (thanks doctorflynt for the report and the log).
+- A reply typed into a notification is sent, or Rustrx says it was not.
+
+Debug log:
+
+- Settings > Account > "Send to the Rustrx testing room" posts the log,
+  anonymised, to #rustrx-testing:matrix.org; the log itself keeps no
+  names or message texts.
+
+Fixes:
+
+- An open room that stopped updating after a long connection drop
+  catches up by itself.
+- Videos the phone's hardware decoder stalls on play through the
+  software decoder; one that still cannot play offers "Open in another
+  app".
+- Large rooms no longer download their whole state for emoji packs.
+- No QML warnings in a pass through every page.
+
+Thanks to dodoradio, Sharks, Paludan, Lowxorx and doctorflynt for the
+reports, ideas and testing behind this release.
 
 ## What 0.8.9 tackled
 
@@ -1082,7 +1190,7 @@ when a process exits after hiding or recreating its window.
 
 ## Status
 
-0.8.9. From "let's build a client" to 0.2.0 in one evening, used daily on
+0.9. From "let's build a client" to 0.2.0 in one evening, used daily on
 the Jolla Phone 2026 since, and developed and maintained for the long run.
 Tested with several accounts at once, on matrix.org, tchncs.de and a server
 of our own with an account service (OAuth 2.0 login, QR login and linking).
@@ -1095,9 +1203,11 @@ The road from here: the 0.8.x releases carried the audits (the first UI
 audit in 0.8.0, performance in 0.8.2, security in 0.8.4), and between and
 after them the polish and fixes for what users report, as in 0.8.3 and
 0.8.5 to 0.8.9; 0.8.9 brought Element Call to encrypted rooms and video
-to direct calls. 0.9 is next: search across rooms, an inbox and an app
-lock, then bug fixes before the weeks of testing by users. 1.0 comes
-after some quiet weeks of 0.9.
+to direct calls; 0.9 brought search across rooms, an inbox, an app lock
+and every fix we knew of. Next are native MatrixRTC calls from
+Paludan's pull request (0.9.1), then the rest of what the comparison
+with other clients found (0.9.2 and on), then the weeks of testing by
+users. 1.0 comes after some quiet weeks.
 
 ## Install
 

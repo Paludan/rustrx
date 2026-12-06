@@ -478,8 +478,9 @@ module `SailfishNext153.WebView` / `SailfishNext153.WebEngine`
 carries the call page twice: `CallPage.qml` on the system WebView and
 `CallPageNext153.qml`, generated from it at build time with the two
 imports swapped. Rustrx uses the second where that module is installed
-(`app.callPage()`, logged as "calls: web engine"). Untested: install
-the next153 WebView on a test phone, then an encrypted call.
+(`app.callPage()`, logged as "calls: web engine"). Tested with the
+next153 WebView on both test phones in an encrypted room (0.9, see
+"Element Call glitches" below).
 
 Server notes: matrix.org's LiveKit service refuses one optional
 cross-origin request (`delegate_delayed_leave`); Element Call goes on.
