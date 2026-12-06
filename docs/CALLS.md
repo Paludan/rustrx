@@ -411,7 +411,8 @@ native call needs neither.
   (MSC4075, MSC4310). Its crates do not depend on matrix-sdk except one,
   `matrix-rtc-matrix-sdk`, the `MatrixBackend` over a `matrix_sdk::Client`
   on the SDK's main branch. Two matrix-sdk versions cannot share a client,
-  so that crate is ported to 0.20 as `core/src/core/rtc_backend.rs`
+  so that crate is ported to 0.20 as `core/rtc-backend/` (a crate of its
+  own under AGPL-3.0-only, its README lists the port changes)
   (changes marked "Rustrx port"). 0.20 has the encrypted custom
   to-device send (through `experimental-widgets`) and the MSC4140 requests
   under their `msc4140` names; it cannot read **sticky events** (MSC4354,
@@ -504,13 +505,14 @@ native call needs neither.
   is whichever call runs.
 
 **Licence.** matrix-rust-rtc is AGPL-3.0-only (or Element's commercial
-licence); `rtc_backend.rs` is a modified copy of it under the same terms.
+licence); `core/rtc-backend/` is a modified copy of it under AGPL-3.0-only, a crate
+of its own; core/deny.toml allows AGPL for these crates only.
 GPLv3 section 13 and AGPLv3 section 13 allow combining the two in one
 library; Rustrx's own code stays GPL-3.0-or-later, while the combined
 `librustrx.so` is conveyed under GPLv3 with AGPLv3's network clause for
 those parts (Rustrx's source is public, so its offer is met). LiveKit's
-crates are Apache-2.0, libwebrtc BSD-3-Clause. core/deny.toml lists
-AGPL-3.0-only. Whether that is acceptable is the author's call.
+crates are Apache-2.0, libwebrtc BSD-3-Clause. core/deny.toml allows
+AGPL-3.0-only for the matrix-rtc-* crates and rustrx-rtc-backend only. Whether that is acceptable is the author's call.
 
 **Building.** webrtc-sys compiles C++ against the Chromium libc++ shipped
 with LiveKit's libwebrtc: clang 21 or newer, set as the target's C++

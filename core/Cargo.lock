@@ -4230,12 +4230,10 @@ name = "rustrx-core"
 version = "0.9.1"
 dependencies = [
  "anyhow",
- "async-trait",
  "futures-util",
  "libc",
  "libloading",
  "livekit",
- "log",
  "matrix-rtc-call",
  "matrix-rtc-call-sdk",
  "matrix-rtc-core",
@@ -4252,6 +4250,7 @@ dependencies = [
  "reqwest 0.12.28",
  "rqrr",
  "rustls",
+ "rustrx-rtc-backend",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4260,6 +4259,19 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "rustrx-rtc-backend"
+version = "0.6.1"
+dependencies = [
+ "async-trait",
+ "log",
+ "matrix-rtc-core",
+ "matrix-sdk",
+ "matrix-sdk-base",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

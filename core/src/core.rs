@@ -279,7 +279,6 @@ mod qrlink;
 pub(crate) mod rooms;
 mod rtc;
 mod rtc_audio;
-mod rtc_backend;
 mod session;
 mod session_file;
 mod spaces;

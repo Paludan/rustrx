@@ -1,10 +1,12 @@
 // Copyright 2026 Element Creations Ltd.
 //
-// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+// SPDX-License-Identifier: AGPL-3.0-only
+// (upstream also offers Element's commercial licence; this modified copy is
+// under AGPL-3.0-only alone: README.md)
 // Modified for Rustrx (matrix-sdk 0.20): matrix-rust-rtc v0.6.1's
 // crates/matrix-rtc-matrix-sdk/src/sdk.rs (its rtc_requests.rs left out:
 // the SDK's own discovery serves, see rtc_transports); the changes are
-// marked "Rustrx port". Its licence: docs/CALLS.md "Native calls".
+// marked "Rustrx port", listed in README.md.
 
 //! The `matrix_sdk::Client` implementation of [`MatrixBackend`]: sends as
 //! Client-Server requests, room subjects re-read from the SDK on every sync
