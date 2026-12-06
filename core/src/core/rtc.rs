@@ -41,6 +41,8 @@ const LIBRARY_LEAVE_MS: u64 = 3_000;
 /// How long a hang up while joining waits for the membership to get out,
 /// to leave it at once; past that the library's delayed leave ends it.
 const JOIN_LEAVE_MS: u64 = 5_000;
+/// The longest a request to the call server's token service may take.
+const LIVEKIT_HTTP_TIMEOUT_S: u64 = 15;
 /// How long a hang up waits for the call to be over before it lets go.
 const HANGUP_WAIT_MS: u64 = 10_000;
 /// How long PulseAudio may take to open the call's streams.
@@ -489,6 +491,11 @@ impl Core {
         // the library's delayed leave); one that never gets out ends by
         // that delayed leave
         let backend = Arc::new(SdkMatrixBackend::new(client));
+        // the call server's OpenID token goes to a URL taken from other
+        // people's membership events: HTTPS only, and never longer than 15 s
+        // (review 9; docs/CALLS.md). Made before anything is sent, so a
+        // failure here leaves nothing to leave
+        let http = livekit_http()?;
         let enter = async {
             let rtc = RtcClient::new(backend.clone());
             let rtc_room = rtc
@@ -519,7 +526,7 @@ impl Core {
             }
         };
         let options = LiveKitAttachOptions {
-            http: None,
+            http: Some(http),
             auto_subscribe: true,
             stability: Default::default(),
             own_reconnect_budget: None,
@@ -800,6 +807,17 @@ async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>, muted: &std::sync::
     }
 }
 
+/// The HTTP client for the call server's token (LiveKit's JWT service): the
+/// focus URL comes from other people's membership events, so it may only be
+/// HTTPS, and a request never waits longer than LIVEKIT_HTTP_TIMEOUT.
+fn livekit_http() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .https_only(true)
+        .timeout(Duration::from_secs(LIVEKIT_HTTP_TIMEOUT_S))
+        .build()
+        .context("the call server's HTTP client")
+}
+
 /// Leaves a call now, so the other side stops ringing at once.
 async fn leave_now<B: MatrixBackend + 'static>(call: &matrix_rtc_call::RtcCall<B>) {
     if let Err(e) = call.leave(Default::default()).await {
@@ -979,6 +997,18 @@ mod tests {
         rt.block_on(wait_hangup(&mut rx, &muted));
         assert!(muted.load(std::sync::atomic::Ordering::Acquire));
         assert!(rx.try_recv().is_err(), "it returned at the hang up");
+    }
+
+    /// The call server's token never goes over plain HTTP (review 9): a
+    /// focus URL from someone's membership event that says http:// is
+    /// refused before anything is sent. Planted-bug: https_only left out.
+    #[test]
+    fn the_call_servers_token_goes_only_over_https() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let http = livekit_http().unwrap();
+        let sent = rt.block_on(http.post("http://call.example.invalid/livekit/jwt/sfu/get").send());
+        let err = sent.expect_err("plain HTTP is refused");
+        assert!(err.is_builder(), "refused by the client, not by the network: {err}");
     }
 
     /// Our own membership left behind is no running call (review 1).

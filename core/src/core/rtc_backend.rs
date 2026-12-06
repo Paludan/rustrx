@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 // Modified for Rustrx (matrix-sdk 0.20): matrix-rust-rtc v0.6.1's
-// crates/matrix-rtc-matrix-sdk/src/{sdk,rtc_requests}.rs in one file; the
-// changes are marked "Rustrx port". Its licence: docs/CALLS.md "Native calls".
+// crates/matrix-rtc-matrix-sdk/src/sdk.rs (its rtc_requests.rs left out:
+// the SDK's own discovery serves, see rtc_transports); the changes are
+// marked "Rustrx port". Its licence: docs/CALLS.md "Native calls".
 
 //! The `matrix_sdk::Client` implementation of [`MatrixBackend`]: sends as
 //! Client-Server requests, room subjects re-read from the SDK on every sync
@@ -759,15 +760,15 @@ impl MatrixBackend for SdkMatrixBackend {
         Ok(response.jwt)
     }
 
-    /// The array exactly as the homeserver serves it (see [`rtc_requests`]):
-    /// the v1 endpoint, else the unstable one, else the SDK's discovery, which
-    /// falls back to the well-known `rtc_foci`. Nothing discovered is an empty
-    /// array ("none advertised"); a failed request stays an error rather than
-    /// reading as "none".
+    /// The homeserver's transports through the SDK's discovery (the
+    /// MSC4143 endpoint, cached, else the well-known `rtc_foci`), with the
+    /// SDK's timeouts, token refresh and HTTP settings. Rustrx port: upstream
+    /// asks the endpoint first with a reqwest client of its own, which had no
+    /// timeout; after a dropout it hung on a dead pooled connection and the
+    /// next join ran out of its budget (2026-12-06; review 8). Nothing
+    /// discovered is an empty array ("none advertised"); a failed request
+    /// stays an error rather than reading as "none".
     async fn rtc_transports(&self) -> Result<Value, BackendError> {
-        if let Some(transports) = rtc_requests::transports(&self.client).await? {
-            return Ok(transports);
-        }
         let transports = self
             .client
             .discover_rtc_transports()
@@ -1200,65 +1201,5 @@ mod tests {
             }"#,
         );
         assert!(timeline_ingest_from_raw(&hand, None, &[]).is_none());
-    }
-}
-
-/// The MSC4143 transports request (matrix-rtc-matrix-sdk's rtc_requests.rs).
-mod rtc_requests {
-    use matrix_rtc_core::BackendError;
-    use matrix_sdk::Client;
-    use serde_json::Value;
-
-    const STABLE: (&str, &str) = ("_matrix/client/v1/rtc/transports", "transports");
-    /// The unstable endpoint and its field.
-    const UNSTABLE: (&str, &str) = (
-        "_matrix/client/unstable/org.matrix.msc4143/rtc/transports",
-        "rtc_transports",
-    );
-
-    /// The homeserver's transports, raw: from the v1 endpoint, else the unstable
-    /// one. `Ok(None)` when it serves neither (404 or `M_UNRECOGNIZED`).
-    pub async fn transports(client: &Client) -> Result<Option<Value>, BackendError> {
-        for (path, field) in [STABLE, UNSTABLE] {
-            if let Some(transports) = get(client, path, field).await? {
-                return Ok(Some(transports));
-            }
-        }
-        Ok(None)
-    }
-
-    async fn get(client: &Client, path: &str, field: &str) -> Result<Option<Value>, BackendError> {
-        let url = client.homeserver().join(path).map_err(error)?;
-        // Rustrx port: matrix-sdk 0.20's `HttpClient` does not hand out its
-        // reqwest client, so this one request has its own.
-        static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-        let mut request = HTTP.get_or_init(reqwest::Client::new).get(url);
-        if let Some(token) = client.access_token() {
-            request = request.bearer_auth(token);
-        }
-        let response = request.send().await.map_err(error)?;
-        let status = response.status().as_u16();
-        let body: Value =
-            serde_json::from_str(&response.text().await.map_err(error)?).unwrap_or(Value::Null);
-        let errcode = body.get("errcode").and_then(Value::as_str);
-        if status == 404 || errcode == Some("M_UNRECOGNIZED") {
-            return Ok(None);
-        }
-        if !(200..300).contains(&status) {
-            return Err(BackendError::with_matrix_error(
-                errcode.map(str::to_owned),
-                Some(status),
-                format!("GET /{path} answered {status}"),
-            ));
-        }
-        Ok(Some(
-            body.get(field)
-                .cloned()
-                .unwrap_or_else(|| Value::Array(Vec::new())),
-        ))
-    }
-
-    fn error(error: impl std::fmt::Display) -> BackendError {
-        BackendError::new(error.to_string())
     }
 }
