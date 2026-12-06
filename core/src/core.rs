@@ -225,7 +225,7 @@ pub(crate) struct Core {
     ring_rooms: Mutex<call::RingRooms>,
     /// the native call, if any (rtc.rs): its own lock, never the state's,
     /// since a call's start and end wait on the network
-    rtc: Mutex<Option<rtc::NativeCall>>,
+    rtc: Mutex<rtc::CallSlot<rtc::NativeCall>>,
     /// deleting one's own messages after a while: the wake-up for a pass
     /// and one write of the rooms' choices at a time (auto_delete.rs)
     auto_delete: auto_delete::AutoDelete,
@@ -309,7 +309,7 @@ impl Core {
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
-               ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(None), auto_delete: auto_delete::AutoDelete::default(),
+               ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(rtc::CallSlot::default()), auto_delete: auto_delete::AutoDelete::default(),
                auto_save: auto_save::AutoSave::default(), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),

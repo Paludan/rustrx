@@ -145,6 +145,49 @@ pub(crate) struct NativeCall {
     quiet: Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// The one native call there is, with its serial number: a call's own task
+/// frees the slot at its end only while the slot still holds that call, so
+/// a call that ended by itself never clears a newer one, and a later hang
+/// up finds nothing to end (review 2: the task looked at its own
+/// `is_finished()`, which is false from inside it, and the next hang up
+/// sent a stray "ended" for the old room).
+pub(crate) struct CallSlot<C> {
+    serial: u64,
+    call: Option<(u64, C)>,
+}
+
+impl<C> Default for CallSlot<C> {
+    fn default() -> Self {
+        Self { serial: 0, call: None }
+    }
+}
+
+impl<C> CallSlot<C> {
+    /// Stores the call `make` builds for the next serial, in the same step
+    /// as taking the one it replaces, which the caller ends: two calls
+    /// started at once cannot both find the slot empty and lose one.
+    fn put(&mut self, make: impl FnOnce(u64) -> C) -> Option<C> {
+        self.serial += 1;
+        let serial = self.serial;
+        self.call.replace((serial, make(serial))).map(|(_, c)| c)
+    }
+    /// Takes the call there is, to end it.
+    fn take(&mut self) -> Option<C> {
+        self.call.take().map(|(_, c)| c)
+    }
+    /// The call `serial` is over: the slot is free, if it still holds it.
+    fn release(&mut self, serial: u64) -> bool {
+        if self.call.as_ref().is_some_and(|(s, _)| *s == serial) {
+            self.call = None;
+            return true;
+        }
+        false
+    }
+    fn get(&self) -> Option<&C> {
+        self.call.as_ref().map(|(_, c)| c)
+    }
+}
+
 /// The "rtc" event's name for a call's state.
 fn state_name(status: &CallStatus) -> &'static str {
     match status {
@@ -278,24 +321,42 @@ impl Core {
     }
 
     pub(crate) async fn rtc_call(&'static self, room_id: &str, answer: bool, video: bool) -> Result<()> {
-        self.rtc_hangup().await;
         let room = self.room(room_id).await?;
         let (ctl, rx) = mpsc::unbounded_channel();
         if video {
             tracing::info!("rtc: video asked; native calls are voice only so far");
         }
         let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let task = self.rt.spawn(self.rtc_run(room, answer, rx, quiet.clone()));
-        *self.rtc.lock().await = Some(NativeCall { room_id: room_id.to_owned(), ctl, task, quiet });
+        // the new call takes the slot and the old one out of it in one step;
+        // it joins once the old one has ended (its leave first)
+        let (go, ready) = tokio::sync::oneshot::channel();
+        let old = {
+            let mut slot = self.rtc.lock().await;
+            let room_id = room_id.to_owned();
+            slot.put(|serial| {
+                let task = self.rt.spawn(self.rtc_run(serial, room, answer, rx, quiet.clone(), ready));
+                NativeCall { room_id, ctl, task, quiet }
+            })
+        };
+        if let Some(old) = old {
+            self.rtc_end(old).await;
+        }
+        let _ = go.send(());
         Ok(())
     }
 
     /// Ends the native call, if any: the UI hears "ended" at once, the leave
-    /// goes on behind it, waited for a while (a new call waits for it).
+    /// goes on behind it, waited for a while.
     pub(crate) async fn rtc_hangup(&self) {
-        let Some(call) = self.rtc.lock().await.take() else { return };
-        // a call that ended by itself has said so: a new call starting must
-        // not end it again (the page went idle for a moment, 2026-12-05)
+        let call = self.rtc.lock().await.take();
+        if let Some(call) = call {
+            self.rtc_end(call).await;
+        }
+    }
+
+    /// Ends a call taken from the slot. One whose task is over has said
+    /// "ended" itself (review 2: never a second, stray one).
+    async fn rtc_end(&self, call: NativeCall) {
         if call.task.is_finished() {
             return;
         }
@@ -312,23 +373,30 @@ impl Core {
 
     pub(crate) async fn rtc_mute(&self, on: bool) -> Result<()> {
         let st = self.rtc.lock().await;
-        let call = st.as_ref().context("no native call")?;
+        let call = st.get().context("no native call")?;
         call.ctl.send(Ctl::Mute(on)).ok().context("the native call is over")
     }
 
-    async fn rtc_run(&'static self, room: Room, answer: bool, ctl: mpsc::UnboundedReceiver<Ctl>, quiet: Arc<std::sync::atomic::AtomicBool>) {
+    async fn rtc_run(
+        &'static self,
+        serial: u64,
+        room: Room,
+        answer: bool,
+        ctl: mpsc::UnboundedReceiver<Ctl>,
+        quiet: Arc<std::sync::atomic::AtomicBool>,
+        ready: tokio::sync::oneshot::Receiver<()>,
+    ) {
         let room_id = room.room_id().to_string();
+        // the call it replaced is over (or its starter gone)
+        let _ = ready.await;
         if let Err(e) = self.rtc_drive(&room, answer, ctl, &quiet).await {
             tracing::warn!("rtc: call failed: {e:#}");
             if !quiet.load(std::sync::atomic::Ordering::Acquire) {
                 self.emit(json!({"ev": "rtc", "room_id": room_id, "state": "ended", "reason": "failed"}));
             }
         }
-        // the slot is free again, unless a new call took it meanwhile
-        let mut slot = self.rtc.lock().await;
-        if slot.as_ref().is_some_and(|c| c.room_id == room_id && c.task.is_finished()) {
-            *slot = None;
-        }
+        // the slot is free again, unless a newer call holds it
+        self.rtc.lock().await.release(serial);
     }
 
     async fn rtc_drive(
@@ -741,6 +809,49 @@ async fn rtc_peer(room: &Room) -> Option<OwnedUserId> {
 mod tests {
     use super::*;
     use matrix_rtc_call_sdk::FrameEncryptionDiagnostic;
+
+    /// A call that ended by itself frees its slot, so a later hang up finds
+    /// nothing and says nothing. Planted-bug: release ignores the serial
+    /// (then the next test fails); planted-bug: the task never releases (a
+    /// stray "ended" for the old room).
+    #[test]
+    fn a_call_that_ended_by_itself_leaves_nothing_to_hang_up() {
+        let mut slot = CallSlot::default();
+        assert!(slot.put(|_| "first").is_none());
+        assert!(slot.release(1));
+        assert!(slot.take().is_none(), "a hang up now ends nothing");
+    }
+
+    /// An old call's task ending late never frees a newer call's slot.
+    /// Planted-bug: release by room instead of serial (the same room
+    /// called again).
+    #[test]
+    fn an_old_call_never_frees_a_newer_ones_slot() {
+        let mut slot = CallSlot::default();
+        slot.put(|_| "old");
+        let replaced = slot.put(|_| "new");
+        assert_eq!(replaced, Some("old"), "the starter ends the one it replaced");
+        assert!(!slot.release(1), "the old task's end is not the new call's");
+        assert_eq!(slot.get(), Some(&"new"));
+        assert!(slot.release(2));
+    }
+
+    /// Two calls started together: each takes what was there in the same
+    /// step as storing itself, so none is lost unended. Planted-bug: take
+    /// and store in two steps (both take None, the first is orphaned).
+    #[test]
+    fn two_calls_started_together_orphan_none() {
+        let slot = std::sync::Mutex::new(CallSlot::default());
+        let replaced: Vec<Option<u64>> = std::thread::scope(|s| {
+            let a = s.spawn(|| slot.lock().unwrap().put(|serial| serial));
+            let b = s.spawn(|| slot.lock().unwrap().put(|serial| serial));
+            vec![a.join().unwrap(), b.join().unwrap()]
+        });
+        let kept = slot.lock().unwrap().take();
+        let mut all: Vec<u64> = replaced.into_iter().flatten().chain(kept).collect();
+        all.sort();
+        assert_eq!(all, vec![1, 2], "one runs, the other was handed back to be ended");
+    }
 
     #[test]
     fn a_ring_only_where_we_start_a_direct_call() {
