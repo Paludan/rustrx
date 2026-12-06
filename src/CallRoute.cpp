@@ -29,6 +29,7 @@ using namespace CallRoutePlan;
 CallRoute::CallRoute(QObject *parent) : QObject(parent)
 {
     connect(this, &CallRoute::passed, this, &CallRoute::onPassed, Qt::QueuedConnection);
+    connect(this, &CallRoute::settle, this, &CallRoute::onSettle, Qt::QueuedConnection);
 }
 
 // A restore still pending (or the one a running call needs) gets a moment,
@@ -78,6 +79,9 @@ void CallRoute::setActive(bool on)
     if (!on)
         setLowLatency(true);
     enqueue({ on ? Op::Activate : Op::Restore });
+    // no PulseAudio thread: nothing to wait for
+    if (!m_loop)
+        onSettle(on);
 }
 
 void CallRoute::setSpeaker(bool on)
@@ -152,6 +156,16 @@ bool CallRoute::idle()
 {
     QMutexLocker lock(&m_idleLock);
     return m_idle;
+}
+
+void CallRoute::onSettle(bool on)
+{
+    // a restore's end after a new call started is not that call's
+    on = on && m_active;
+    if (on == m_settled)
+        return;
+    m_settled = on;
+    emit settledChanged();
 }
 
 void CallRoute::onPassed(const QVariantList &routes, const QString &current, const QString &micAsk)
@@ -891,6 +905,7 @@ void CallRoute::restored()
     subscribe(false);
     fastOut(false);
     emit passed({}, QString(), QString());
+    emit settle(false);
     done();
 }
 
@@ -1018,5 +1033,9 @@ void CallRoute::done()
         m_timer = nullptr;
     }
     m_step = Step::Idle;
+    // the call's first pass is over, however it ended
+    if (m_job.op == Op::Activate)
+        emit settle(true);
+    m_job = Job{ Op::Follow };
     next();
 }

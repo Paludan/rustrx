@@ -306,12 +306,17 @@ private slots:
     }
 
     // Planted-bug: a headset unplugged during the call restored.
+    // Planted-bug: the loudspeaker after the call with the dongle still in.
     void unpluggedIsNotRestored()
     {
         const QStringList there{ "output-speaker", "output-earpiece" };
         QCOMPARE(restorePort("output-usb_headset", there), QStringLiteral("output-speaker"));
         QCOMPARE(restorePort("output-earpiece", there), QStringLiteral("output-earpiece"));
         QCOMPARE(restoreInPort("input-usb_headset", { "input-builtin_mic" }), QStringLiteral("input-builtin_mic"));
+        // nothing playing before the call, the dongle still in: to it
+        QCOMPARE(restorePort("output-parking", { "output-speaker", "output-usb_headset" }), QStringLiteral("output-usb_headset"));
+        QCOMPARE(restorePort("output-parking", there), QStringLiteral("output-speaker"));
+        QCOMPARE(restorePort(QString(), { "output-speaker", "output-wired_headphone" }), QStringLiteral("output-wired_headphone"));
     }
 
     // Planted-bug: no time limit (the route stays busy for good and a
@@ -381,9 +386,29 @@ private slots:
             QSKIP("no sound server here");
         QCOMPARE(logged("call route given up"), 0);
         QCOMPARE(logged("no communication mode") + logged("call route on"), 1);
+        // the ringback may play: the first pass is over (a desktop without
+        // a communication mode too). Planted-bug: never settled there.
+        QTRY_VERIFY(route.settled());
         route.setActive(false);
         QTRY_VERIFY_WITH_TIMEOUT(route.idle(), Keys::kCallRouteTimeoutMs + 3000);
         QCOMPARE(logged("call route given up"), 0);
+        QTRY_VERIFY(!route.settled());
+    }
+
+    // Planted-bug: a call whose route gives up never settles (its ringback
+    // would never play).
+    void aRouteThatGivesUpSettles()
+    {
+        QTemporaryDir dir;
+        QLocalServer silent;
+        QVERIFY(silent.listen(dir.filePath(QStringLiteral("native"))));
+        qputenv("PULSE_SERVER", ("unix:" + dir.filePath(QStringLiteral("native"))).toUtf8());
+        CallRoute route;
+        route.setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(route.settled(), Keys::kCallRouteTimeoutMs + 3000);
+        route.setActive(false);
+        QTRY_VERIFY_WITH_TIMEOUT(route.idle(), Keys::kCallRouteTimeoutMs + 3000);
+        qunsetenv("PULSE_SERVER");
     }
 };
 

@@ -430,6 +430,12 @@ Page {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * Theme.horizontalPageMargin
                 }
+                // room above and below the note
+                Item {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    width: 1
+                    height: Theme.paddingMedium
+                }
                 Label {
                     visible: !!page.onDevice && page.onDevice.mic
                     x: Theme.horizontalPageMargin
@@ -438,6 +444,11 @@ Page {
                     color: Theme.secondaryColor
                     //% "Remembered for this device."
                     text: qsTrId("rustrx-la-voip-route-remembered")
+                }
+                Item {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    width: 1
+                    height: Theme.paddingSmall
                 }
             }
         }

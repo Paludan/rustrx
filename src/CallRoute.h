@@ -95,6 +95,11 @@ class CallRoute : public QObject
     // the key of the device the call is on when its microphone was never
     // chosen (the call page asks once; the phone's microphone meanwhile)
     Q_PROPERTY(QString micAsk READ micAsk NOTIFY routesChanged)
+    // the call's route is set: its first pass ended (or gave up), so a
+    // sound the call makes now plays where the call is heard (the
+    // ringback waits for it: its first tone, made before, played on the
+    // loudspeaker with a USB-C headset in); false outside a call
+    Q_PROPERTY(bool settled READ settled NOTIFY settledChanged)
 public:
     explicit CallRoute(QObject *parent = nullptr);
     ~CallRoute() override;
@@ -120,6 +125,7 @@ public:
     QVariantList routes() const { return m_routes; }
     QString current() const { return m_current; }
     QString micAsk() const { return m_micAsk; }
+    bool settled() const { return m_settled; }
 
     // tests: no step queued or running
     bool idle();
@@ -129,9 +135,12 @@ signals:
     // sink.fast) from now on; from PulseAudio's thread
     void lowLatencyChanged(bool on);
     void routesChanged();
+    void settledChanged();
     void micChosen(const QString &key, bool headset);
     // a pass's outcome, from PulseAudio's thread to the GUI thread's copy
     void passed(const QVariantList &routes, const QString &current, const QString &micAsk);
+    // the first pass's end, or the restore's, to the GUI thread's copy
+    void settle(bool on);
 
 private:
     enum class Op { Activate, Apply, Restore, Follow };
@@ -146,6 +155,7 @@ private:
     };
 
     void onPassed(const QVariantList &routes, const QString &current, const QString &micAsk);
+    void onSettle(bool on);
 
     // all below run on PulseAudio's thread, or with its lock held
     void enqueue(const Job &job);
@@ -192,6 +202,7 @@ private:
     bool m_active = false;
     QVariantList m_routes;
     QString m_current, m_micAsk;
+    bool m_settled = false;
 
     // PulseAudio's thread (under its lock)
     pa_threaded_mainloop *m_loop = nullptr;

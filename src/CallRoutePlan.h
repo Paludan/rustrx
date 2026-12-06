@@ -225,10 +225,20 @@ inline QString restorePort(const QString &saved)
     return saved.isEmpty() || saved == QLatin1String(kParking) ? QLatin1String(kSpeaker) : saved;
 }
 
-// the same, and a headset unplugged during the call is no output any more
+// the same, and a headset unplugged during the call is no output any more;
+// "parking" with a headset still plugged in goes to the headset (the
+// loudspeaker is what the policy would leave a USB-C headset's sound on
+// until something plays: 2026-12-06, "back to output-speaker" with the
+// dongle in)
 inline QString restorePort(const QString &saved, const QStringList &available)
 {
-    return available.contains(saved) ? restorePort(saved) : QLatin1String(kSpeaker);
+    if (saved.isEmpty() || saved == QLatin1String(kParking)) {
+        for (const Plugged &p : kPlugged)
+            if (available.contains(QLatin1String(p.out)))
+                return QLatin1String(p.out);
+        return QLatin1String(kSpeaker);
+    }
+    return available.contains(saved) ? saved : QLatin1String(kSpeaker);
 }
 
 // where the input goes back to: as it was, while that is still there
