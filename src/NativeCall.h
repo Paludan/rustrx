@@ -95,7 +95,6 @@ public:
     }
     // Voip's names for the page's buttons
     Q_INVOKABLE void place(const QString &roomId, const QString &, const QString &peerName, bool = false) { start(roomId, peerName, false); }
-    Q_INVOKABLE void answer(bool = false) {}
     Q_INVOKABLE void reject() { hangup(); }
     Q_INVOKABLE void hangup()
     {

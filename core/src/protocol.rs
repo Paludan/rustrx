@@ -536,7 +536,7 @@ pub(crate) enum Command {
     /// Joins the room's call natively, ending a native call elsewhere first.
     /// In a direct chat it rings the other member, unless `answer` (a ring
     /// being answered). Answered by "rtc" events until one says "ended".
-    RtcCall { room_id: String, answer: Option<bool>, video: Option<bool> },
+    RtcCall { room_id: String, answer: Option<bool> },
     /// Which call "Direct call" places in this direct chat (native or
     /// classic, by what the other member speaks): "rtc_pick".
     RtcPick { room_id: String },

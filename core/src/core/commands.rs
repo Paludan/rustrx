@@ -378,7 +378,7 @@ impl Core {
             }
             KnockSeen { room_id, user_ids } => self.knock_seen(&room_id, &user_ids).await,
             CallDecline { room_id, event_id } => self.call_decline(&room_id, &event_id).await,
-            RtcCall { room_id, answer, video } => self.rtc_call(&room_id, answer.unwrap_or(false), video.unwrap_or(false)).await,
+            RtcCall { room_id, answer } => self.rtc_call(&room_id, answer.unwrap_or(false)).await,
             RtcPick { room_id } => self.rtc_pick(&room_id).await,
             RtcHangup => {
                 self.rtc_hangup().await;
