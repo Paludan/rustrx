@@ -28,6 +28,7 @@ use matrix_rtc_core::{MatrixBackend, RoomOptions};
 use matrix_rtc_transport::connection::TransportConnection;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::events::StateEventType;
+use matrix_sdk::ruma::UserId;
 use tokio::sync::mpsc;
 
 use super::rtc_audio::{CallAudio, Voices, FRAME, RATE};
@@ -230,54 +231,75 @@ fn call_kind(answer: bool, direct: bool, intent: CallIntent) -> CallKind {
     }
 }
 
+/// How far back a classic call of the other member's makes "Direct call"
+/// classic (review 1).
+const CLASSIC_HISTORY_DAYS: u64 = 30;
+
 /// What a direct chat's call speaks, and why: "Direct call" picks it
 /// (docs/CALLS.md "Which call"), so there is no button per protocol.
+/// MatrixRTC unless the other member only ever spoke classic here lately
+/// (the maintainer's rule, 2026-12-05).
 #[derive(Debug, PartialEq)]
 enum Pick {
-    /// a MatrixRTC call runs in the room: joined, not rung
+    /// a MatrixRTC call runs in the room (not counting our own stale
+    /// membership): joined, not rung
     Running,
-    /// the other member has been in a MatrixRTC call here (their membership
-    /// stays in the room's state, emptied once they left)
+    /// the other member has been in a MatrixRTC call here, at any time
+    /// (their membership stays in the room's state, emptied once they
+    /// left): they speak it
     Member,
-    /// one of their devices is Element X ("Element X iOS", "Element X
-    /// Android"), which cannot answer a classic call
-    ElementX,
-    /// their devices are known, and none is Element X: a classic call
-    Other,
-    /// nothing known (no devices, or their names hidden, as a server does
-    /// for another server's users by default): MatrixRTC, where Element X is
-    Unknown,
+    /// no MatrixRTC membership of theirs, and they placed or answered a
+    /// classic call here in the last CLASSIC_HISTORY_DAYS
+    Classic,
+    /// anything else, a federated peer with hidden device names and no
+    /// history too: MatrixRTC
+    Default,
 }
 
 impl Pick {
     fn native(&self) -> bool {
-        !matches!(self, Pick::Other)
+        !matches!(self, Pick::Classic)
     }
     fn as_str(&self) -> &'static str {
         match self {
             Pick::Running => "running",
             Pick::Member => "member",
-            Pick::ElementX => "element_x",
-            Pick::Other => "other",
-            Pick::Unknown => "unknown",
+            Pick::Classic => "classic",
+            Pick::Default => "default",
         }
     }
 }
 
-/// The pick from what the room and the other member's devices say, in this
-/// order; `names` are their devices' display names, None where hidden.
-fn pick(running: bool, member: bool, names: &[Option<String>]) -> Pick {
+/// The pick, in this order.
+fn pick(running: bool, member: bool, classic_lately: bool) -> Pick {
     if running {
         Pick::Running
     } else if member {
         Pick::Member
-    } else if names.iter().flatten().any(|n| n.starts_with("Element X")) {
-        Pick::ElementX
-    } else if names.iter().any(Option::is_some) {
-        Pick::Other
+    } else if classic_lately {
+        Pick::Classic
     } else {
-        Pick::Unknown
+        Pick::Default
     }
+}
+
+/// Whether a MatrixRTC call runs, from the room's call participants: our
+/// own membership left behind (a crash, a dropped leave) is no call to join.
+fn running_call(participants: &[OwnedUserId], own: &UserId) -> bool {
+    participants.iter().any(|u| u != own)
+}
+
+/// One event of the room's history, newest first, for the pick: Some(true)
+/// a classic call `peer` placed or answered since `since_ms` (found),
+/// Some(false) an event older than that (no need to look further), None
+/// look on. A redacted call event still says a call was there.
+fn classic_call_by(v: &Value, peer: &str, since_ms: u64) -> Option<bool> {
+    let ts = v.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(u64::MAX);
+    if ts < since_ms {
+        return Some(false);
+    }
+    let call = matches!(v.get("type").and_then(Value::as_str), Some("m.call.invite" | "m.call.answer"));
+    (call && v.get("sender").and_then(Value::as_str) == Some(peer)).then_some(true)
 }
 
 impl Core {
@@ -291,7 +313,7 @@ impl Core {
             Ok(p) => p,
             Err(_) => {
                 tracing::warn!("rtc: picking took too long; MatrixRTC");
-                Pick::Unknown
+                Pick::Default
             }
         };
         self.emit(json!({"ev": "rtc_pick", "room_id": room_id, "native": p.native(), "join": p == Pick::Running, "why": p.as_str()}));
@@ -299,10 +321,13 @@ impl Core {
     }
 
     async fn rtc_pick_in(room: &Room) -> Pick {
-        let running = room.has_active_room_call();
+        let own = room.own_user_id().to_owned();
+        // our own membership left behind (a crash, a dropped leave) is no
+        // call to join
+        let running = running_call(&room.active_room_call_participants(), &own);
         let peer = rtc_peer(room).await;
         let mut member = false;
-        let mut names = Vec::new();
+        let mut classic = false;
         if let Some(peer) = &peer {
             for kind in super::call::CALL_MEMBER_TYPES {
                 let Ok(events) = room.get_state_events(StateEventType::from(kind)).await else { continue };
@@ -311,12 +336,25 @@ impl Core {
                     _ => false,
                 });
             }
-            if let Ok(devices) = room.client().encryption().get_user_devices(peer).await {
-                names = devices.devices().map(|d| d.display_name().map(str::to_owned)).collect();
+            // only the history the phone holds (the event cache in memory),
+            // never paged from the server to decide
+            if !member {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                let since = now.saturating_sub(CLASSIC_HISTORY_DAYS * 24 * 3600 * 1000);
+                if let Some(cache) = room.client().event_cache() {
+                    if let Ok((room_cache, _)) = cache.room(room.room_id()).await {
+                        classic = room_cache
+                            .rfind_map_event_in_memory_by(|ev| classic_call_by(&raw_value(ev.raw()), peer.as_str(), since))
+                            .await
+                            .ok()
+                            .flatten()
+                            .unwrap_or(false);
+                    }
+                }
             }
         }
-        let p = pick(running, member, &names);
-        tracing::info!(why = p.as_str(), devices = names.len(), "rtc: direct call picked");
+        let p = pick(running, member, classic);
+        tracing::info!(why = p.as_str(), "rtc: direct call picked");
         p
     }
 
@@ -863,17 +901,53 @@ mod tests {
         assert_eq!(r.intent.as_deref(), Some("audio"), "a voice call says so");
     }
 
+    /// The maintainer's rule (review 1), in its order. Planted-bug: history
+    /// before membership (a peer with both called classic); planted-bug:
+    /// nothing known taken as classic.
     #[test]
     fn a_direct_call_speaks_what_the_other_side_does() {
-        let n = |s: &str| Some(s.to_owned());
-        assert_eq!(pick(true, false, &[n("nheko")]), Pick::Running, "a running call is joined");
-        assert_eq!(pick(false, true, &[n("nheko")]), Pick::Member, "a MatrixRTC caller before");
-        assert_eq!(pick(false, false, &[n("nheko"), n("Element X iOS")]), Pick::ElementX);
-        assert_eq!(pick(false, false, &[n("Element X Android"), None]), Pick::ElementX);
-        assert_eq!(pick(false, false, &[n("app.element.io: Firefox on Linux"), None]), Pick::Other);
-        assert_eq!(pick(false, false, &[None, None]), Pick::Unknown, "hidden names say nothing");
-        assert_eq!(pick(false, false, &[]), Pick::Unknown);
-        assert!(!Pick::Other.native() && Pick::Unknown.native() && Pick::ElementX.native());
+        assert_eq!(pick(true, true, true), Pick::Running, "a running call is joined");
+        assert_eq!(pick(false, true, false), Pick::Member, "they have been in a MatrixRTC call here");
+        assert_eq!(pick(false, true, true), Pick::Member, "classic history and a membership: native");
+        assert_eq!(pick(false, false, true), Pick::Classic, "classic lately, never MatrixRTC");
+        assert_eq!(pick(false, false, false), Pick::Default, "nothing known: native");
+        assert!(Pick::Default.native() && Pick::Member.native() && Pick::Running.native());
+        assert!(!Pick::Classic.native());
+    }
+
+    /// The history walk, newest first: a federated peer with hidden device
+    /// names counts by what they did here. Planted-bug: the window ignored
+    /// (an old classic call keeps it classic for good); planted-bug: our own
+    /// classic call counted as theirs; planted-bug: a hangup counted.
+    #[test]
+    fn classic_history_counts_only_theirs_and_only_lately() {
+        let day = 24 * 3600 * 1000;
+        let now = 100 * day;
+        let since = now - CLASSIC_HISTORY_DAYS * day;
+        let ev = |t: &str, sender: &str, ts: u64| json!({"type": t, "sender": sender, "origin_server_ts": ts});
+        let walk = |events: &[Value]| events.iter().find_map(|v| classic_call_by(v, "@peer:other.example", since)).unwrap_or(false);
+        // a federated peer: recent classic history makes it classic
+        assert!(walk(&[ev("m.room.message", "@peer:other.example", now - day), ev("m.call.invite", "@peer:other.example", now - 3 * day)]));
+        assert!(walk(&[ev("m.call.answer", "@peer:other.example", now - 29 * day)]), "they answered ours");
+        // the same, beyond the window: native
+        assert!(!walk(&[ev("m.room.message", "@me:here", now - day), ev("m.call.invite", "@peer:other.example", now - 31 * day)]));
+        // only theirs, and only calls placed or answered
+        assert!(!walk(&[ev("m.call.invite", "@me:here", now - day)]), "our own classic call says nothing of theirs");
+        assert!(!walk(&[ev("m.call.hangup", "@peer:other.example", now - day)]));
+        assert!(!walk(&[]), "no history: native");
+    }
+
+    /// Our own membership left behind is no running call (review 1).
+    /// Planted-bug: own stale membership counted as running (then it would
+    /// join, not ring).
+    #[test]
+    fn our_own_stale_membership_is_not_a_running_call() {
+        let own = matrix_sdk::ruma::user_id!("@me:here");
+        let me = own.to_owned();
+        let peer = matrix_sdk::ruma::owned_user_id!("@peer:other.example");
+        assert!(!running_call(&[me.clone()], own), "only our own stale membership");
+        assert!(!running_call(&[], own));
+        assert!(running_call(&[me, peer], own), "theirs runs: join it");
     }
 
     #[test]

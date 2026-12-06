@@ -371,16 +371,28 @@ call keeps Element Call's page ("Group call (Element Call)"). The classic
 calls stay as they are.
 
 **Which call.** "Direct call" asks the core (`rtc_pick`,
-docs/PROTOCOL.md), which looks, in this order, at: a MatrixRTC call
-running in the room (joined, ringing nobody); a call membership of the
-other person in the room's state, even an emptied one (they have been in
-a MatrixRTC call there); their devices' names, as their keys list them
-(Element X calls its devices "Element X iOS" and "Element X Android":
-native; known devices and none of them Element X: classic). With nothing
-known, as for another server's users, whose device names a server hides
-by default, the call is native: Element X shows a classic call only as
-"Unsupported call", while a client that speaks only classic calls was
-never asked before 0.9.0 either way. One rule, `pick` in rtc.rs, tested
+docs/PROTOCOL.md), which decides by the maintainer's rule (2026-12-05),
+in this order:
+
+1. A MatrixRTC call runs in the room, our own membership left behind not
+   counted: it is joined, ringing nobody.
+2. The other person has a call membership in the room's state, of any
+   age, an emptied one too: they have been in a MatrixRTC call there, so
+   the call is native.
+3. They placed or answered a classic call there (`m.call.invite`,
+   `m.call.answer`) in the last 30 days (`CLASSIC_HISTORY_DAYS`): classic.
+   Only the history the phone holds counts (the event cache in memory);
+   nothing is paged from the server to decide.
+4. Anything else, a person on another server whose device names their
+   server hides and with no history here too: native.
+
+Before this change "Direct call" always placed a classic call, so a
+client that speaks only classic calls was always reached; under this
+rule it still is, as long as its user called or answered here within 30
+days. Element X shows a classic call only as "Unsupported call". The pick
+reads only what the phone has, within 2 s (on a weak connection the tap
+did nothing while it asked the server for the member list, 2026-12-05).
+One rule, `pick`, `classic_call_by` and `running_call` in rtc.rs, tested
 there.
 
 **Why.** Element X 26.12 (2026-12-02/03) ships native MatrixRTC calls next
