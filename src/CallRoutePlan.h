@@ -19,10 +19,16 @@ static const char kSpeaker[] = "output-speaker";
 static const char kHeadset[] = "output-wired_headset";
 static const char kHeadphone[] = "output-wired_headphone";
 static const char kParking[] = "output-parking";
+static const char kBuiltinMic[] = "input-builtin_mic";
 
 struct Card { QString name, active; QStringList profiles; };
 // ports: all of them; available: those not known to be unplugged
 struct Sink { QString name, active; QStringList ports, available; };
+// the phone's microphone input, as a sink's ports
+struct Source { QString name, active; QStringList ports, available; };
+// a Bluetooth device's card: its available profiles, and its own name and
+// kind (PulseAudio's device.description, device.form_factor: "car", ...)
+struct BtCard { QString name, active, description, formFactor; QStringList profiles; };
 
 // the card with a communication mode (the last one listed, as before),
 // or -1: a phone without one is left alone
@@ -61,6 +67,133 @@ inline QString callPort(bool speaker, const QString &headset)
     if (speaker)
         return QLatin1String(kSpeaker);
     return headset.isEmpty() ? QLatin1String(kEarpiece) : headset;
+}
+
+// What can be connected besides the phone, on droid: each output with the
+// microphone input that comes with it ("" where it has none: the phone
+// keeps the microphone). The Jolla Phone has no 3.5 mm jack: a headset is
+// a USB-C one (2026-12-06, in-ear phones on a train call were not heard,
+// as only the wired ports were known). Plugged ones first: the order the
+// call's start picks by.
+struct Plugged { const char *out, *in, *kind; };
+static const Plugged kPlugged[] = {
+    { "output-usb_headset", "input-usb_headset", "usb" },
+    { "output-usb_device", "input-usb_device", "usb" },
+    { "output-wired_headset", "input-wired_headset", "wired" },
+    { "output-wired_headphone", "", "wired" },
+};
+// Bluetooth: hands-free (sound and microphone, through the phone's own
+// card: the policy's bthfpforalien, xpolicy.conf) when the device's card
+// offers it, else music mode only (its own sink; the phone keeps the
+// microphone). Sailfish offers hands-free only while a SIM is ready (oFono
+// plugins/hfp_ag_bluez5.c, 2026-12-06).
+static const char kBtOut[] = "output-bluetooth_sco";
+static const char kBtIn[] = "input-bluetooth_sco_headset";
+static const char *const kBtHandsFree[] = { "handsfree_head_unit", "headset_head_unit" };
+static const char kBtMusic[] = "a2dp_sink";
+
+// a device the call can go to besides the phone itself
+struct Accessory {
+    QString id;        // "usb", "wired", or the Bluetooth device's card
+    QString kind;      // "usb", "wired", "bluetooth", "car"
+    QString name;      // Bluetooth: the device's own name
+    QString outPort;   // the phone's port it plays on; "" in music mode (its own sink)
+    QString inPort;    // its microphone's port, or "" (the phone keeps the microphone)
+    QString profile;   // Bluetooth: its card's profile during the call
+};
+
+// what is connected, from the phone's output and input and the Bluetooth
+// cards; plugged ones first, then Bluetooth
+inline QList<Accessory> accessories(const Sink &out, const Source &in, const QList<BtCard> &bt)
+{
+    QList<Accessory> found;
+    QStringList kinds;
+    for (const Plugged &p : kPlugged) {
+        const QString kind = QLatin1String(p.kind);
+        // one per kind: a USB headset is not listed again as a USB device
+        if (kinds.contains(kind) || !out.available.contains(QLatin1String(p.out)))
+            continue;
+        kinds << kind;
+        const QString mic = QLatin1String(p.in);
+        found << Accessory{ kind, kind, QString(), QLatin1String(p.out),
+                            in.available.contains(mic) ? mic : QString(), QString() };
+    }
+    for (const BtCard &c : bt) {
+        const QString kind = c.formFactor == QLatin1String("car") ? QStringLiteral("car") : QStringLiteral("bluetooth");
+        QString handsFree;
+        for (const char *p : kBtHandsFree)
+            if (handsFree.isEmpty() && c.profiles.contains(QLatin1String(p)))
+                handsFree = QLatin1String(p);
+        if (!handsFree.isEmpty())
+            found << Accessory{ c.name, kind, c.description, QLatin1String(kBtOut), QLatin1String(kBtIn), handsFree };
+        else if (c.profiles.contains(QLatin1String(kBtMusic)))
+            found << Accessory{ c.name, kind, c.description, QString(), QString(), QLatin1String(kBtMusic) };
+    }
+    return found;
+}
+
+// the start of a call: the first accessory there is
+static const char kAuto[] = "auto";
+
+// Which accessory the call is on, by id, or "" for the phone: one that came
+// since the last look (`known`, the ids then) takes the call, as a headset
+// plugged in during a call does on any phone; else the one `chosen` (the
+// route button), while it is there; else the phone. `chosen` kAuto: the
+// first one.
+inline QString pick(const QList<Accessory> &now, const QStringList &known, const QString &chosen)
+{
+    if (chosen == QLatin1String(kAuto))
+        return now.isEmpty() ? QString() : now.first().id;
+    for (const Accessory &a : now)
+        if (!known.contains(a.id))
+            return a.id;
+    for (const Accessory &a : now)
+        if (a.id == chosen)
+            return chosen;
+    return QString();
+}
+
+// where the call's sound and microphone go
+struct Route {
+    QString port;      // the phone's output port
+    QString inPort;    // the phone's input port
+    QString btCard;    // a Bluetooth card in the call, or ""
+    QString btProfile; // and its profile for it
+    bool btSink = false;   // the call plays on that card's own sink (music mode)
+};
+
+// whether to ask which microphone a device's calls use: a plugged one
+// that reports a microphone, with nothing remembered for it yet
+inline bool needsMicChoice(const Accessory &a, bool remembered)
+{
+    return !remembered && a.profile.isEmpty() && !a.inPort.isEmpty();
+}
+
+// The route for an accessory (nullptr: the phone), or the loudspeaker,
+// which the speaker button puts over any of them. In music mode the call
+// plays on the device's own sink and the phone's output stays on the
+// earpiece, for the phone's own microphone's echo cancelling.
+inline Route route(const Accessory *a, bool speaker, bool headsetMic)
+{
+    Route r;
+    r.port = QLatin1String(speaker ? kSpeaker : kEarpiece);
+    r.inPort = QLatin1String(kBuiltinMic);
+    if (speaker || !a)
+        return r;
+    if (!a->outPort.isEmpty())
+        r.port = a->outPort;
+    // a plugged device's microphone only when chosen for it: a USB-C
+    // dongle reports one whether or not its plug has one (2026-12-06, a
+    // train call with in-ear phones heard nothing); hands-free always has one
+    const bool bluetooth = !a->profile.isEmpty();
+    if (!a->inPort.isEmpty() && (bluetooth || headsetMic))
+        r.inPort = a->inPort;
+    if (!a->profile.isEmpty()) {
+        r.btCard = a->id;
+        r.btProfile = a->profile;
+        r.btSink = a->outPort.isEmpty();
+    }
+    return r;
 }
 
 // Mainline ports (ALSA UCM, the Pro1-X #2): each output is a profile of
@@ -108,6 +241,20 @@ inline QString ucmCallProfile(const Card &c, const QString &before, bool speaker
 inline QString restorePort(const QString &saved)
 {
     return saved.isEmpty() || saved == QLatin1String(kParking) ? QLatin1String(kSpeaker) : saved;
+}
+
+// the same, and a headset unplugged during the call is no output any more
+inline QString restorePort(const QString &saved, const QStringList &available)
+{
+    return available.contains(saved) ? restorePort(saved) : QLatin1String(kSpeaker);
+}
+
+// where the input goes back to: as it was, while that is still there
+inline QString restoreInPort(const QString &saved, const QStringList &available)
+{
+    if (saved.isEmpty() || saved == QLatin1String("input-parking") || !available.contains(saved))
+        return QLatin1String(kBuiltinMic);
+    return saved;
 }
 
 // droid's low-latency output (sink.fast) has this property "true". The
