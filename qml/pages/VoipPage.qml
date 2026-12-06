@@ -218,6 +218,22 @@ Page {
             color: Theme.highlightColor
             text: page.peerName
         }
+        // which protocol the call speaks (review 16), from the call this
+        // page shows; an Element Call ring says nothing yet
+        Label {
+            visible: !page.ring
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Theme.fontSizeExtraSmall
+            color: Theme.secondaryColor
+            text: page.call.native
+                  //: the call page's line under the name: the protocol of a native call
+                  //% "MatrixRTC"
+                  ? qsTrId("rustrx-la-voip-protocol-rtc")
+                  //: the call page's line under the name: the protocol of a classic call
+                  //% "Matrix VoIP"
+                  : qsTrId("rustrx-la-voip-protocol-voip")
+        }
         Label {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
