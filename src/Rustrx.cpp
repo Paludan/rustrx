@@ -1268,7 +1268,7 @@ QString Rustrx::dev(const QString &json)
     out["stand_in"] = m_handover.standIn();
     out["push_wake"] = m_handover.pushWake();
     // the stand-in has no window: no pages, no call page
-    if (m_handover.standIn() && (req.contains("ui") || req.contains("voip") || req.value("cmd").toString().startsWith(QLatin1String("call_")))) {
+    if (m_handover.standIn() && (req.contains("ui") || req.contains("voip") || req.contains("rtc") || req.value("cmd").toString().startsWith(QLatin1String("call_")))) {
         out["error"] = QStringLiteral("the stand-in is running, not the app");
         return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
     }
@@ -1333,6 +1333,25 @@ QString Rustrx::dev(const QString &json)
         else if (what == QLatin1String("hangup"))
             m_voip->hangup();
         out["voip"] = QJsonObject::fromVariantMap(m_voip->status());
+    } else if (req.contains("rtc")) {
+        // a native call driven from a shell (review 13): "direct" as the
+        // "Direct call" entry places it (the pick first), "answer" joins the
+        // room's call as Answer on its ring does, "mute" with "on", hangup,
+        // status
+        const QString what = req.value("rtc").toString();
+        const QString roomId = req.value("room_id").toString();
+        if (what == QLatin1String("direct")) {
+            const QVariantMap info = roomInfo(roomId);
+            directCall(roomId, info.value("dm_user").toString(), info.value("name").toString());
+        } else if (what == QLatin1String("answer")) {
+            startNativeCall(roomId, QString(), true);
+        } else if (what == QLatin1String("mute")) {
+            m_rtc->setMuted(req.value("on").toBool());
+        } else if (what == QLatin1String("hangup")) {
+            m_rtc->hangup();
+        }
+        out["rtc"] = QJsonObject{ { "state", m_rtc->state() }, { "room_id", m_rtc->roomId() }, { "muted", m_rtc->muted() },
+                                  { "end_reason", m_rtc->endReason() }, { "reconnecting", m_rtc->reconnecting() } };
     } else if (req.contains("memory")) {
         // measuring on the phones: the process, the heap and the window's
         // textures; "trim" runs malloc_trim(0) between two readings

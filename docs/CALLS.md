@@ -703,7 +703,9 @@ cross-origin request (`delegate_delayed_leave`); Element Call goes on.
 
 Test tooling: `Rustrx::dev()` over D-Bus (see `src/Rustrx.h`), enabled
 by a file `dev-commands` in the data folder; `call_start` takes
-`skip_lobby`. The page logs the widget API's flow (actions only) and
+`skip_lobby`. Native calls: `{"rtc": "direct"|"answer"|"mute"|"hangup"|"status",
+"room_id", "on"}` (src/DevHook.h), "direct" as the "Direct call" entry
+places it. The page logs the widget API's flow (actions only) and
 Element Call's errors to the debug log.
 
 ## After the spike, if 1-3 work
