@@ -149,14 +149,27 @@ Page {
         height: parent.height * 0.55
         onAnswered: {
             if (!page.ring) { page.call.answer(page.videoCall && page.answerCamera); return }
-            // the room's call page takes its place (over the lock screen
-            // the window goes: the call runs in the app, unlocked)
             var r = page.ring
-            if (page.inCallWindow) page.closeRequested()
-            else pageStack.pop(undefined, PageStackAction.Immediate)
             // answered natively in a direct chat, without the WebView
             // (app.nativeIn)
-            if (app.nativeIn(r.roomId) && r.account === rustrx.accountKey) {
+            var nativeAnswer = app.nativeIn(r.roomId) && r.account === rustrx.accountKey
+            // over the lock screen a native call stays in this window, this
+            // page showing it (review 6: the window went and the call page
+            // opened behind the lock)
+            if (nativeAnswer && page.inCallWindow) {
+                // the ring off the page first: its end would close the
+                // window (onRingingChanged)
+                page.ring = null
+                page.call = rustrx.rtc
+                service.stopRinging(r.roomId, false)
+                rustrx.startNativeCall(r.roomId, r.name, true)
+                return
+            }
+            // the room's call page takes its place (over the lock screen
+            // the window goes: Element Call's page runs in the app, unlocked)
+            if (page.inCallWindow) page.closeRequested()
+            else pageStack.pop(undefined, PageStackAction.Immediate)
+            if (nativeAnswer) {
                 service.stopRinging(r.roomId, false)
                 app.startNativeCall(r.roomId, r.name, true)
                 return
