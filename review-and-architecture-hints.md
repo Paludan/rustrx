@@ -79,6 +79,14 @@ For a security review, start with [security-review-guide.md](security-review-gui
 - Removing a device (`delete_device`): with an account service, its page for the device opens (`manage_url`); without one, the password dialog, unless the server's login takes no password but single sign-on (`devices`' `remove_in_browser`): then a confirm dialog, the request without auth, and where the interactive auth offers the single sign-on stage alone the core sends `device_confirm_page` with the homeserver's own fallback page (`sso_fallback_url`, built from the homeserver, never from the server's answer) and the session. `DeviceList` opens it and, back in the app, sends the removal once more with that `session` (`AuthData::FallbackAcknowledgement`); a second refusal is said ("The sign-in page in the browser was not finished"). A typed password on a server that offers its account only single sign-on goes the same way (`removal_stage`, tested). Not tried on such a server: matrix.org and tchncs.de have account services.
 - Several accounts: the pages that start a chat, a room or a join (StartChatDialog, CreateRoomPage, SearchPage) act as the shown account and say so, "as <name>" (`app.actingAs()`, `service.loggedInLabel`: `accountLabel` while more than one account is logged in). In the merged view the requests to join are every logged-in account's (`rustrx.allKnockRequests`, each with `account`, `RoomLists::knocksOfAccounts`, tested in tests/cpp/roomsort): the main page's inbox lists them all (0.9, below), and KnockPage answers and marks them seen through each request's own account (`commandTo`), naming it after the user id. Room details and space pages count the shown account's requests (`knockRequests`), as their room is the shown account's.
 
+## Translations
+
+Rustrx ships in English only until a native reader has checked a
+translation. No machine- or LLM-drafted `.ts` translation ships unread
+(the author's rule, the same as for AsteroidOS). New texts go into
+`translations/harbour-rustrx.ts` as source strings with
+`type="unfinished"`.
+
 ## Timing markers
 
 Every line starts with `perf:` (`grep 'perf:'` in the debug log). They are at debug level, off unless `RUSTRX_PERF=1` is in the environment (an invoker start by hand, since sailjail drops it) or a file `perf-log` is in the data folder. On the C++ side that enables the logging category `rustrx.perf` (`src/Perf.h`); on the core's, the tracing target `rustrx::perf`, added to `RUSTRX_LOG` or the default filter (its lines arrive as `core: DEBUG rustrx::perf: <name> ...`, so `grep 'perf: rooms '` finds only the C++ line). `t=` is ms on one monotonic clock started on the first line of `main()`.
