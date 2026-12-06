@@ -3196,6 +3196,10 @@
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-reconnecting">
+        <source>Reconnecting…</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-voip-elsewhere">
         <source>Answered on another device</source>
         <translation type="unfinished"></translation>

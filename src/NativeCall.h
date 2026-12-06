@@ -30,6 +30,9 @@ class NativeCall : public QObject
     Q_PROPERTY(bool speaker READ speaker WRITE setSpeaker NOTIFY changed)
     Q_PROPERTY(qint64 connectedAt READ connectedAt NOTIFY changed)
     Q_PROPERTY(QString endReason READ endReason NOTIFY changed)
+    // the media connection is being re-established (a dropout); the page
+    // says "Reconnecting…" instead of the time
+    Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
     // what VoipPage asks a classic call; a native call is voice only so far
     Q_PROPERTY(bool quiet READ no CONSTANT)
     Q_PROPERTY(bool video READ no CONSTANT)
@@ -52,6 +55,7 @@ public:
     bool speaker() const { return m_speaker; }
     qint64 connectedAt() const { return m_connectedAt; }
     QString endReason() const { return m_endReason; }
+    bool reconnecting() const { return m_reconnecting; }
     bool no() const { return false; }
     bool yes() const { return true; }
     QObject *noVideo() const { return nullptr; }
@@ -85,6 +89,7 @@ public:
         m_endReason.clear();
         m_connectedAt = 0;
         m_muted = false;
+        m_reconnecting = false;
         emit command({ { "cmd", "rtc_call" }, { "room_id", roomId }, { "answer", answer } });
         setState(answer ? QStringLiteral("connecting") : QStringLiteral("outgoing"));
     }
@@ -112,6 +117,7 @@ public:
         if (!name.isEmpty())
             m_peerName = name;
         m_muted = ev.value("muted").toBool();
+        m_reconnecting = ev.value("reconnecting").toBool();
         const QString s = ev.value("state").toString();
         if (s == QLatin1String("connected") && !m_connectedAt)
             m_connectedAt = ev.value("since_ms").toLongLong();
@@ -182,6 +188,7 @@ private:
     QString m_endReason;
     qint64 m_connectedAt = 0;
     bool m_muted = false;
+    bool m_reconnecting = false;
     bool m_speaker = false;
     bool m_cpuHeld = false;
     CallKeepAlive *m_keepAlive = nullptr;

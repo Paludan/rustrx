@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import QtMultimedia 5.6
 import "pages"
 import "call-gate.js" as CallGate
 import "app-lock.js" as AppLockRules
@@ -557,6 +558,31 @@ ApplicationWindow {
     // not idle, else the classic one; both have Voip's face, so the checks
     // below and the call page take either
     readonly property var call: rustrx.rtc.state !== "idle" ? rustrx.rtc : rustrx.voip
+    // the ringback while our call rings at the other end, so a call that
+    // rings is heard to ring (2026-12-05: silence and a dark screen at the
+    // ear looked frozen): part of the call's sound, a "phone" stream on the
+    // call's route (earpiece or loudspeaker), 425 Hz for 1 s every 5 s (the
+    // European ringing tone). Not ngfd's tone generator: the profile and Do
+    // not disturb mute its indicator tones, a notification's sound, which
+    // this is not
+    // made only while it rings: an open "phone" stream stays in the call
+    // group, paused, as long as the sound exists
+    Loader {
+        id: ringback
+        active: app.ringingOut
+        sourceComponent: SoundEffect {
+            source: "sounds/ringback.wav"
+            category: "phone"
+        }
+    }
+    readonly property bool ringingOut: app.call.state === "outgoing"
+    Timer {
+        interval: Tunables.ringbackCycleMs
+        repeat: true
+        triggeredOnStart: true
+        running: app.ringingOut && ringback.status === Loader.Ready
+        onTriggered: ringback.item.play()
+    }
 
     // "Pause music during calls" (App > Behaviour, the author's ask): other
     // apps' players pause while a call rings (as the phone app and Element

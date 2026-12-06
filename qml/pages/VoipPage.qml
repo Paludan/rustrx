@@ -52,6 +52,13 @@ Page {
     // (0.8 audit: the chat could not be reached during a call). Not while
     // it rings, where the swipe answers, nor dark at the ear.
     backNavigation: page.callState !== "incoming" && !rustrx.callDark
+    // when the screen last came back from dark at the ear (ms; the hang up's
+    // guard)
+    property real litAt: 0
+    Connections {
+        target: rustrx
+        onCallDarkChanged: if (!rustrx.callDark) page.litAt = Date.now()
+    }
 
     // the call's length, while it runs
     property int seconds
@@ -215,7 +222,10 @@ Page {
                                         : qsTrId("rustrx-la-voip-incoming")
                 //% "Connecting…"
                 case "connecting": return qsTrId("rustrx-la-voip-connecting")
-                case "connected": return page.clock(page.seconds)
+                // a native call's dropout (NativeCall.h): back to the time once
+                // the media connection is up again
+                //% "Reconnecting…"
+                case "connected": return page.call.reconnecting === true ? qsTrId("rustrx-la-voip-reconnecting") : page.clock(page.seconds)
                 }
                 switch (page.call.endReason) {
                 //% "Declined"
@@ -334,7 +344,10 @@ Page {
             width: Theme.itemSizeExtraLarge
             height: width
             _showPress: false
-            onClicked: page.call.hangup()
+            // not in the moment the screen comes back from the ear: a cheek
+            // or a finger lowering the phone is not a hang up (2026-12-05,
+            // a call ended 0.7 s after the screen lit up again)
+            onClicked: if (Date.now() - page.litAt >= Tunables.hangupAfterEarMs) page.call.hangup()
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2

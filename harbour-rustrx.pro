@@ -147,6 +147,7 @@ DISTFILES += qml/harbour-rustrx.qml \
     qml/components/*.qml \
     qml/cover/*.qml \
     qml/singletons/*.qml \
+    qml/sounds/*.wav \
     rpm/harbour-rustrx.spec \
     harbour-rustrx.desktop
 

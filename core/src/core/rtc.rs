@@ -21,9 +21,11 @@ use livekit::webrtc::audio_stream::native::NativeAudioStream;
 use livekit::webrtc::prelude::AudioFrame;
 use livekit::RoomEvent;
 use matrix_rtc_call::{CallEnd, CallIntent, CallJoinOptions, CallKind, CallStatus, JoinOptions, JoinTransport, RingConfig, RtcClient};
-use matrix_rtc_call_sdk::{attach_livekit, LiveKitAttachOptions, LiveKitAttachment, MediaAttachment};
+use matrix_rtc_call_sdk::{attach_livekit, CallEvent, ConnectionState, LiveKitAttachOptions, LiveKitAttachment, MediaAttachment};
+use matrix_rtc_transport::{FrameEncryptionState, MediaStreamKind, ReceiveStats};
 use matrix_rtc_core::compat::MembershipFormat;
 use matrix_rtc_core::{MatrixBackend, RoomOptions};
+use matrix_rtc_transport::connection::TransportConnection;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::events::StateEventType;
 use tokio::sync::mpsc;
@@ -39,6 +41,95 @@ const LIBRARY_LEAVE_MS: u64 = 3_000;
 const HANGUP_WAIT_MS: u64 = 10_000;
 /// How long PulseAudio may take to open the call's streams.
 const AUDIO_OPEN_MS: u64 = 5_000;
+/// How long "Direct call" may take to pick (rtc_pick); all it reads is on the
+/// phone, so this only guards against a lookup that hangs.
+const PICK_MS: u64 = 2_000;
+/// How long closing the call's SFU connection may take at its end.
+const CLOSE_MS: u64 = 3_000;
+/// How long the other side's voice may arrive without a word on its frames'
+/// encryption before the call counts as connected anyway (an unencrypted
+/// room says none).
+const HEARD_GRACE_MS: u64 = 5_000;
+/// How often a running call logs what arrives from the other side.
+const STATS_MS: u64 = 5_000;
+
+/// What the other side's media has done so far: the call is connected for
+/// the UI only once it is heard, their voice reaching us and decrypting (the
+/// handshake), not when their membership appears; until then it says
+/// "connecting" (2026-12-05: two seconds of "connected" in silence, as her
+/// key and stream were still on their way).
+#[derive(Default)]
+struct Heard {
+    /// members whose voice (microphone stream) reached us
+    audio: Vec<String>,
+    /// members whose frames decrypt
+    decrypts: Vec<String>,
+    /// when the first voice reached us
+    since: Option<std::time::Instant>,
+}
+
+impl Heard {
+    /// The engine's event; `own` are our own member ids, whose frames are
+    /// ours and never count.
+    fn event(&mut self, own: &[String], ev: &CallEvent) {
+        match ev {
+            CallEvent::StreamStarted { member_id, kind: MediaStreamKind::Microphone } if !own.contains(member_id) => {
+                if !self.audio.contains(member_id) {
+                    self.audio.push(member_id.clone());
+                }
+                self.since.get_or_insert_with(std::time::Instant::now);
+            }
+            CallEvent::StreamStopped { member_id, kind: MediaStreamKind::Microphone } => self.audio.retain(|m| m != member_id),
+            CallEvent::FrameEncryptionState { member_id, state, .. } if !own.contains(member_id) => {
+                self.decrypts.retain(|m| m != member_id);
+                if *state == FrameEncryptionState::Ok {
+                    self.decrypts.push(member_id.clone());
+                }
+            }
+            CallEvent::ParticipantLeft { member_id, .. } => {
+                self.audio.retain(|m| m != member_id);
+                self.decrypts.retain(|m| m != member_id);
+            }
+            _ => {}
+        }
+    }
+    /// Someone's voice reached us and decrypts, or has for HEARD_GRACE_MS
+    /// with no word on its encryption.
+    fn done(&self) -> bool {
+        self.audio.iter().any(|m| self.decrypts.contains(m))
+            || self.since.is_some_and(|t| t.elapsed() >= Duration::from_millis(HEARD_GRACE_MS))
+    }
+    /// The member whose voice the stats follow.
+    fn peer(&self) -> Option<&String> {
+        self.audio.first()
+    }
+}
+
+/// The UI's state: the library's, but "connected" only once heard.
+fn ui_state(library: &'static str, heard: bool) -> &'static str {
+    if library == "connected" && !heard {
+        "connecting"
+    } else {
+        library
+    }
+}
+
+/// One status line for the log: what arrived from the other side since the
+/// last one (numbers only).
+fn stats_line(now: &ReceiveStats, before: &ReceiveStats) -> String {
+    let samples = now.total_samples_received.saturating_sub(before.total_samples_received);
+    let concealed = now.concealed_samples.saturating_sub(before.concealed_samples);
+    format!(
+        "packets={} lost={} kb={} jitter_ms={} played_ms={} concealed_ms={} gaps={}",
+        now.packets_received.saturating_sub(before.packets_received),
+        now.packets_lost - before.packets_lost,
+        now.bytes_received.saturating_sub(before.bytes_received) / 1024,
+        (now.jitter * 1000.0).round() as i64,
+        samples / (RATE as u64 / 1000),
+        concealed / (RATE as u64 / 1000),
+        now.concealment_events.saturating_sub(before.concealment_events),
+    )
+}
 
 enum Ctl {
     Hangup,
@@ -152,8 +243,21 @@ impl Core {
     /// (a classic call), and `why`.
     pub(crate) async fn rtc_pick(&self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;
+        // never longer than a moment: a tap on "Direct call" always calls
+        let p = match tokio::time::timeout(Duration::from_millis(PICK_MS), Self::rtc_pick_in(&room)).await {
+            Ok(p) => p,
+            Err(_) => {
+                tracing::warn!("rtc: picking took too long; MatrixRTC");
+                Pick::Unknown
+            }
+        };
+        self.emit(json!({"ev": "rtc_pick", "room_id": room_id, "native": p.native(), "join": p == Pick::Running, "why": p.as_str()}));
+        Ok(())
+    }
+
+    async fn rtc_pick_in(room: &Room) -> Pick {
         let running = room.has_active_room_call();
-        let peer = rtc_peer(&room).await;
+        let peer = rtc_peer(room).await;
         let mut member = false;
         let mut names = Vec::new();
         if let Some(peer) = &peer {
@@ -170,8 +274,7 @@ impl Core {
         }
         let p = pick(running, member, &names);
         tracing::info!(why = p.as_str(), devices = names.len(), "rtc: direct call picked");
-        self.emit(json!({"ev": "rtc_pick", "room_id": room_id, "native": p.native(), "join": p == Pick::Running, "why": p.as_str()}));
-        Ok(())
+        p
     }
 
     pub(crate) async fn rtc_call(&'static self, room_id: &str, answer: bool, video: bool) -> Result<()> {
@@ -191,6 +294,11 @@ impl Core {
     /// goes on behind it, waited for a while (a new call waits for it).
     pub(crate) async fn rtc_hangup(&self) {
         let Some(call) = self.rtc.lock().await.take() else { return };
+        // a call that ended by itself has said so: a new call starting must
+        // not end it again (the page went idle for a moment, 2026-12-05)
+        if call.task.is_finished() {
+            return;
+        }
         tracing::info!("rtc: hang up");
         call.quiet.store(true, std::sync::atomic::Ordering::Release);
         let _ = call.ctl.send(Ctl::Hangup);
@@ -241,7 +349,7 @@ impl Core {
             None => room_name(room),
         };
         let peer = peer.map(|u| u.to_string()).unwrap_or_default();
-        let muted = std::sync::atomic::AtomicBool::new(false);
+        let muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let emit = |state: &str, extra: Value| {
             if quiet.load(std::sync::atomic::Ordering::Acquire) {
                 return;
@@ -309,7 +417,7 @@ impl Core {
                 }
             }
         };
-        let (_rtc, _rtc_room, call, connection, _attachment) = tokio::select! {
+        let (_rtc, _rtc_room, call, connection, mut attachment) = tokio::select! {
             joined = join => joined?,
             _ = wait_hangup(&mut ctl) => {
                 tracing::info!(ms = ms(), "rtc: hung up while joining");
@@ -323,34 +431,87 @@ impl Core {
         // on, whatever the media does
         let voices = Voices::default();
         let track: Arc<std::sync::Mutex<Option<LocalAudioTrack>>> = Default::default();
-        let media = self.rt.spawn(self.rtc_media(connection, voices, track.clone(), t0));
+        // ours to close at the end: the library closes only the connections it
+        // pooled, and a dropped one stays up and reconnects (seen 8 minutes
+        // after a call, 2026-12-05)
+        let own_connection = connection.clone();
+        let media = self.rt.spawn(self.rtc_media(connection, voices, track.clone(), muted.clone(), t0));
 
         let mut status = call.subscribe_status();
+        // the engine's events from the start (the attachment's receiver holds
+        // those from before), its interruptions, and a clock for the stats
+        let engine_events = attachment.media.engine.subscribe_events();
+        let mut events = std::mem::replace(&mut attachment.media.events, engine_events);
+        let mut interruptions = attachment.media.engine.subscribe_interruptions();
+        let mut stats_clock = tokio::time::interval(Duration::from_millis(STATS_MS));
+        let mut stats_before: Option<ReceiveStats> = None;
+        let mut heard = Heard::default();
         let mut last = String::new();
+        let mut last_reconnecting = false;
+        let mut logged = "";
         let mut hung_up = false;
         loop {
             let now = call.status();
-            let name = state_name(&now);
-            if name != last {
-                last = name.to_owned();
-                match &now {
-                    CallStatus::Connected { since_ms, .. } => emit(name, json!({"since_ms": since_ms})),
-                    CallStatus::Ended { .. } => {}
-                    _ => emit(name, json!({})),
-                }
+            let library = state_name(&now);
+            if library != logged {
+                logged = library;
                 tracing::info!(ms = ms(), "rtc: {now:?}");
             }
             if matches!(now, CallStatus::Ended { .. }) {
                 break;
             }
+            let i = interruptions.borrow().clone();
+            let reconnecting = i.own_media == ConnectionState::Reconnecting || !i.members_reconnecting.is_empty();
+            let name = ui_state(library, heard.done());
+            if name != last || reconnecting != last_reconnecting {
+                if name != last && name == "connected" {
+                    tracing::info!(ms = ms(), "rtc: heard, the call starts");
+                }
+                if reconnecting != last_reconnecting {
+                    tracing::info!(ms = ms(), reconnecting, "rtc: media connection");
+                }
+                let since_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                let extra = if name == "connected" && last != "connected" { json!({"since_ms": since_ms}) } else { json!({}) };
+                last = name.to_owned();
+                last_reconnecting = reconnecting;
+                let mut extra = extra;
+                extra["reconnecting"] = json!(reconnecting);
+                emit(name, extra);
+            }
+            // heard by the grace alone: looked at again once it has passed
+            let grace = match heard.since {
+                Some(t) if !heard.done() => Duration::from_millis(HEARD_GRACE_MS).saturating_sub(t.elapsed()),
+                _ => Duration::from_secs(3600),
+            };
             tokio::select! {
+                ev = events.recv() => match ev {
+                    Ok(ev) => {
+                        let own: Vec<String> = attachment.media.engine.participants().into_iter().filter(|p| p.is_local).map(|p| p.member_id).collect();
+                        heard.event(&own, &ev);
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => events = attachment.media.engine.subscribe_events(),
+                },
+                _ = interruptions.changed() => {}
+                _ = tokio::time::sleep(grace) => {}
+                _ = stats_clock.tick() => {
+                    if let Some(peer) = heard.peer().cloned() {
+                        if let Some(now) = attachment.media.engine.receive_stats(&peer, MediaStreamKind::Microphone).await {
+                            let before = stats_before.take().unwrap_or_default();
+                            tracing::info!("rtc: {} s in: {}", STATS_MS / 1000, stats_line(&now, &before));
+                            stats_before = Some(now);
+                        }
+                    }
+                }
                 c = ctl.recv() => match c {
                     Some(Ctl::Mute(on)) => {
+                        // the flag first: a microphone published meanwhile
+                        // reads it (rtc_media)
+                        muted.store(on, std::sync::atomic::Ordering::Release);
                         if let Some(t) = track.lock().unwrap().as_ref() {
                             if on { t.mute() } else { t.unmute() }
                         }
-                        muted.store(on, std::sync::atomic::Ordering::Relaxed);
-                        emit(&last, json!({}));
+                        emit(&last, json!({"reconnecting": last_reconnecting}));
                     }
                     Some(Ctl::Hangup) | None => { hung_up = true; break }
                 },
@@ -358,12 +519,26 @@ impl Core {
             }
         }
 
-        // the sound and the SFU first, so the end is heard at once
+        // the sound and the SFU first, so the end is heard at once: the engine
+        // stops first, as its pool reopens our connection when that closes
+        // under it (it did, and the next call's join pushed the stray one off
+        // as a duplicate identity, 2026-12-05)
         media.abort();
+        if tokio::time::timeout(Duration::from_millis(CLOSE_MS), attachment.media.engine.shutdown()).await.is_err() {
+            tracing::warn!("rtc: the call engine did not stop in time");
+        }
+        match tokio::time::timeout(Duration::from_millis(CLOSE_MS), TransportConnection::close(&own_connection)).await {
+            Ok(Ok(())) => tracing::info!(ms = ms(), "rtc: SFU connection closed"),
+            Ok(Err(e)) => tracing::warn!("rtc: closing the SFU connection: {e}"),
+            Err(_) => tracing::warn!("rtc: the SFU connection did not close in time"),
+        }
         let reason = match call.status() {
             CallStatus::Ended { reason } => end_name(&reason),
             _ => "hangup".to_owned(),
         };
+        // the page hears the end at once; the leave goes on behind it
+        // (2026-12-05: the other side's hang up showed 3 s late)
+        emit("ended", json!({"reason": reason}));
         if hung_up && !matches!(call.status(), CallStatus::Ended { .. }) {
             match Arc::try_unwrap(call) {
                 Ok(c) => {
@@ -379,7 +554,6 @@ impl Core {
             drop(call);
         }
         tracing::info!(ms = ms(), reason, "rtc: ended");
-        emit("ended", json!({"reason": reason}));
         Ok(())
     }
 
@@ -391,6 +565,7 @@ impl Core {
         connection: matrix_rtc_livekit::LiveKitTransportConnection,
         voices: Voices,
         track_slot: Arc<std::sync::Mutex<Option<LocalAudioTrack>>>,
+        muted: Arc<std::sync::atomic::AtomicBool>,
         t0: std::time::Instant,
     ) {
         let ms = || t0.elapsed().as_millis() as u64;
@@ -416,7 +591,15 @@ impl Core {
         } else {
             tracing::info!(ms = ms(), "rtc: microphone published");
         }
-        *track_slot.lock().unwrap() = Some(track);
+        // a mute tapped before the microphone was in the call (while it rang)
+        // holds from its first frame: the slot first, then the flag, as the
+        // mute's side does the other way round (2026-12-05: the page said
+        // muted, the microphone was live)
+        *track_slot.lock().unwrap() = Some(track.clone());
+        if muted.load(std::sync::atomic::Ordering::Acquire) {
+            track.mute();
+            tracing::info!("rtc: microphone published muted");
+        }
         // at most 30 ms waiting for LiveKit; more is dropped (rtc_audio counts it)
         let (mic_tx, mut mic_rx) = mpsc::channel::<Vec<i16>>(3);
         // stops with this task (an aborted task drops it)
@@ -534,12 +717,18 @@ fn play_voice(play: &Option<mpsc::UnboundedSender<RemoteAudioTrack>>, track: Rem
     }
 }
 
-/// The other member of a direct chat (joined, else invited), whose name the
-/// call page shows.
+/// The other member of a direct chat, whose name the call page shows: the
+/// chat's direct target, else a joined (then invited) member. Only what the
+/// phone has: `members()` asks the server for a member list not loaded yet,
+/// and on a bad connection "Direct call" waited on it with nothing shown
+/// (a hotspot, 2026-12-05).
 async fn rtc_peer(room: &Room) -> Option<OwnedUserId> {
     let own = room.own_user_id().to_owned();
+    if let Some(u) = room.direct_targets().iter().find_map(|t| t.as_user_id().filter(|u| *u != own).map(ToOwned::to_owned)) {
+        return Some(u);
+    }
     for which in [RoomMemberships::JOIN, RoomMemberships::INVITE] {
-        if let Ok(members) = room.members(which).await {
+        if let Ok(members) = room.members_no_sync(which).await {
             if let Some(m) = members.into_iter().find(|m| m.user_id() != own) {
                 return Some(m.user_id().to_owned());
             }
@@ -551,6 +740,7 @@ async fn rtc_peer(room: &Room) -> Option<OwnedUserId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use matrix_rtc_call_sdk::FrameEncryptionDiagnostic;
 
     #[test]
     fn a_ring_only_where_we_start_a_direct_call() {
@@ -573,6 +763,30 @@ mod tests {
         assert_eq!(pick(false, false, &[None, None]), Pick::Unknown, "hidden names say nothing");
         assert_eq!(pick(false, false, &[]), Pick::Unknown);
         assert!(!Pick::Other.native() && Pick::Unknown.native() && Pick::ElementX.native());
+    }
+
+    #[test]
+    fn a_call_starts_once_their_voice_is_heard() {
+        let own = vec!["@me:A".to_owned()];
+        let mut h = Heard::default();
+        assert_eq!(ui_state("connected", h.done()), "connecting", "their membership alone is not the call");
+        h.event(&own, &CallEvent::FrameEncryptionState { member_id: "@me:A".into(), state: FrameEncryptionState::Ok, diagnostic: FrameEncryptionDiagnostic::NotApplicable });
+        h.event(&own, &CallEvent::StreamStarted { member_id: "@her:B".into(), kind: MediaStreamKind::Microphone });
+        assert!(!h.done(), "our own frames decrypting say nothing about hers");
+        h.event(&own, &CallEvent::FrameEncryptionState { member_id: "@her:B".into(), state: FrameEncryptionState::Ok, diagnostic: FrameEncryptionDiagnostic::NotApplicable });
+        assert!(h.done());
+        assert_eq!(ui_state("connected", h.done()), "connected");
+        assert_eq!(ui_state("calling", h.done()), "calling");
+        h.event(&own, &CallEvent::ParticipantLeft { member_id: "@her:B".into(), participant_count: 1 });
+        assert!(!h.done(), "she left");
+    }
+
+    #[test]
+    fn a_status_line_counts_since_the_last() {
+        let before = ReceiveStats { packets_received: 100, total_samples_received: 48_000, ..Default::default() };
+        let now = ReceiveStats { packets_received: 350, total_samples_received: 288_000, concealed_samples: 4_800, concealment_events: 2, ..Default::default() };
+        let line = stats_line(&now, &before);
+        assert!(line.contains("packets=250") && line.contains("played_ms=5000") && line.contains("concealed_ms=100") && line.contains("gaps=2"), "{line}");
     }
 
     #[test]

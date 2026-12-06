@@ -506,6 +506,28 @@ Learned there: Element X sends a *ring* only in a direct chat (marked
 `notification`. Element Call's WebView sends 16-byte media keys
 (matrix-rust-rtc warns, decryption works).
 
+**What the call page says** (2026-12-05, after calls over a hotspot):
+"Calling…" with a ringback tone while it rings at the other end
+(classic calls too): `qml/sounds/ringback.wav`, 425 Hz for 1 s every 5 s
+(the European ringing tone), a QML `SoundEffect` of category "phone", so
+it is call sound on the call's route. Not ngfd's tone generator
+(`indicator`, pattern `ring`): the audio policy mutes that tone stream
+("indtone", group cstone), seen with Do not disturb on (2026-12-05); "Connecting…" from the answer
+until the handshake is done, their voice reaching us
+(`CallEvent::StreamStarted`, microphone) and decrypting
+(`FrameEncryptionState::Ok`), or 5 s of their voice with no word on its
+encryption (an unencrypted room); only then the time. Before, the page
+said "connected" as their membership appeared, two seconds before
+anything could be heard. A dropout (`Interruptions`: our media or theirs
+reconnecting) shows "Reconnecting…" instead of the time. Every 5 s the
+log has one line of what arrived from them (`receive_stats`: packets,
+lost, KB, jitter, ms played, ms concealed, gaps; numbers only), which
+tells "nothing arrives" from "arrives but does not play". "Direct call"
+picks from what the phone has (no member list from the server: on a bad
+connection the tap did nothing, and three taps later the app was
+closed), at most 2 s; the call's SFU connection is closed at its end (a
+dropped one stayed up and reconnected 8 minutes later).
+
 **In Rustrx, 2026-12-04/05** (the app on the same Jolla Phone, Element X
 26.12 on an iPhone; native calls in a direct chat): placed, answered,
 hung up on either side; earpiece, loudspeaker and back (CallRoute's
