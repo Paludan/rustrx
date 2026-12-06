@@ -516,15 +516,21 @@ those parts (Rustrx's source is public, so its offer is met). LiveKit's
 crates are Apache-2.0, libwebrtc BSD-3-Clause. core/deny.toml allows
 AGPL-3.0-only for the matrix-rtc-* crates and rustrx-rtc-backend only. Whether that is acceptable is the author's call.
 
-**Building.** webrtc-sys compiles C++ against the Chromium libc++ shipped
-with LiveKit's libwebrtc: clang 21 or newer, set as the target's C++
-compiler (cargo-zigbuild would hand it zig's, whose libc++ clashes), and
-glib's headers for the target (an SDK target's, glib's directories only:
-the target's whole usr/include ahead of Chromium's libc++ breaks it).
-core/build-aarch64.sh does both (CLANGXX, SAILFISH_SYSROOT); the link
-stays zig's. The library then needs nothing but libc and libm, glibc
-symbols up to 2.35. A clean build fetches LiveKit's libwebrtc for
-linux-arm64 (about 65 MB static) from LiveKit's GitHub releases.
+**Building.** core/build-aarch64.sh: every C++ file of the build
+(webrtc-sys's, the cxx crate's) compiles against the Chromium libc++
+shipped with LiveKit's libwebrtc (`-nostdinc++` and its include folders
+first, the defines of its webrtc.ninja), with clang 21 or newer as the
+target's C++ compiler (CLANGXX; cargo-zigbuild would hand it zig's, whose
+libc++ clashes) and an SDK target as sysroot (SAILFISH_SYSROOT: its whole
+usr/include, glib's lib folder and libpulse.so; the script's header says
+how to copy them out of the SDK's build engine). libwebrtc itself is
+pinned: tag webrtc-a545de4, linux-arm64, downloaded once into
+RUSTRX_CACHE, checked against its sha256 and handed on as
+LK_CUSTOM_WEBRTC, so the build checks what it links and runs offline
+after the first time. The link stays zig's; the library then needs libc,
+libm and libpulse, glibc symbols up to 2.35. The nightly workflow does the
+same for the tests on x86_64 (clang 21 from apt.llvm.org, the x64
+archive by its own sha256).
 
 **Interop, 2026-12-04** (a standalone prototype of the same stack on a
 Jolla Phone, SailfishOS 5.2.0.22, over SSH; a test homeserver with Synapse,
@@ -577,8 +583,8 @@ yet: a classic call picked by "Direct Matrix call".
 
 **Open.** Video; group calls natively (the core joins a group room's
 call as it is, but the page shows a call as a one-to-one one and it was
-tried with two people only, so the pulley's Group call keeps the
-WebView); answering a native call from the stand-in or a
+tried with two people only, so the pulley's "Element group call" keeps
+the WebView); answering a native call from the stand-in or a
 push-woken process without the app; the sticky format (a later SDK);
 Jolla's own call screen through a Telepathy connection manager (above,
 "The phone's own call screen") would suit native calls better than the
