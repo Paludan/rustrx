@@ -1335,7 +1335,7 @@ QString Rustrx::dev(const QString &json)
         out["voip"] = QJsonObject::fromVariantMap(m_voip->status());
     } else if (req.contains("rtc")) {
         // a native call driven from a shell (review 13): "direct" as the
-        // "Direct call" entry places it (the pick first), "answer" joins the
+        // "Direct Matrix call" entry places it (the pick first), "answer" joins the
         // room's call as Answer on its ring does, "mute" with "on", hangup,
         // status
         const QString what = req.value("rtc").toString();
@@ -2532,7 +2532,7 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
                       ev.value("sender_name").toString(), ev.value("ring").toBool(),
                       ev.value("event_id").toString(), ev.value("expires_ms").toInt(), a->key);
     } else if (type == QLatin1String("rtc_pick")) {
-        // the core's pick for "Direct call": the call it asked for, on the
+        // the core's pick for "Direct Matrix call": the call it asked for, on the
         // account it was asked on, unless a call began meanwhile
         const QVariantMap d = m_directCall;
         if (d.value("account").toInt() != a->key || d.value("room_id") != ev.value("room_id")

@@ -3248,12 +3248,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-call-element">
-        <source>Group call (Element Call)</source>
+        <source>Element group call</source>
         <extracomment>a call with everyone in the room through Element Call</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-voip-call">
-        <source>Direct call</source>
+        <source>Direct Matrix call</source>
         <extracomment>a call with the one other person of a direct chat, in whatever their app speaks</extracomment>
         <translation type="unfinished"></translation>
     </message>
