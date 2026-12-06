@@ -3200,6 +3200,16 @@
         <source>Reconnecting…</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-protocol-rtc">
+        <source>MatrixRTC</source>
+        <extracomment>the call page&apos;s line under the name: the protocol of a native call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-protocol-voip">
+        <source>Matrix VoIP</source>
+        <extracomment>the call page&apos;s line under the name: the protocol of a classic call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-voip-elsewhere">
         <source>Answered on another device</source>
         <translation type="unfinished"></translation>
