@@ -521,7 +521,9 @@ Chat:
   between the text around them; inline code too.
 - All chat text is in one colour for readability; names, quotes, links
   and senders' own colours keep theirs.
-- An unread count Rustrx can only estimate shows as "20+".
+- When a busy room's read marker lies further back than Rustrx has
+  loaded, its unread badge says "2+": at least 2, maybe more, instead
+  of a confident but wrong "2".
 - GIFs play with the tap that loads them.
 
 Notifications:
