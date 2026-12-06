@@ -363,7 +363,7 @@ impl Core {
         p
     }
 
-    pub(crate) async fn rtc_call(&'static self, room_id: &str, answer: bool, video: bool) -> Result<()> {
+    pub(crate) async fn rtc_call(&'static self, room_id: &str, answer: bool) -> Result<()> {
         // every early failure ends the page's call too (review 4): it says
         // "Calling…" from the tap on
         let room = match self.room(room_id).await {
@@ -374,9 +374,6 @@ impl Core {
             }
         };
         let (ctl, rx) = mpsc::unbounded_channel();
-        if video {
-            tracing::info!("rtc: video asked; native calls are voice only so far");
-        }
         let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // the new call takes the slot and the old one out of it in one step;
         // it joins once the old one has ended (its leave first)
@@ -461,7 +458,7 @@ impl Core {
         let ms = || t0.elapsed().as_millis() as u64;
         let room_id = room.room_id().to_string();
         let client = room.client();
-        let direct = room.is_direct().await.unwrap_or(false) && room.joined_members_count() <= 2;
+        let direct = crate::serialize::direct_call_room(room).await;
         let peer = rtc_peer(room).await;
         let peer_name = match &peer {
             Some(u) => member_name(room, u).await,

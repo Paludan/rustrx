@@ -642,7 +642,7 @@ ApplicationWindow {
     // Element Call natively in a direct chat (Element X's calls, the mirror
     // of "Direct Matrix call"); a group room's call keeps Element Call's page
     function nativeIn(roomId) {
-        return rustrx.roomInfo(roomId).is_dm === true
+        return rustrx.roomInfo(roomId).direct_call === true
     }
     // Answer on an Element Call ring (its notification), or the room's "in
     // a call" row: a native call (nativeIn), else Element Call's page
