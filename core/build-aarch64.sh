@@ -5,13 +5,23 @@
 # target/aarch64-unknown-linux-gnu/release/librustrx.so
 #
 # Native calls (docs/CALLS.md "Native calls") link LiveKit's prebuilt
-# libwebrtc, whose C++ glue (webrtc-sys) is built against Chromium's own
-# libc++: that takes clang 21 or newer (CLANGXX, default clang++-21, else
-# clang++), and glib's headers for the target, taken from a Sailfish SDK
-# target (SAILFISH_SYSROOT, e.g.
-# ~/SailfishOS/mersdk/targets/SailfishOS-5.1.0.11-aarch64.default). Only
-# glib's directories are handed on: the target's whole usr/include ahead of
-# Chromium's libc++ breaks its headers. The link stays zig's.
+# libwebrtc, whose C++ glue (webrtc-sys, and every other C++ of the build,
+# such as the cxx crate's) is compiled against the libc++ inside that
+# libwebrtc (Chromium's own), with clang 21 or newer (CLANGXX, default
+# clang++-21, else clang++). The archive is downloaded once into
+# RUSTRX_CACHE (default ~/.cache/rustrx), checked against the sha256 below
+# and handed on as LK_CUSTOM_WEBRTC, so the build checks what it links and
+# runs offline after the first time (review 11, 20).
+#
+# SAILFISH_SYSROOT is a Sailfish SDK target's root, the target's whole
+# usr/include (C headers, glib's) and its usr/lib64 with glib-2.0/ and
+# libpulse.so (pulseaudio-devel), e.g.
+# ~/SailfishOS/mersdk/targets/SailfishOS-5.1.0.11-aarch64.default. On a host
+# whose SDK keeps its targets inside the build engine, copy them out from
+# the engine's build shell:
+#   sfdk -c target=SailfishOS-5.1.0.11-aarch64 build-shell sh -c 'cd <target root> &&
+#       tar -chf <a shared folder>/sysroot.tar usr/include usr/lib64/glib-2.0 usr/lib64/libpulse.so*'
+# and unpack that tar as SAILFISH_SYSROOT. The link stays zig's.
 set -eu
 export PATH="$HOME/.cargo/bin:$HOME/sailfish-build/tools/zig:$PATH"
 # lld emits no build-id by default; rpmbuild's debuginfo pass wants one.
@@ -24,10 +34,34 @@ SAILFISH_SYSROOT="${SAILFISH_SYSROOT:-$HOME/SailfishOS/mersdk/targets/SailfishOS
 # the call's sound links libpulse (rtc_audio.rs, libpulse-binding): the
 # target's, from its pulseaudio-devel
 [ -e "$SAILFISH_SYSROOT/usr/lib64/libpulse.so" ] || { echo "no libpulse.so in SAILFISH_SYSROOT=$SAILFISH_SYSROOT/usr/lib64 (the target's pulseaudio-devel)" >&2; exit 1; }
+# LiveKit's libwebrtc for aarch64, pinned: the tag webrtc-sys-build names
+# and the archive's sha256 (verified 2026-12-06)
+WEBRTC_TAG=webrtc-a545de4
+WEBRTC_SHA256=e87dff71422c5cb1470f6cf00ecc4ad6964e746c5039831b7206b946b5d13c5f
+cache="${RUSTRX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/rustrx}/$WEBRTC_TAG"
+zip="$cache/webrtc-linux-arm64-release.zip"
+if [ ! -f "$cache/linux-arm64-release/webrtc.ninja" ]; then
+    mkdir -p "$cache"
+    if [ ! -f "$zip" ]; then
+        curl -fL -o "$zip.part" "https://github.com/livekit/rust-sdks/releases/download/$WEBRTC_TAG/webrtc-linux-arm64-release.zip"
+        mv "$zip.part" "$zip"
+    fi
+    echo "$WEBRTC_SHA256  $zip" | sha256sum -c - >/dev/null || { echo "libwebrtc archive: wrong sha256, removed: $zip" >&2; rm -f "$zip"; exit 1; }
+    rm -rf "$cache/linux-arm64-release"
+    (cd "$cache" && unzip -q "$zip")
+fi
+export LK_CUSTOM_WEBRTC="$cache/linux-arm64-release"
+lc="$LK_CUSTOM_WEBRTC/include"
+
 # cargo-zigbuild sets the target's C++ compiler to zig's; webrtc-sys needs
-# clang's, and checks CXX's version before it builds
+# clang's, and checks CXX's version before it builds. Every C++ file of the
+# build compiles against libwebrtc's libc++ (its headers first, the target's
+# C headers from the sysroot), with the defines of its webrtc.ninja
 export CXX="$CLANGXX" CXX_aarch64_unknown_linux_gnu="$CLANGXX"
-export CXXFLAGS_aarch64_unknown_linux_gnu="--target=aarch64-linux-gnu"
+export CXXFLAGS_aarch64_unknown_linux_gnu="--target=aarch64-linux-gnu --sysroot=$SAILFISH_SYSROOT -nostdinc++ \
+-isystem $lc/third_party/libc++/src/include -isystem $lc/third_party/libc++abi/src/include \
+-isystem $lc/buildtools/third_party/libc++ -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE \
+-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS -D_LIBCPP_INSTRUMENTED_WITH_ASAN=0"
 pc="$(pwd)/target/glib-pc"
 mkdir -p "$pc"
 inc="$SAILFISH_SYSROOT/usr/include"
