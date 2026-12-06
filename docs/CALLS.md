@@ -445,7 +445,10 @@ native call needs neither.
   A hang up while joining leaves as soon as the membership is out, so the
   other side stops ringing; a mute meanwhile is kept, and the microphone
   is published muted. A quit leaves a running call within 2 s; a crash
-  leaves it by the dead man's switch.
+  leaves it by the dead man's switch. One call at all: a classic invite
+  during a native call is answered busy (`user_busy`, as a second classic
+  call is), and a native call is not started while a classic one runs or
+  a native one runs in another room or on another account.
 - The sound is the call's own (`rtc_audio.rs`): libpulse opened at run
   time, a playback stream that mixes every remote voice through a short
   adaptive queue and a microphone stream, both `media.role=phone` (the

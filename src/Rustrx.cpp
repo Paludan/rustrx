@@ -329,6 +329,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_rtc = new NativeCall(this);
     connect(m_rtc, &NativeCall::command, this, [this](const QVariantMap &cmd) { commandTo(m_rtcKey, cmd); });
     connect(m_rtc, &NativeCall::changed, this, &Rustrx::standInLeaveForPush);
+    // a classic invite during a native call is answered busy
+    connect(m_rtc, &NativeCall::changed, m_voip, [this] { m_voip->setOtherCall(m_rtc->state() != QLatin1String("idle")); });
     connect(m_rtc, &NativeCall::audioNeeded, m_callRoute, &CallRoute::setActive);
     connect(m_rtc, &NativeCall::speakerChanged, m_callRoute, &CallRoute::setSpeaker);
     connect(m_rtc, &NativeCall::farAudioStarted, m_callRoute, [this] {
@@ -584,9 +586,15 @@ void Rustrx::declineAccountCall(const QString &account, const QString &roomId, c
 
 void Rustrx::startNativeCall(const QString &roomId, const QString &peerName, bool answer)
 {
-    // one call at a time: a classic one running keeps the line
+    // one call at a time: a classic one running keeps the line, and so does
+    // a native one in another room or on another account (the same one again
+    // is the core's to replace)
     if (m_voip->state() != QLatin1String("idle")) {
         qInfo() << "rtc: a classic call runs, native call not started";
+        return;
+    }
+    if (m_rtc->state() != QLatin1String("idle") && (m_rtc->roomId() != roomId || m_rtcKey != m_cur->key)) {
+        qInfo() << "rtc: a native call runs elsewhere, native call not started";
         return;
     }
     m_rtcKey = m_cur->key;

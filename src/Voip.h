@@ -120,9 +120,9 @@ public:
     QObject *localVideo() const;
     VideoFrames *remoteFrames() const { return m_remoteFrames; }
     VideoFrames *localFrames() const { return m_localFrames; }
+    bool native() const { return false; }
     // the last call ended as "answered_elsewhere" because another device of
     // ours declined it (a reject or hangup), not answered it: a missed call
-    bool native() const { return false; }
     Q_INVOKABLE bool declinedElsewhere() const { return m_declinedElsewhere; }
 
     void setOwnUserId(const QString &id) { m_ownUserId = id; }
@@ -159,6 +159,9 @@ public:
     // only relay (TURN) candidates: the peer sees the server's address,
     // never this phone's; with no relay to be had the call ends
     void setRelayOnly(bool on) { m_relayOnly = on; }
+    // another call runs (a native one, NativeCall.h): an invite meanwhile is
+    // answered busy, as one during a classic call is
+    void setOtherCall(bool on) { m_otherCall = on; }
     // tests: the lifetime our next invites carry (Keys::kVoipInviteLifetimeMs)
     void setInviteLifetime(int ms) { m_inviteLifetime = ms; }
     // held from ringing or calling until the call ends (not owned)
@@ -334,6 +337,7 @@ private:
     qint64 m_connectedAt = 0;
     QString m_endReason;
     bool m_declinedElsewhere = false;
+    bool m_otherCall = false;
     bool m_quiet = false;
     // video
     bool m_video = false;
