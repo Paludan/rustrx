@@ -34,14 +34,24 @@ Row {
         width: (choice.width - choice.spacing) / 2
         //% "Headset"
         text: qsTrId("rustrx-bt-voip-mic-headset")
-        highlighted: !!choice.device && choice.device.headsetMic
+        // Silica's button lights only while pressed: the choice in the
+        // highlight colour, on the highlight background
+        readonly property bool chosen: !!choice.device && choice.device.headsetMic
+        color: chosen ? Theme.highlightColor : Theme.primaryColor
+        backgroundColor: chosen ? Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint)
         onClicked: choice.route.setMic(choice.device.key, true)
     }
     Button {
         width: (choice.width - choice.spacing) / 2
         //% "Phone"
         text: qsTrId("rustrx-bt-voip-mic-phone")
-        highlighted: !!choice.device && !choice.device.headsetMic
+        // Silica's button lights only while pressed: the choice in the
+        // highlight colour, on the highlight background
+        readonly property bool chosen: !!choice.device && !choice.device.headsetMic
+        color: chosen ? Theme.highlightColor : Theme.primaryColor
+        backgroundColor: chosen ? Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint)
         onClicked: choice.route.setMic(choice.device.key, false)
     }
 }

@@ -467,8 +467,10 @@ Page {
                 visible: page.accessories
                 width: Theme.itemSizeLarge
                 height: width
-                icon.source: page.heardOn === "speaker" ? "image://theme/icon-m-speaker-on"
-                           : page.heardOn === "phone" ? "image://theme/icon-m-phone" : page.deviceIcon(page.onDevice)
+                // on the phone the speaker toggle beside it shows the
+                // loudspeaker (2026-12-06: two loudspeaker icons side by side)
+                icon.source: !page.onDevice ? "image://theme/icon-m-phone"
+                           : page.call.speaker ? "image://theme/icon-m-speaker-on" : page.deviceIcon(page.onDevice)
                 highlighted: page.picking
                 onClicked: page.picking = !page.picking
             }
