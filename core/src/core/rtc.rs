@@ -38,6 +38,9 @@ use super::rtc_backend::SdkMatrixBackend;
 /// out before the room closes (a leave after that has lost the room's format
 /// and would go out as a sticky event; seen 2026-12-04, a declined ring).
 const LIBRARY_LEAVE_MS: u64 = 3_000;
+/// How long a hang up while joining waits for the membership to get out,
+/// to leave it at once; past that the library's delayed leave ends it.
+const JOIN_LEAVE_MS: u64 = 5_000;
 /// How long a hang up waits for the call to be over before it lets go.
 const HANGUP_WAIT_MS: u64 = 10_000;
 /// How long PulseAudio may take to open the call's streams.
@@ -359,7 +362,15 @@ impl Core {
     }
 
     pub(crate) async fn rtc_call(&'static self, room_id: &str, answer: bool, video: bool) -> Result<()> {
-        let room = self.room(room_id).await?;
+        // every early failure ends the page's call too (review 4): it says
+        // "Calling…" from the tap on
+        let room = match self.room(room_id).await {
+            Ok(room) => room,
+            Err(e) => {
+                self.emit(json!({"ev": "rtc", "room_id": room_id, "state": "ended", "reason": "failed"}));
+                return Err(e);
+            }
+        };
         let (ctl, rx) = mpsc::unbounded_channel();
         if video {
             tracing::info!("rtc: video asked; native calls are voice only so far");
@@ -473,10 +484,12 @@ impl Core {
         tracing::info!(direct, answer, "rtc: joining");
 
         // joining: the membership, then the SFU's token and connection. A
-        // hang up meanwhile stops here; a membership already sent then ends
-        // by the library's delayed leave
+        // hang up meanwhile leaves as soon as the membership is out, so the
+        // other side stops ringing at once (review 4; before, it rang until
+        // the library's delayed leave); one that never gets out ends by
+        // that delayed leave
         let backend = Arc::new(SdkMatrixBackend::new(client));
-        let join = async {
+        let enter = async {
             let rtc = RtcClient::new(backend.clone());
             let rtc_room = rtc
                 .room(room_id.clone(), RoomOptions { format: MembershipFormat::RoomState })
@@ -487,47 +500,57 @@ impl Core {
             let mut join = JoinOptions { slot_id: "m.call#room".to_owned(), ..JoinOptions::application("m.call".to_owned()) };
             join.transport = JoinTransport::Advertised;
             let intent = CallIntent::Audio;
-            let call = Arc::new(
-                rtc_room
-                    .join_call(CallJoinOptions { join, kind: call_kind(answer, direct, intent), reactions: None, intent: Some(intent) })
-                    .await
-                    .map_err(|e| anyhow::anyhow!("join: {e}"))?,
-            );
+            let call = rtc_room
+                .join_call(CallJoinOptions { join, kind: call_kind(answer, direct, intent), reactions: None, intent: Some(intent) })
+                .await
+                .map_err(|e| anyhow::anyhow!("join: {e}"))?;
             tracing::info!(ms = ms(), "rtc: membership sent");
-            let backend: Arc<dyn MatrixBackend> = backend.clone();
-            let options = LiveKitAttachOptions {
-                http: None,
-                auto_subscribe: true,
-                stability: Default::default(),
-                own_reconnect_budget: None,
-                sfu_fallback: false,
-                allow_livekit_get_token: false,
-            };
-            match attach_livekit(&call, backend, options).await {
-                // the attachment lives as long as the call: its engine runs
-                // the connections (dropped, nothing connects to the SFU) and
-                // its key bridge installs the media keys
-                Ok(mut a @ LiveKitAttachment { media: MediaAttachment { own_connection: Some(_), .. }, .. }) => {
-                    let c = a.media.own_connection.take().expect("matched above");
-                    Ok((rtc, rtc_room, call, c, a))
+            anyhow::Ok((rtc, rtc_room, call))
+        };
+        tokio::pin!(enter);
+        let (_rtc, _rtc_room, call) = tokio::select! {
+            entered = &mut enter => entered?,
+            _ = wait_hangup(&mut ctl, &muted) => {
+                tracing::info!(ms = ms(), "rtc: hung up while joining");
+                if let Ok(Ok((_rtc, _rtc_room, call))) = tokio::time::timeout(Duration::from_millis(JOIN_LEAVE_MS), enter).await {
+                    leave_now(&call).await;
                 }
-                other => {
-                    let why = match other {
-                        Err(e) => format!("attach: {e}"),
-                        Ok(_) => "the call publishes on no LiveKit focus".to_owned(),
-                    };
-                    if let Ok(c) = Arc::try_unwrap(call) {
-                        let _ = c.leave(Default::default()).await;
-                    }
-                    Err(anyhow::anyhow!(why))
-                }
+                return Ok(());
             }
         };
-        let (_rtc, _rtc_room, call, connection, mut attachment) = tokio::select! {
-            joined = join => joined?,
-            _ = wait_hangup(&mut ctl) => {
+        let options = LiveKitAttachOptions {
+            http: None,
+            auto_subscribe: true,
+            stability: Default::default(),
+            own_reconnect_budget: None,
+            sfu_fallback: false,
+            allow_livekit_get_token: false,
+        };
+        let backend_dyn: Arc<dyn MatrixBackend> = backend.clone();
+        let attached = tokio::select! {
+            a = attach_livekit(&call, backend_dyn, options) => Some(a),
+            _ = wait_hangup(&mut ctl, &muted) => None,
+        };
+        let (connection, mut attachment) = match attached {
+            None => {
                 tracing::info!(ms = ms(), "rtc: hung up while joining");
+                leave_now(&call).await;
                 return Ok(());
+            }
+            // the attachment lives as long as the call: its engine runs the
+            // connections (dropped, nothing connects to the SFU) and its key
+            // bridge installs the media keys
+            Some(Ok(mut a @ LiveKitAttachment { media: MediaAttachment { own_connection: Some(_), .. }, .. })) => {
+                let c = a.media.own_connection.take().expect("matched above");
+                (c, a)
+            }
+            Some(other) => {
+                let why = match other {
+                    Err(e) => format!("attach: {e}"),
+                    Ok(_) => "the call publishes on no LiveKit focus".to_owned(),
+                };
+                leave_now(&call).await;
+                return Err(anyhow::anyhow!(why));
             }
         };
         tracing::info!(ms = ms(), "rtc: media attached");
@@ -646,14 +669,9 @@ impl Core {
         // (2026-12-05: the other side's hang up showed 3 s late)
         emit("ended", json!({"reason": reason}));
         if hung_up && !matches!(call.status(), CallStatus::Ended { .. }) {
-            match Arc::try_unwrap(call) {
-                Ok(c) => {
-                    if let Err(e) = c.leave(Default::default()).await {
-                        tracing::warn!("rtc: leave failed: {e}");
-                    }
-                }
-                Err(c) => drop(c),
-            }
+            // by reference: a second holder of the call skipped the leave
+            // when it had to be taken out of an Arc first
+            leave_now(&call).await;
         } else {
             // the library leaves by itself; the call stays until that is out
             tokio::time::sleep(Duration::from_millis(LIBRARY_LEAVE_MS)).await;
@@ -687,6 +705,16 @@ impl Core {
         // WebRTC, as they come; a queue there only added delay (1 s at most)
         let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 0);
         let track = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
+        // a mute tapped before the microphone was in the call (while it rang
+        // or joined) holds before it is published, so no frame goes out
+        // live (review 3; 2026-12-05: the page said muted, the microphone
+        // was live): the slot first, then the flag, as the mute's side does
+        // the other way round
+        *track_slot.lock().unwrap() = Some(track.clone());
+        let muted_now = muted.load(std::sync::atomic::Ordering::Acquire);
+        if muted_now {
+            track.mute();
+        }
         let published = session
             .room()
             .local_participant()
@@ -695,16 +723,7 @@ impl Core {
         if let Err(e) = published {
             tracing::warn!("rtc: publishing the microphone failed: {e}");
         } else {
-            tracing::info!(ms = ms(), "rtc: microphone published");
-        }
-        // a mute tapped before the microphone was in the call (while it rang)
-        // holds from its first frame: the slot first, then the flag, as the
-        // mute's side does the other way round (2026-12-05: the page said
-        // muted, the microphone was live)
-        *track_slot.lock().unwrap() = Some(track.clone());
-        if muted.load(std::sync::atomic::Ordering::Acquire) {
-            track.mute();
-            tracing::info!("rtc: microphone published muted");
+            tracing::info!(ms = ms(), muted = muted_now, "rtc: microphone published");
         }
         // at most 30 ms waiting for LiveKit; more is dropped (rtc_audio counts it)
         let (mic_tx, mut mic_rx) = mpsc::channel::<Vec<i16>>(3);
@@ -770,12 +789,21 @@ impl Core {
 }
 
 /// Waits for a hang up (or the call's handle gone); a mute meanwhile is
-/// dropped, there is nothing to mute yet.
-async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>) {
+/// kept in `muted`.
+async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>, muted: &std::sync::atomic::AtomicBool) {
     while let Some(c) = ctl.recv().await {
-        if matches!(c, Ctl::Hangup) {
-            return;
+        match c {
+            Ctl::Hangup => return,
+            // kept for the microphone, which is published muted then (review 3)
+            Ctl::Mute(on) => muted.store(on, std::sync::atomic::Ordering::Release),
         }
+    }
+}
+
+/// Leaves a call now, so the other side stops ringing at once.
+async fn leave_now<B: MatrixBackend + 'static>(call: &matrix_rtc_call::RtcCall<B>) {
+    if let Err(e) = call.leave(Default::default()).await {
+        tracing::warn!("rtc: leave failed: {e}");
     }
 }
 
@@ -935,6 +963,22 @@ mod tests {
         assert!(!walk(&[ev("m.call.invite", "@me:here", now - day)]), "our own classic call says nothing of theirs");
         assert!(!walk(&[ev("m.call.hangup", "@peer:other.example", now - day)]));
         assert!(!walk(&[]), "no history: native");
+    }
+
+    /// Mutes tapped while the call joins are kept, the last one counts, and
+    /// the microphone is then published muted (review 3). Planted-bug: the
+    /// join's wait drops them (the page said muted, the microphone was live).
+    #[test]
+    fn a_mute_while_joining_is_kept() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let muted = std::sync::atomic::AtomicBool::new(false);
+        for c in [Ctl::Mute(true), Ctl::Mute(false), Ctl::Mute(true), Ctl::Hangup] {
+            tx.send(c).ok();
+        }
+        rt.block_on(wait_hangup(&mut rx, &muted));
+        assert!(muted.load(std::sync::atomic::Ordering::Acquire));
+        assert!(rx.try_recv().is_err(), "it returned at the hang up");
     }
 
     /// Our own membership left behind is no running call (review 1).

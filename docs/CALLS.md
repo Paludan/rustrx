@@ -436,7 +436,16 @@ native call needs neither.
   unanswered, the other side left) is kept a few seconds until the
   library's own leave is out: dropped at once, it closed the room under
   the leave, which then went out in the wrong (sticky) format and the
-  membership stayed until the dead man's switch.
+  membership stayed until the dead man's switch. One native call at a
+  time: the slot holds it with a serial number, a new call takes the
+  slot and the old call out of it in one step and joins once the old one
+  has left, and a call that ended by itself frees only its own slot (no
+  stray "ended" for an old room). Every end reaches the page at once:
+  a hang up, the other side's end, a failure before the join (`failed`).
+  A hang up while joining leaves as soon as the membership is out, so the
+  other side stops ringing; a mute meanwhile is kept, and the microphone
+  is published muted. A quit leaves a running call within 2 s; a crash
+  leaves it by the dead man's switch.
 - The sound is the call's own (`rtc_audio.rs`): libpulse opened at run
   time, a playback stream that mixes every remote voice through a short
   adaptive queue and a microphone stream, both `media.role=phone` (the

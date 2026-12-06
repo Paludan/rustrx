@@ -1056,6 +1056,11 @@ impl Core {
             // while the client can still send: no share left live with
             // nobody sending (location.rs)
             self.live_location_end_all().await;
+            // and a native call left, at most RTC_SHUTDOWN of the quit
+            // (review 4); one not left by then ends by its delayed leave
+            if tokio::time::timeout(RTC_SHUTDOWN, self.rtc_hangup()).await.is_err() {
+                tracing::warn!("shutdown: the native call did not end in time");
+            }
             self.hold_event_caches().await;
             let teardown = self.state.lock().await.take_login();
             // the tokens as they are now: a refresh that ended while this
