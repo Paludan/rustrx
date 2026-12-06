@@ -370,7 +370,14 @@ Page {
         PageButton {
             //% "Call again"
             text: qsTrId("rustrx-bt-voip-again")
+            // the same kind of call again: a native one stays native
+            // (2026-12-06: it went out as a classic call, which the native
+            // side never saw)
             onClicked: {
+                if (page.call.native) {
+                    app.startNativeCall(page.lastRoomId, page.lastPeerName, false)
+                    return
+                }
                 var info = rustrx.roomInfo(page.lastRoomId)
                 if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user, page.lastCamera)
             }
