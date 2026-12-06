@@ -448,7 +448,10 @@ native call needs neither.
   leaves it by the dead man's switch. One call at all: a classic invite
   during a native call is answered busy (`user_busy`, as a second classic
   call is), and a native call is not started while a classic one runs or
-  a native one runs in another room or on another account.
+  a native one runs in another room or on another account. Over the lock
+  screen, Answer on an Element Call ring in a direct chat keeps the call
+  window and shows the native call in it (`CallWindow.call`); the app's
+  own call page waits behind the lock.
 - The sound is the call's own (`rtc_audio.rs`): libpulse opened at run
   time, a playback stream that mixes every remote voice through a short
   adaptive queue and a microphone stream, both `media.role=phone` (the
