@@ -3,30 +3,37 @@
 //! others' voices out of it, through PulseAudio, with WebRTC's own echo
 //! canceller between the two.
 //!
-//! libpulse is opened at run time (`libloading`), so the cross-build links no
-//! PulseAudio and a phone without it fails the call's sound, not the library.
-//! Both streams carry `media.role=phone`: the audio policy then puts them in
-//! the aliencall group (rpm/harbour-rustrx-xpolicy.conf), as the classic
-//! calls' streams (Voip.cpp), and CallRoute's earpiece or loudspeaker holds
-//! for them too, and CallRoute moves them to the low-latency output as it
-//! does a classic call's (callStream). Their client name, "Rustrx native
-//! call", tells them apart in PulseAudio's lists.
+//! libpulse through its Rust binding (libpulse-binding), linked as the app
+//! links it. Both streams carry `media.role=phone`: the audio policy then
+//! puts them in the aliencall group (rpm/harbour-rustrx-xpolicy.conf), as
+//! the classic calls' streams (Voip.cpp), CallRoute's earpiece or
+//! loudspeaker holds for them too, and CallRoute moves them to the
+//! low-latency output as it does a classic call's (callStream). Their
+//! client name, "Rustrx native call", tells them apart in PulseAudio's lists.
 //!
-//! The playback stream sets the pace: each time PulseAudio asks for sound,
-//! 10 ms of every remote voice are mixed (silence where one has none), shown
-//! to the echo canceller as what the loudspeaker plays, and written. The
-//! microphone comes in 10 ms at a time, goes through the echo canceller and
-//! on to the call's audio source on the tokio side.
+//! One thread of the call's runs a plain PulseAudio mainloop and both
+//! streams (review 7: no process-global callback pointer, no thread per
+//! voice): it waits at most POLL_MS for PulseAudio, then writes and reads
+//! what the streams have room or data for. The playback stream sets the
+//! pace: each time it has room, 10 ms of every remote voice are mixed
+//! (silence where one has none), shown to the echo canceller as what the
+//! loudspeaker plays, and written. The microphone comes in 10 ms at a time,
+//! goes through the echo canceller and on to the call's audio source on the
+//! tokio side. Everything of PulseAudio lives and dies on that thread.
 
 use std::collections::{HashMap, VecDeque};
-use std::ffi::{c_char, c_int, c_void, CString};
-use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 
-use anyhow::{bail, Context, Result};
-use libloading::Library;
+use anyhow::{bail, Context as _, Result};
+use libpulse_binding::context::{Context, FlagSet as ContextFlags, State as ContextState};
+use libpulse_binding::def::BufferAttr;
+use libpulse_binding::mainloop::standard::Mainloop;
+use libpulse_binding::proplist::Proplist;
+use libpulse_binding::sample::{Format, Spec};
+use libpulse_binding::stream::{FlagSet as StreamFlags, PeekResult, SeekMode, State as StreamState, Stream};
+use libpulse_binding::time::MicroSeconds;
 use livekit::webrtc::native::apm::AudioProcessingModule;
 
 /// The call's sound format, as LiveKit's: 48 kHz, mono, 10 ms frames.
@@ -47,281 +54,9 @@ const VOICE_WINDOW: u32 = 100;
 const ECHO_DELAY_MS: i32 = 50;
 /// How often the sound's figures go to the log (in 10 ms frames: 10 s).
 const STATS_FRAMES: u32 = 1000;
-
-// --- libpulse, the part of its C API used here ---
-
-#[repr(C)]
-struct SampleSpec {
-    format: c_int,
-    rate: u32,
-    channels: u8,
-}
-
-#[repr(C)]
-struct BufferAttr {
-    maxlength: u32,
-    tlength: u32,
-    prebuf: u32,
-    minreq: u32,
-    fragsize: u32,
-}
-
-const PA_SAMPLE_S16LE: c_int = 3;
-const PA_CONTEXT_READY: c_int = 4;
-const PA_CONTEXT_FAILED: c_int = 5;
-const PA_CONTEXT_TERMINATED: c_int = 6;
-const PA_STREAM_READY: c_int = 2;
-const PA_STREAM_FAILED: c_int = 3;
-const PA_STREAM_TERMINATED: c_int = 4;
-const PA_STREAM_ADJUST_LATENCY: c_int = 0x2000;
-const PA_SEEK_RELATIVE: c_int = 0;
-
-type Ptr = *mut c_void;
-type NotifyCb = unsafe extern "C" fn(Ptr, Ptr);
-type RequestCb = unsafe extern "C" fn(Ptr, usize, Ptr);
-
-/// The libpulse functions, looked up once per call.
-struct Pulse {
-    _lib: Library,
-    mainloop_new: unsafe extern "C" fn() -> Ptr,
-    mainloop_start: unsafe extern "C" fn(Ptr) -> c_int,
-    mainloop_stop: unsafe extern "C" fn(Ptr),
-    mainloop_free: unsafe extern "C" fn(Ptr),
-    mainloop_lock: unsafe extern "C" fn(Ptr),
-    mainloop_unlock: unsafe extern "C" fn(Ptr),
-    mainloop_wait: unsafe extern "C" fn(Ptr),
-    mainloop_signal: unsafe extern "C" fn(Ptr, c_int),
-    mainloop_get_api: unsafe extern "C" fn(Ptr) -> Ptr,
-    proplist_new: unsafe extern "C" fn() -> Ptr,
-    proplist_sets: unsafe extern "C" fn(Ptr, *const c_char, *const c_char) -> c_int,
-    proplist_free: unsafe extern "C" fn(Ptr),
-    context_new_with_proplist: unsafe extern "C" fn(Ptr, *const c_char, Ptr) -> Ptr,
-    context_set_state_callback: unsafe extern "C" fn(Ptr, NotifyCb, Ptr),
-    context_connect: unsafe extern "C" fn(Ptr, *const c_char, c_int, Ptr) -> c_int,
-    context_get_state: unsafe extern "C" fn(Ptr) -> c_int,
-    context_disconnect: unsafe extern "C" fn(Ptr),
-    context_unref: unsafe extern "C" fn(Ptr),
-    stream_new_with_proplist: unsafe extern "C" fn(Ptr, *const c_char, *const SampleSpec, Ptr, Ptr) -> Ptr,
-    stream_set_state_callback: unsafe extern "C" fn(Ptr, NotifyCb, Ptr),
-    stream_set_read_callback: unsafe extern "C" fn(Ptr, RequestCb, Ptr),
-    stream_set_write_callback: unsafe extern "C" fn(Ptr, RequestCb, Ptr),
-    stream_connect_record: unsafe extern "C" fn(Ptr, *const c_char, *const BufferAttr, c_int) -> c_int,
-    stream_connect_playback: unsafe extern "C" fn(Ptr, *const c_char, *const BufferAttr, c_int, Ptr, Ptr) -> c_int,
-    stream_get_state: unsafe extern "C" fn(Ptr) -> c_int,
-    stream_readable_size: unsafe extern "C" fn(Ptr) -> usize,
-    stream_writable_size: unsafe extern "C" fn(Ptr) -> usize,
-    stream_peek: unsafe extern "C" fn(Ptr, *mut *const c_void, *mut usize) -> c_int,
-    stream_drop: unsafe extern "C" fn(Ptr) -> c_int,
-    stream_write: unsafe extern "C" fn(Ptr, *const c_void, usize, Ptr, i64, c_int) -> c_int,
-    stream_disconnect: unsafe extern "C" fn(Ptr) -> c_int,
-    stream_unref: unsafe extern "C" fn(Ptr),
-}
-
-macro_rules! sym {
-    ($lib:expr, $name:literal) => {
-        *$lib.get(concat!($name, "\0").as_bytes()).context(concat!("libpulse has no ", $name))?
-    };
-}
-
-impl Pulse {
-    fn open() -> Result<Self> {
-        // SAFETY: libpulse's documented C API, with the signatures above.
-        unsafe {
-            let lib = Library::new("libpulse.so.0").context("opening libpulse.so.0")?;
-            Ok(Self {
-                mainloop_new: sym!(lib, "pa_threaded_mainloop_new"),
-                mainloop_start: sym!(lib, "pa_threaded_mainloop_start"),
-                mainloop_stop: sym!(lib, "pa_threaded_mainloop_stop"),
-                mainloop_free: sym!(lib, "pa_threaded_mainloop_free"),
-                mainloop_lock: sym!(lib, "pa_threaded_mainloop_lock"),
-                mainloop_unlock: sym!(lib, "pa_threaded_mainloop_unlock"),
-                mainloop_wait: sym!(lib, "pa_threaded_mainloop_wait"),
-                mainloop_signal: sym!(lib, "pa_threaded_mainloop_signal"),
-                mainloop_get_api: sym!(lib, "pa_threaded_mainloop_get_api"),
-                proplist_new: sym!(lib, "pa_proplist_new"),
-                proplist_sets: sym!(lib, "pa_proplist_sets"),
-                proplist_free: sym!(lib, "pa_proplist_free"),
-                context_new_with_proplist: sym!(lib, "pa_context_new_with_proplist"),
-                context_set_state_callback: sym!(lib, "pa_context_set_state_callback"),
-                context_connect: sym!(lib, "pa_context_connect"),
-                context_get_state: sym!(lib, "pa_context_get_state"),
-                context_disconnect: sym!(lib, "pa_context_disconnect"),
-                context_unref: sym!(lib, "pa_context_unref"),
-                stream_new_with_proplist: sym!(lib, "pa_stream_new_with_proplist"),
-                stream_set_state_callback: sym!(lib, "pa_stream_set_state_callback"),
-                stream_set_read_callback: sym!(lib, "pa_stream_set_read_callback"),
-                stream_set_write_callback: sym!(lib, "pa_stream_set_write_callback"),
-                stream_connect_record: sym!(lib, "pa_stream_connect_record"),
-                stream_connect_playback: sym!(lib, "pa_stream_connect_playback"),
-                stream_get_state: sym!(lib, "pa_stream_get_state"),
-                stream_readable_size: sym!(lib, "pa_stream_readable_size"),
-                stream_writable_size: sym!(lib, "pa_stream_writable_size"),
-                stream_peek: sym!(lib, "pa_stream_peek"),
-                stream_drop: sym!(lib, "pa_stream_drop"),
-                stream_write: sym!(lib, "pa_stream_write"),
-                stream_disconnect: sym!(lib, "pa_stream_disconnect"),
-                stream_unref: sym!(lib, "pa_stream_unref"),
-                _lib: lib,
-            })
-        }
-    }
-}
-
-/// What the callbacks need to wake the threads waiting on the mainloop:
-/// given to libpulse as each callback's userdata, boxed in its Conn.
-struct Waker {
-    signal: unsafe extern "C" fn(Ptr, c_int),
-    ml: Ptr,
-}
-
-/// Every libpulse callback only wakes the threads waiting on the mainloop;
-/// they look at the state themselves.
-unsafe extern "C" fn wake(_obj: Ptr, waker: Ptr) {
-    // SAFETY: `waker` is the Conn's boxed Waker, registered with every
-    // callback and dropped only after the streams and the context.
-    let w = &*(waker as *const Waker);
-    (w.signal)(w.ml, 0);
-}
-unsafe extern "C" fn wake_request(obj: Ptr, _n: usize, waker: Ptr) {
-    wake(obj, waker)
-}
-
-/// The mainloop and context, plus the two streams.
-struct Conn {
-    pa: Pulse,
-    ml: Ptr,
-    ctx: Ptr,
-    rec: Ptr,
-    play: Ptr,
-    waker: Box<Waker>,
-}
-// SAFETY: libpulse's threaded mainloop objects are used only under its lock.
-unsafe impl Send for Conn {}
-unsafe impl Sync for Conn {}
-
-impl Conn {
-    fn open() -> Result<Self> {
-        let pa = Pulse::open()?;
-        // SAFETY: the libpulse calls follow its threaded-mainloop rules: setup
-        // under the lock, waits only with the lock held.
-        unsafe {
-            let ml = (pa.mainloop_new)();
-            if ml.is_null() {
-                bail!("pa_threaded_mainloop_new failed");
-            }
-            let waker = Box::new(Waker { signal: pa.mainloop_signal, ml });
-            let mut conn = Conn { pa, ml, ctx: ptr::null_mut(), rec: ptr::null_mut(), play: ptr::null_mut(), waker };
-            let user = &*conn.waker as *const Waker as Ptr;
-            let pa = &conn.pa;
-            let props = (pa.proplist_new)();
-            let set = |k: &str, v: &str| {
-                let (k, v) = (CString::new(k).unwrap(), CString::new(v).unwrap());
-                (pa.proplist_sets)(props, k.as_ptr(), v.as_ptr());
-            };
-            // a native call's streams in PulseAudio's lists
-            set("application.name", "Rustrx native call");
-            set("media.role", "phone");
-            let name = CString::new("Rustrx call").unwrap();
-            conn.ctx = (pa.context_new_with_proplist)((pa.mainloop_get_api)(ml), name.as_ptr(), props);
-            if conn.ctx.is_null() {
-                (pa.proplist_free)(props);
-                bail!("pa_context_new failed");
-            }
-            (pa.context_set_state_callback)(conn.ctx, wake, user);
-            (pa.mainloop_lock)(ml);
-            let started = (pa.mainloop_start)(ml) >= 0 && (pa.context_connect)(conn.ctx, ptr::null(), 0, ptr::null_mut()) >= 0;
-            let ready = started && conn.wait_until(|c| (c.pa.context_get_state)(c.ctx), PA_CONTEXT_READY, &[PA_CONTEXT_FAILED, PA_CONTEXT_TERMINATED]);
-            if !ready {
-                (pa.mainloop_unlock)(ml);
-                (pa.proplist_free)(props);
-                bail!("PulseAudio did not take the connection");
-            }
-            let spec = SampleSpec { format: PA_SAMPLE_S16LE, rate: RATE, channels: 1 };
-            let bytes = |ms: u32| RATE / 1000 * ms * 2;
-            let stream = |label: &str| {
-                let label = CString::new(label).unwrap();
-                let s = (pa.stream_new_with_proplist)(conn.ctx, label.as_ptr(), &spec, ptr::null_mut(), props);
-                (pa.stream_set_state_callback)(s, wake, user);
-                s
-            };
-            conn.rec = stream("Rustrx call microphone");
-            conn.play = stream("Rustrx call");
-            (pa.proplist_free)(props);
-            if conn.rec.is_null() || conn.play.is_null() {
-                (pa.mainloop_unlock)(ml);
-                bail!("pa_stream_new failed");
-            }
-            (pa.stream_set_read_callback)(conn.rec, wake_request, user);
-            (pa.stream_set_write_callback)(conn.play, wake_request, user);
-            let rec_attr = BufferAttr { maxlength: u32::MAX, tlength: u32::MAX, prebuf: u32::MAX, minreq: u32::MAX, fragsize: bytes(10) };
-            let play_attr = BufferAttr { maxlength: u32::MAX, tlength: bytes(40), prebuf: bytes(10), minreq: bytes(10), fragsize: u32::MAX };
-            let connected = (pa.stream_connect_record)(conn.rec, ptr::null(), &rec_attr, PA_STREAM_ADJUST_LATENCY) >= 0
-                && (pa.stream_connect_playback)(conn.play, ptr::null(), &play_attr, PA_STREAM_ADJUST_LATENCY, ptr::null_mut(), ptr::null_mut()) >= 0;
-            let ready = connected
-                && conn.wait_until(|c| (c.pa.stream_get_state)(c.rec), PA_STREAM_READY, &[PA_STREAM_FAILED, PA_STREAM_TERMINATED])
-                && conn.wait_until(|c| (c.pa.stream_get_state)(c.play), PA_STREAM_READY, &[PA_STREAM_FAILED, PA_STREAM_TERMINATED]);
-            (pa.mainloop_unlock)(ml);
-            if !ready {
-                bail!("PulseAudio did not open the call's streams");
-            }
-            Ok(conn)
-        }
-    }
-
-    /// Waits (the lock held) until `state` is `want`; false on a `fail` state.
-    unsafe fn wait_until(&self, state: impl Fn(&Self) -> c_int, want: c_int, fail: &[c_int]) -> bool {
-        loop {
-            let s = state(self);
-            if s == want {
-                return true;
-            }
-            if fail.contains(&s) {
-                return false;
-            }
-            (self.pa.mainloop_wait)(self.ml);
-        }
-    }
-
-    fn lock(&self) {
-        // SAFETY: the mainloop lives as long as `self`.
-        unsafe { (self.pa.mainloop_lock)(self.ml) }
-    }
-    fn unlock(&self) {
-        // SAFETY: as `lock`.
-        unsafe { (self.pa.mainloop_unlock)(self.ml) }
-    }
-    fn wait(&self) {
-        // SAFETY: called with the lock held, as libpulse requires.
-        unsafe { (self.pa.mainloop_wait)(self.ml) }
-    }
-    fn signal(&self) {
-        // SAFETY: as `lock`.
-        unsafe { (self.pa.mainloop_signal)(self.ml, 0) }
-    }
-}
-
-impl Drop for Conn {
-    fn drop(&mut self) {
-        // SAFETY: teardown in libpulse's order: streams, context, mainloop.
-        unsafe {
-            let pa = &self.pa;
-            (pa.mainloop_lock)(self.ml);
-            for s in [self.rec, self.play] {
-                if !s.is_null() {
-                    (pa.stream_disconnect)(s);
-                    (pa.stream_unref)(s);
-                }
-            }
-            if !self.ctx.is_null() {
-                (pa.context_disconnect)(self.ctx);
-                (pa.context_unref)(self.ctx);
-            }
-            (pa.mainloop_unlock)(self.ml);
-            (pa.mainloop_stop)(self.ml);
-            (pa.mainloop_free)(self.ml);
-        }
-    }
-}
+/// The longest the audio thread waits for PulseAudio before it looks at its
+/// streams and the stop flag again.
+const POLL_MS: u64 = 20;
 
 // --- the call's side ---
 
@@ -402,127 +137,215 @@ static MIC_DROPPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 /// The running sound of one call; dropping it stops both streams.
 pub(crate) struct CallAudio {
     stop: Arc<AtomicBool>,
-    conn: Arc<Conn>,
-    threads: Vec<JoinHandle<()>>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl CallAudio {
-    /// Opens the streams. The microphone's cleaned 10 ms frames go to `mic`;
-    /// what `voices` holds is played.
+    /// Opens the streams on the call's audio thread and returns once both
+    /// are up (or failed). The microphone's cleaned 10 ms frames go to
+    /// `mic`; what `voices` holds is played.
     pub(crate) fn start(voices: Voices, mic: tokio::sync::mpsc::Sender<Vec<i16>>) -> Result<Self> {
-        let conn = Arc::new(Conn::open()?);
-        let apm = Arc::new(Mutex::new(AudioProcessingModule::new(true, true, true, true)));
-        let _ = apm.lock().unwrap().set_stream_delay_ms(ECHO_DELAY_MS);
         let stop = Arc::new(AtomicBool::new(false));
-        let play = {
-            let (conn, apm, stop) = (conn.clone(), apm.clone(), stop.clone());
-            std::thread::Builder::new().name("rtc-play".into()).spawn(move || play_loop(&conn, &voices, &apm, &stop))?
+        let (opened, open) = mpsc::channel::<Result<()>>();
+        let thread = {
+            let stop = stop.clone();
+            std::thread::Builder::new().name("rtc-audio".into()).spawn(move || {
+                let mut pa = match Pulse::open() {
+                    Ok(pa) => {
+                        let _ = opened.send(Ok(()));
+                        pa
+                    }
+                    Err(e) => {
+                        let _ = opened.send(Err(e));
+                        return;
+                    }
+                };
+                pa.run(&voices, &mic, &stop);
+            })?
         };
-        let rec = {
-            let (conn, stop) = (conn.clone(), stop.clone());
-            std::thread::Builder::new().name("rtc-mic".into()).spawn(move || mic_loop(&conn, &apm, &mic, &stop))?
-        };
+        open.recv().context("the call's audio thread ended")??;
         tracing::info!("call audio: streams open (role phone)");
-        Ok(Self { stop, conn, threads: vec![play, rec] })
+        Ok(Self { stop, thread: Some(thread) })
     }
 }
 
 impl Drop for CallAudio {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        self.conn.lock();
-        self.conn.signal();
-        self.conn.unlock();
-        for t in self.threads.drain(..) {
+        if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
         tracing::info!("call audio: streams closed");
     }
 }
 
-/// Writes 10 ms of the mixed voices each time PulseAudio has room for them.
-fn play_loop(conn: &Conn, voices: &Voices, apm: &Mutex<AudioProcessingModule>, stop: &AtomicBool) {
-    let pa = &conn.pa;
-    let mut frame = [0i16; FRAME];
-    let (mut frames, mut short, mut longest) = (0u32, 0u32, 0usize);
-    conn.lock();
-    while !stop.load(Ordering::Acquire) {
-        // SAFETY: the stream is used under the mainloop lock.
-        let room = unsafe { (pa.stream_writable_size)(conn.play) };
-        if room == usize::MAX || room < FRAME * 2 {
-            conn.wait();
-            continue;
-        }
-        let (was_short, queued) = voices.mix(&mut frame);
-        frames += 1;
-        short += u32::from(was_short);
-        longest = longest.max(queued);
-        if frames == STATS_FRAMES {
-            // the figures to tune by: gaps heard, the longest wait, what was cut
-            tracing::info!(
-                short,
-                longest_ms = longest / (FRAME / 10),
-                trimmed_ms = TRIMMED.swap(0, Ordering::Relaxed) / (FRAME / 10),
-                mic_dropped = MIC_DROPPED.swap(0, Ordering::Relaxed),
-                "call audio: 10 s"
-            );
-            (frames, short, longest) = (0, 0, 0);
-        }
-        let _ = apm.lock().unwrap().process_reverse_stream(&mut frame, RATE as i32, 1);
-        // SAFETY: as above; libpulse copies the data (no free callback).
-        unsafe {
-            (pa.stream_write)(conn.play, frame.as_ptr().cast(), FRAME * 2, ptr::null_mut(), 0, PA_SEEK_RELATIVE);
-        }
-    }
-    conn.unlock();
+/// The mainloop, the connection and the two streams, all of the audio
+/// thread's.
+struct Pulse {
+    ml: Mainloop,
+    ctx: Context,
+    play: Stream,
+    rec: Stream,
+    apm: AudioProcessingModule,
 }
 
-/// Reads the microphone, 10 ms at a time through the echo canceller.
-fn mic_loop(conn: &Conn, apm: &Mutex<AudioProcessingModule>, mic: &tokio::sync::mpsc::Sender<Vec<i16>>, stop: &AtomicBool) {
-    let pa = &conn.pa;
-    let mut pending: Vec<i16> = Vec::with_capacity(FRAME * 4);
-    conn.lock();
-    while !stop.load(Ordering::Acquire) {
-        // SAFETY: the stream is used under the mainloop lock.
-        let n = unsafe { (pa.stream_readable_size)(conn.rec) };
-        if n == 0 || n == usize::MAX {
-            conn.wait();
-            continue;
+impl Pulse {
+    fn open() -> Result<Self> {
+        let mut ml = Mainloop::new().context("pa_mainloop_new failed")?;
+        let mut props = Proplist::new().context("pa_proplist_new failed")?;
+        // a native call's streams in PulseAudio's lists, and the call group
+        let _ = props.set_str("application.name", "Rustrx native call");
+        let _ = props.set_str("media.role", "phone");
+        let mut ctx = Context::new_with_proplist(&ml, "Rustrx call", &props).context("pa_context_new failed")?;
+        ctx.connect(None, ContextFlags::NOFLAGS, None).context("PulseAudio did not take the connection")?;
+        Self::wait(&mut ml, || match ctx.get_state() {
+            ContextState::Ready => Some(true),
+            ContextState::Failed | ContextState::Terminated => Some(false),
+            _ => None,
+        })?;
+        let spec = Spec { format: Format::S16le, rate: RATE, channels: 1 };
+        let bytes = |ms: u32| RATE / 1000 * ms * 2;
+        let mut play = Stream::new_with_proplist(&mut ctx, "Rustrx call", &spec, None, &mut props)
+            .context("pa_stream_new failed")?;
+        let mut rec = Stream::new_with_proplist(&mut ctx, "Rustrx call microphone", &spec, None, &mut props)
+            .context("pa_stream_new failed")?;
+        let play_attr = BufferAttr { maxlength: u32::MAX, tlength: bytes(40), prebuf: bytes(10), minreq: bytes(10), fragsize: u32::MAX };
+        let rec_attr = BufferAttr { maxlength: u32::MAX, tlength: u32::MAX, prebuf: u32::MAX, minreq: u32::MAX, fragsize: bytes(10) };
+        rec.connect_record(None, Some(&rec_attr), StreamFlags::ADJUST_LATENCY).context("the microphone stream")?;
+        play.connect_playback(None, Some(&play_attr), StreamFlags::ADJUST_LATENCY, None, None).context("the playback stream")?;
+        let ready = |s: &Stream| match s.get_state() {
+            StreamState::Ready => Some(true),
+            StreamState::Failed | StreamState::Terminated => Some(false),
+            _ => None,
+        };
+        Self::wait(&mut ml, || match (ready(&rec), ready(&play)) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        })?;
+        let mut apm = AudioProcessingModule::new(true, true, true, true);
+        let _ = apm.set_stream_delay_ms(ECHO_DELAY_MS);
+        Ok(Self { ml, ctx, play, rec, apm })
+    }
+
+    /// Runs the mainloop until `state` says yes (or no: an error).
+    fn wait(ml: &mut Mainloop, state: impl Fn() -> Option<bool>) -> Result<()> {
+        loop {
+            match state() {
+                Some(true) => return Ok(()),
+                Some(false) => bail!("PulseAudio did not open the call's sound"),
+                None => {}
+            }
+            if ml.iterate(true).is_error() {
+                bail!("PulseAudio's mainloop failed");
+            }
         }
-        let mut data: *const c_void = ptr::null();
-        let mut len = 0usize;
-        // SAFETY: peek hands out a fragment valid until the drop below.
-        unsafe {
-            if (pa.stream_peek)(conn.rec, &mut data, &mut len) < 0 {
+    }
+
+    /// Plays and records until `stop`: at most POLL_MS waiting for
+    /// PulseAudio, then whatever the streams have room or data for.
+    fn run(&mut self, voices: &Voices, mic: &tokio::sync::mpsc::Sender<Vec<i16>>, stop: &AtomicBool) {
+        let mut frame = [0i16; FRAME];
+        let mut pending: Vec<i16> = Vec::with_capacity(FRAME * 4);
+        let (mut frames, mut short, mut longest) = (0u32, 0u32, 0usize);
+        while !stop.load(Ordering::Acquire) {
+            let waited = self.ml.prepare(Some(MicroSeconds(POLL_MS * 1000))).is_ok()
+                && self.ml.poll().is_ok()
+                && self.ml.dispatch().is_ok();
+            if !waited || self.play.get_state() != StreamState::Ready || self.rec.get_state() != StreamState::Ready {
+                tracing::warn!("call audio: PulseAudio stopped the call's sound");
                 break;
             }
-            if len > 0 {
-                if data.is_null() {
-                    // a hole in the recording: as much silence
-                    pending.extend(std::iter::repeat(0).take(len / 2));
-                } else {
-                    pending.extend_from_slice(std::slice::from_raw_parts(data.cast::<i16>(), len / 2));
+            // playback: 10 ms at a time while it has room for them
+            while self.play.writable_size().unwrap_or(0) >= FRAME * 2 {
+                let (was_short, queued) = voices.mix(&mut frame);
+                frames += 1;
+                short += u32::from(was_short);
+                longest = longest.max(queued);
+                if frames == STATS_FRAMES {
+                    // the figures to tune by: gaps heard, the longest wait, what was cut
+                    tracing::info!(
+                        short,
+                        longest_ms = longest / (FRAME / 10),
+                        trimmed_ms = TRIMMED.swap(0, Ordering::Relaxed) / (FRAME / 10),
+                        mic_dropped = MIC_DROPPED.swap(0, Ordering::Relaxed),
+                        "call audio: 10 s"
+                    );
+                    (frames, short, longest) = (0, 0, 0);
                 }
-                (pa.stream_drop)(conn.rec);
+                let _ = self.apm.process_reverse_stream(&mut frame, RATE as i32, 1);
+                let bytes: Vec<u8> = frame.iter().flat_map(|s| s.to_le_bytes()).collect();
+                if self.play.write(&bytes, None, 0, SeekMode::Relative).is_err() {
+                    break;
+                }
+            }
+            // the microphone: everything there is, then 10 ms frames of it
+            while self.rec.readable_size().unwrap_or(0) > 0 {
+                match self.rec.peek() {
+                    Ok(PeekResult::Data(data)) => {
+                        pending.extend(data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+                    }
+                    // a hole in the recording: as much silence
+                    Ok(PeekResult::Hole(len)) => pending.extend(std::iter::repeat(0).take(len / 2)),
+                    Ok(PeekResult::Empty) | Err(_) => break,
+                }
+                if self.rec.discard().is_err() {
+                    break;
+                }
+            }
+            while pending.len() >= FRAME {
+                let mut frame: Vec<i16> = pending.drain(..FRAME).collect();
+                let _ = self.apm.process_stream(&mut frame, RATE as i32, 1);
+                // a full queue (the call side stalled) drops the frame
+                if mic.try_send(frame).is_err() {
+                    MIC_DROPPED.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
-        conn.unlock();
-        while pending.len() >= FRAME {
-            let mut frame: Vec<i16> = pending.drain(..FRAME).collect();
-            let _ = apm.lock().unwrap().process_stream(&mut frame, RATE as i32, 1);
-            // a full queue (the call side stalled) drops the frame
-            if mic.try_send(frame).is_err() {
-                MIC_DROPPED.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        conn.lock();
+        let _ = self.play.disconnect();
+        let _ = self.rec.disconnect();
+        self.ctx.disconnect();
     }
-    conn.unlock();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The call's sound against a real PulseAudio (review 7's new path):
+    /// both streams open, a voice of 2 s is played at the sink's pace, the
+    /// microphone delivers 10 ms frames all along, and dropping it closes
+    /// everything within moments. Needs a running server that plays in real
+    /// time, so it is ignored by default: `cargo test -- --ignored` on a
+    /// machine with one (a container's null sink runs at 2 s of latency and
+    /// hands out nothing within a second: not that).
+    #[test]
+    #[ignore]
+    fn plays_and_records_through_pulseaudio() {
+        let voices = Voices::default();
+        let tone: Vec<i16> = (0..RATE as usize * 2).map(|i| ((i as f32 * 0.0577).sin() * 8000.0) as i16).collect();
+        for chunk in tone.chunks(FRAME) {
+            voices.push("far", chunk);
+        }
+        let queued_at_start = queued(&voices, "far");
+        let (mic, mut frames) = tokio::sync::mpsc::channel(500);
+        let started = std::time::Instant::now();
+        let audio = CallAudio::start(voices.clone(), mic).expect("the call's sound opens");
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        let played = queued_at_start - queued(&voices, "far");
+        let mut heard = 0;
+        while let Ok(f) = frames.try_recv() {
+            assert_eq!(f.len(), FRAME);
+            heard += 1;
+        }
+        let closing = std::time::Instant::now();
+        drop(audio);
+        assert!(closing.elapsed() < std::time::Duration::from_millis(500), "closed in {:?}", closing.elapsed());
+        // about real time: a second's worth played, give or take the buffer
+        let ms = played / (FRAME / 10);
+        assert!((600..=1400).contains(&ms), "{ms} ms played in {:?}", started.elapsed());
+        assert!(heard >= 50, "{heard} microphone frames in a second");
+    }
 
     fn queued(v: &Voices, track: &str) -> usize {
         v.0.lock().unwrap().by_track[track].q.len()

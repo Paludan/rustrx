@@ -21,6 +21,9 @@ CLANGXX="${CLANGXX:-$(command -v clang++-21 || command -v clang++ || true)}"
 [ -n "$CLANGXX" ] || { echo "clang++ (21 or newer) is needed for native calls (CLANGXX)" >&2; exit 1; }
 SAILFISH_SYSROOT="${SAILFISH_SYSROOT:-$HOME/SailfishOS/mersdk/targets/SailfishOS-5.1.0.11-aarch64.default}"
 [ -d "$SAILFISH_SYSROOT/usr/include/glib-2.0" ] || { echo "no glib headers in SAILFISH_SYSROOT=$SAILFISH_SYSROOT" >&2; exit 1; }
+# the call's sound links libpulse (rtc_audio.rs, libpulse-binding): the
+# target's, from its pulseaudio-devel
+[ -e "$SAILFISH_SYSROOT/usr/lib64/libpulse.so" ] || { echo "no libpulse.so in SAILFISH_SYSROOT=$SAILFISH_SYSROOT/usr/lib64 (the target's pulseaudio-devel)" >&2; exit 1; }
 # cargo-zigbuild sets the target's C++ compiler to zig's; webrtc-sys needs
 # clang's, and checks CXX's version before it builds
 export CXX="$CLANGXX" CXX_aarch64_unknown_linux_gnu="$CLANGXX"
@@ -32,6 +35,9 @@ for m in glib-2.0 gobject-2.0 gio-2.0; do
     printf 'Name: %s\nDescription: headers only (build-aarch64.sh)\nVersion: 2\nCflags: -I%s -I%s -I%s\nLibs:\n' \
         "$m" "$inc/glib-2.0" "$SAILFISH_SYSROOT/usr/lib64/glib-2.0/include" "$inc/gio-unix-2.0" > "$pc/$m.pc"
 done
+# libpulse to link against, no headers (the binding declares the C API)
+printf 'Name: libpulse\nDescription: link only (build-aarch64.sh)\nVersion: 17.0\nLibs: -L%s -lpulse\nCflags:\n' \
+    "$SAILFISH_SYSROOT/usr/lib64" > "$pc/libpulse.pc"
 export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="$pc"
 
 # --locked: Cargo.lock is part of the tree; a build that would change it fails.

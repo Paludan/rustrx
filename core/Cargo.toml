@@ -75,8 +75,10 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 # the process's TLS provider, chosen for LiveKit's connections (rtc.rs); in
 # the tree through matrix-sdk and LiveKit
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
-# PulseAudio for the call's sound, opened at run time (rtc_audio.rs)
-libloading = "0.8"
+# PulseAudio for the call's sound (rtc_audio.rs), linked as the app links it
+# (review 7: no hand-declared C API, no libloading); pa_v8: the oldest
+# PulseAudio it asks for, Sailfish has 17
+libpulse-binding = { version = "2.30", default-features = false, features = ["pa_v8"] }
 
 # one codegen unit at -O3 (audit CB10, the C2): the library 85 to 58 MB,
 # 11 MB less resident, the session restored 78 ms sooner at a cold start;
