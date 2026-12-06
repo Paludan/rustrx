@@ -586,17 +586,26 @@ impl Core {
         let mut last_reconnecting = false;
         let mut logged = "";
         let mut hung_up = false;
+        let mut last_interruptions = String::new();
         loop {
             let now = call.status();
             let library = state_name(&now);
             if library != logged {
                 logged = library;
-                tracing::info!(ms = ms(), "rtc: {now:?}");
+                // its name only: the status carries the callee's id (review 12)
+                tracing::info!(ms = ms(), status = library, "rtc: library status");
             }
             if matches!(now, CallStatus::Ended { .. }) {
                 break;
             }
             let i = interruptions.borrow().clone();
+            // what the call libraries no longer log at info (review 12): our
+            // server, our membership, the media connections, in numbers only
+            let line = interruption_line(&i);
+            if line != last_interruptions {
+                tracing::info!(ms = ms(), "rtc: {line}");
+                last_interruptions = line;
+            }
             let reconnecting = i.own_media == ConnectionState::Reconnecting || !i.members_reconnecting.is_empty();
             let name = ui_state(library, heard.done());
             if name != last || reconnecting != last_reconnecting {
@@ -622,6 +631,11 @@ impl Core {
             tokio::select! {
                 ev = events.recv() => match ev {
                     Ok(ev) => {
+                        match &ev {
+                            CallEvent::ParticipantJoined { participant_count, .. } => tracing::info!(ms = ms(), participants = participant_count, "rtc: a member joined"),
+                            CallEvent::ParticipantLeft { participant_count, .. } => tracing::info!(ms = ms(), participants = participant_count, "rtc: a member left"),
+                            _ => {}
+                        }
                         let own: Vec<String> = attachment.media.engine.participants().into_iter().filter(|p| p.is_local).map(|p| p.member_id).collect();
                         heard.event(&own, &ev);
                     }
@@ -820,9 +834,31 @@ fn livekit_http() -> Result<reqwest::Client> {
 
 /// Leaves a call now, so the other side stops ringing at once.
 async fn leave_now<B: MatrixBackend + 'static>(call: &matrix_rtc_call::RtcCall<B>) {
-    if let Err(e) = call.leave(Default::default()).await {
-        tracing::warn!("rtc: leave failed: {e}");
+    match call.leave(Default::default()).await {
+        Ok(()) => tracing::info!("rtc: left"),
+        Err(e) => tracing::warn!("rtc: leave failed: {e}"),
     }
+}
+
+/// The call's interruptions as one log line, without ids: whether our
+/// server answers, whether our membership lapsed (its dead man's switch
+/// fired: 2026-12-06, a dropout while it rang), our media connection, and
+/// how many members are reconnecting, unreachable, undecryptable or not
+/// mapped to a membership.
+fn interruption_line(i: &matrix_rtc_call_sdk::Interruptions) -> String {
+    let server = match i.signalling {
+        matrix_rtc_core::SignallingHealth::Reachable => "reachable",
+        _ => "unreachable",
+    };
+    format!(
+        "server {server}, membership {}, own media {:?}, members reconnecting {} unreachable {} undecryptable {} unmapped {}",
+        if i.own_membership_lapsed { "lapsed" } else { "held" },
+        i.own_media,
+        i.members_reconnecting.len(),
+        i.members_unreachable.len(),
+        i.unable_to_decrypt.len(),
+        i.unmappable.len(),
+    )
 }
 
 /// The other side's voices, decoded into the mix on one thread of the
@@ -1009,6 +1045,24 @@ mod tests {
         let sent = rt.block_on(http.post("http://call.example.invalid/livekit/jwt/sfu/get").send());
         let err = sent.expect_err("plain HTTP is refused");
         assert!(err.is_builder(), "refused by the client, not by the network: {err}");
+    }
+
+    /// The interruptions' log line counts members and never names them
+    /// (review 12). Planted-bug: the lists printed as they are.
+    #[test]
+    fn the_interruption_line_names_nobody() {
+        let i = matrix_rtc_call_sdk::Interruptions {
+            signalling: matrix_rtc_core::SignallingHealth::Unreachable { since_ms: 1 },
+            own_membership_lapsed: true,
+            own_media: ConnectionState::Reconnecting,
+            members_reconnecting: vec!["@her:example.org:DEVICEABC".into()],
+            members_unreachable: vec![],
+            unable_to_decrypt: vec!["@her:example.org:DEVICEABC".into()],
+            unmappable: vec![],
+        };
+        let line = interruption_line(&i);
+        assert_eq!(line, "server unreachable, membership lapsed, own media Reconnecting, members reconnecting 1 unreachable 0 undecryptable 1 unmapped 0");
+        assert!(!line.contains('@'));
     }
 
     /// Our own membership left behind is no running call (review 1).

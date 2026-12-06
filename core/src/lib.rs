@@ -225,11 +225,10 @@ fn is_other_devices_keys(line: &str) -> bool {
 /// The tracing filter without RUSTRX_LOG: the SDK and the other crates at
 /// warn, Rustrx's own lines at info (its debug! lines only with RUSTRX_LOG
 /// or, for rustrx::perf, the perf flag).
-// native calls (rtc.rs): the MatrixRTC library's and LiveKit's steps, heard
-// only during a call; the library's every request at warn
-pub(crate) const DEFAULT_LOG: &str = "warn,rustrx=info,matrix_sdk_crypto::backups=error,\
-matrix_rtc_core=info,matrix_rtc_call=info,matrix_rtc_call_sdk=info,matrix_rtc_transport=info,\
-matrix_rtc_livekit=info,matrix_rtc_core::outbox=warn,livekit=info";
+// native calls: the MatrixRTC libraries and LiveKit at warn like the rest
+// (review 12: their info lines come through tracing-log and carry member
+// ids); rtc.rs logs the steps worth keeping itself, without ids
+pub(crate) const DEFAULT_LOG: &str = "warn,rustrx=info,matrix_sdk_crypto::backups=error";
 
 /// Account data that is not there yet is answered with a 404, which the SDK
 /// logs as an ERROR before it hands back "none": the custom emoji packs ask

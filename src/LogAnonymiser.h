@@ -234,8 +234,10 @@ inline QString anonymise(const QString &text, const QStringList &ownUsers)
         return m.captured(1) + names.number(QStringLiteral("media"), m.captured(2).toLower() + QLatin1Char('/') + m.captured(3));
     });
 
-    // user IDs: @localpart:server, %40localpart%3Aserver in a URL
-    const QRegularExpression user = re(QStringLiteral("(?<![\\w\\]])(?:@|%40)([A-Za-z0-9._=+-]+)") + sep
+    // user IDs: @localpart:server, %40localpart%3Aserver in a URL; also
+    // after "_", as in MatrixRTC's state keys "_@u:server_DEVICE_m.call"
+    // (review 12)
+    const QRegularExpression user = re(QStringLiteral("(?<![A-Za-z0-9\\]])(?:@|%40)([A-Za-z0-9._=+-]+)") + sep
                                        + QStringLiteral("(") + server + QStringLiteral(")"));
     out = replaceEach(out, user, [&](const QRegularExpressionMatch &m) {
         if (!isServer(m.captured(2)))
@@ -321,6 +323,12 @@ inline QString anonymise(const QString &text, const QStringList &ownUsers)
         static const QRegularExpression capitalOrDigit(QStringLiteral("[A-Z0-9]"));
         if (placeholder.match(m.captured(2)).hasMatch() || !capitalOrDigit.match(m.captured(2)).hasMatch())
             return m.captured(0);
+        return m.captured(1) + names.number(QStringLiteral("device"), m.captured(2));
+    });
+    // and in a call membership's state key, "_user1_DEVICE_m.call"
+    static const QRegularExpression stateKeyDevice = re(QStringLiteral(
+        "(?<![A-Za-z0-9])((?:me\\d*|user\\d+)_)([A-Za-z0-9]{4,})(?=_m\\.call)"));
+    out = replaceEach(out, stateKeyDevice, [&](const QRegularExpressionMatch &m) {
         return m.captured(1) + names.number(QStringLiteral("device"), m.captured(2));
     });
 
