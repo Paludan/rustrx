@@ -62,13 +62,6 @@ struct timeval;
 // Keys::kCallRouteTimeoutMs is given up and logged, and the connection is
 // dropped (the next step connects anew). The destructor gives a pending
 // restore Keys::kCallRouteQuitWaitMs, then stops that thread.
-// The PulseAudio client name of WebRTC's own audio device (libwebrtc's
-// audio_device_pulse_linux), which a native call plays and records through
-// (core rtc.rs); its streams carry no media.role, so they are a call's by
-// this name (followClient). The xpolicy rule
-// (rpm/harbour-rustrx-xpolicy.conf) names it too.
-static constexpr const char *kWebRtcPulseClient = "WEBRTC VoiceEngine";
-
 class CallRoute : public QObject
 {
     Q_OBJECT

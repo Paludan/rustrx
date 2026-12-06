@@ -8,7 +8,9 @@
 //! Both streams carry `media.role=phone`: the audio policy then puts them in
 //! the aliencall group (rpm/harbour-rustrx-xpolicy.conf), as the classic
 //! calls' streams (Voip.cpp), and CallRoute's earpiece or loudspeaker holds
-//! for them too.
+//! for them too, and CallRoute moves them to the low-latency output as it
+//! does a classic call's (callStream). Their client name, "Rustrx native
+//! call", tells them apart in PulseAudio's lists.
 //!
 //! The playback stream sets the pace: each time PulseAudio asks for sound,
 //! 10 ms of every remote voice are mixed (silence where one has none), shown
@@ -165,22 +167,24 @@ impl Pulse {
     }
 }
 
+/// What the callbacks need to wake the threads waiting on the mainloop:
+/// given to libpulse as each callback's userdata, boxed in its Conn.
+struct Waker {
+    signal: unsafe extern "C" fn(Ptr, c_int),
+    ml: Ptr,
+}
+
 /// Every libpulse callback only wakes the threads waiting on the mainloop;
 /// they look at the state themselves.
-unsafe extern "C" fn wake(_obj: Ptr, mainloop: Ptr) {
-    // SAFETY: `mainloop` is the threaded mainloop given with the callback,
-    // which outlives every stream and the context.
-    let signal = SIGNAL.load(Ordering::Acquire);
-    if !signal.is_null() {
-        let f: unsafe extern "C" fn(Ptr, c_int) = std::mem::transmute(signal);
-        f(mainloop, 0);
-    }
+unsafe extern "C" fn wake(_obj: Ptr, waker: Ptr) {
+    // SAFETY: `waker` is the Conn's boxed Waker, registered with every
+    // callback and dropped only after the streams and the context.
+    let w = &*(waker as *const Waker);
+    (w.signal)(w.ml, 0);
 }
-unsafe extern "C" fn wake_request(obj: Ptr, _n: usize, mainloop: Ptr) {
-    wake(obj, mainloop)
+unsafe extern "C" fn wake_request(obj: Ptr, _n: usize, waker: Ptr) {
+    wake(obj, waker)
 }
-/// `pa_threaded_mainloop_signal`, for the callbacks (set before any stream).
-static SIGNAL: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(ptr::null_mut());
 
 /// The mainloop and context, plus the two streams.
 struct Conn {
@@ -189,6 +193,7 @@ struct Conn {
     ctx: Ptr,
     rec: Ptr,
     play: Ptr,
+    waker: Box<Waker>,
 }
 // SAFETY: libpulse's threaded mainloop objects are used only under its lock.
 unsafe impl Send for Conn {}
@@ -200,19 +205,21 @@ impl Conn {
         // SAFETY: the libpulse calls follow its threaded-mainloop rules: setup
         // under the lock, waits only with the lock held.
         unsafe {
-            SIGNAL.store(pa.mainloop_signal as *mut c_void, Ordering::Release);
             let ml = (pa.mainloop_new)();
             if ml.is_null() {
                 bail!("pa_threaded_mainloop_new failed");
             }
-            let mut conn = Conn { pa, ml, ctx: ptr::null_mut(), rec: ptr::null_mut(), play: ptr::null_mut() };
+            let waker = Box::new(Waker { signal: pa.mainloop_signal, ml });
+            let mut conn = Conn { pa, ml, ctx: ptr::null_mut(), rec: ptr::null_mut(), play: ptr::null_mut(), waker };
+            let user = &*conn.waker as *const Waker as Ptr;
             let pa = &conn.pa;
             let props = (pa.proplist_new)();
             let set = |k: &str, v: &str| {
                 let (k, v) = (CString::new(k).unwrap(), CString::new(v).unwrap());
                 (pa.proplist_sets)(props, k.as_ptr(), v.as_ptr());
             };
-            set("application.name", "Rustrx");
+            // a native call's streams in PulseAudio's lists
+            set("application.name", "Rustrx native call");
             set("media.role", "phone");
             let name = CString::new("Rustrx call").unwrap();
             conn.ctx = (pa.context_new_with_proplist)((pa.mainloop_get_api)(ml), name.as_ptr(), props);
@@ -220,7 +227,7 @@ impl Conn {
                 (pa.proplist_free)(props);
                 bail!("pa_context_new failed");
             }
-            (pa.context_set_state_callback)(conn.ctx, wake, ml);
+            (pa.context_set_state_callback)(conn.ctx, wake, user);
             (pa.mainloop_lock)(ml);
             let started = (pa.mainloop_start)(ml) >= 0 && (pa.context_connect)(conn.ctx, ptr::null(), 0, ptr::null_mut()) >= 0;
             let ready = started && conn.wait_until(|c| (c.pa.context_get_state)(c.ctx), PA_CONTEXT_READY, &[PA_CONTEXT_FAILED, PA_CONTEXT_TERMINATED]);
@@ -234,7 +241,7 @@ impl Conn {
             let stream = |label: &str| {
                 let label = CString::new(label).unwrap();
                 let s = (pa.stream_new_with_proplist)(conn.ctx, label.as_ptr(), &spec, ptr::null_mut(), props);
-                (pa.stream_set_state_callback)(s, wake, ml);
+                (pa.stream_set_state_callback)(s, wake, user);
                 s
             };
             conn.rec = stream("Rustrx call microphone");
@@ -244,8 +251,8 @@ impl Conn {
                 (pa.mainloop_unlock)(ml);
                 bail!("pa_stream_new failed");
             }
-            (pa.stream_set_read_callback)(conn.rec, wake_request, ml);
-            (pa.stream_set_write_callback)(conn.play, wake_request, ml);
+            (pa.stream_set_read_callback)(conn.rec, wake_request, user);
+            (pa.stream_set_write_callback)(conn.play, wake_request, user);
             let rec_attr = BufferAttr { maxlength: u32::MAX, tlength: u32::MAX, prebuf: u32::MAX, minreq: u32::MAX, fragsize: bytes(10) };
             let play_attr = BufferAttr { maxlength: u32::MAX, tlength: bytes(40), prebuf: bytes(10), minreq: bytes(10), fragsize: u32::MAX };
             let connected = (pa.stream_connect_record)(conn.rec, ptr::null(), &rec_attr, PA_STREAM_ADJUST_LATENCY) >= 0
@@ -314,40 +321,6 @@ impl Drop for Conn {
             (pa.mainloop_free)(self.ml);
         }
     }
-}
-
-// --- WebRTC's audio device without X11 ---
-
-/// Loads the stand-in libX11 (src/x11-standin.c) that sits next to this
-/// library, once, before WebRTC's audio device starts: its soname is
-/// libX11.so.6, so LiveKit's lazy X11 stub, which aborts the process when it
-/// cannot load libX11.so.6, gets it from glibc as already loaded. No stand-in
-/// there (a desktop build, the tests): nothing, a real libX11 serves.
-pub(crate) fn load_x11_standin() {
-    static DONE: std::sync::Once = std::sync::Once::new();
-    DONE.call_once(|| {
-        // SAFETY: dladdr on a function of this library, dlopen of a path;
-        // the handle is kept for the process's life.
-        unsafe {
-            let mut info: libc::Dl_info = std::mem::zeroed();
-            if libc::dladdr(load_x11_standin as *const c_void, &mut info) == 0 || info.dli_fname.is_null() {
-                tracing::warn!("rtc: own library path unknown, no X11 stand-in");
-                return;
-            }
-            let own = std::ffi::CStr::from_ptr(info.dli_fname).to_string_lossy().into_owned();
-            let Some(dir) = std::path::Path::new(&own).parent() else { return };
-            let path = dir.join("librustrx-x11-standin.so");
-            if !path.exists() {
-                return;
-            }
-            let c = CString::new(path.to_string_lossy().as_bytes()).unwrap_or_default();
-            if libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL).is_null() {
-                tracing::warn!("rtc: the X11 stand-in did not load");
-            } else {
-                tracing::info!("rtc: X11 stand-in loaded");
-            }
-        }
-    });
 }
 
 // --- the call's side ---

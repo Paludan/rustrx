@@ -331,8 +331,6 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     connect(m_rtc, &NativeCall::changed, this, &Rustrx::standInLeaveForPush);
     connect(m_rtc, &NativeCall::audioNeeded, m_callRoute, &CallRoute::setActive);
     connect(m_rtc, &NativeCall::speakerChanged, m_callRoute, &CallRoute::setSpeaker);
-    // its sound has no call role: its streams are the call's by their client
-    m_callRoute->followClient(QString::fromLatin1(kWebRtcPulseClient));
     connect(m_rtc, &NativeCall::farAudioStarted, m_callRoute, [this] {
         for (int ms : Keys::kCallRouteFollowMs)
             QTimer::singleShot(ms, m_callRoute, &CallRoute::follow);

@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use futures_util::StreamExt;
 use livekit::options::TrackPublishOptions;
-use livekit::prelude::{LocalAudioTrack, LocalTrack, RemoteTrack, RtcAudioSource, TrackSource};
+use livekit::prelude::{LocalAudioTrack, LocalTrack, RemoteAudioTrack, RemoteTrack, RtcAudioSource, TrackSource};
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_source::AudioSourceOptions;
 use livekit::webrtc::audio_stream::native::NativeAudioStream;
@@ -396,42 +396,12 @@ impl Core {
         let ms = || t0.elapsed().as_millis() as u64;
         let session = connection.wait_connected().await;
         tracing::info!(ms = ms(), "rtc: SFU connected");
-        // WebRTC's own PulseAudio device, as on a phone: the microphone feeds
-        // the call and remote voices play from WebRTC's audio loop, echo
-        // cancelled there, with no queue of ours between them (ours, below,
-        // added half a second and more, 2026-12-04). Its streams are told
-        // apart by their client name (CallRoute, the xpolicy rule)
-        let platform = tokio::time::timeout(
-            Duration::from_millis(AUDIO_OPEN_MS),
-            tokio::task::spawn_blocking(|| {
-                // before the device's first XOpenDisplay (rtc_audio.rs)
-                super::rtc_audio::load_x11_standin();
-                livekit::PlatformAudio::new()
-            }),
-        )
-        .await;
-        match platform {
-            Ok(Ok(Ok(platform))) => {
-                let track = LocalAudioTrack::create_audio_track("microphone", platform.rtc_source());
-                let published = session
-                    .room()
-                    .local_participant()
-                    .publish_track(LocalTrack::Audio(track.clone()), TrackPublishOptions { source: TrackSource::Microphone, ..Default::default() })
-                    .await;
-                match published {
-                    Err(e) => tracing::warn!("rtc: publishing the microphone failed: {e}"),
-                    Ok(_) => tracing::info!(ms = ms(), "rtc: microphone published, sound through WebRTC's PulseAudio device"),
-                }
-                *track_slot.lock().unwrap() = Some(track);
-                // held until this task is aborted at the call's end
-                let _platform = platform;
-                std::future::pending::<()>().await;
-                return;
-            }
-            Ok(Ok(Err(e))) => tracing::warn!("rtc: WebRTC's audio device failed ({e}); the call's own sound instead"),
-            Ok(Err(e)) => tracing::warn!("rtc: WebRTC's audio device failed ({e}); the call's own sound instead"),
-            Err(_) => tracing::warn!("rtc: WebRTC's audio device did not answer in time; the call's own sound instead"),
-        }
+        // the call's own sound (rtc_audio.rs): PulseAudio's streams and
+        // WebRTC's echo canceller in our hands. WebRTC's own Linux audio
+        // device served before: its X11 typing detection aborted the process
+        // without libX11, which a stand-in libX11 next to librustrx.so had to
+        // answer (docs/CALLS.md); once both ran on the low-latency output a
+        // call heard the same, measured 55 against 45-70 ms (2026-12-05)
         // no queue in LiveKit's source (0): our 10 ms frames go straight to
         // WebRTC, as they come; a queue there only added delay (1 s at most)
         let source = NativeAudioSource::new(AudioSourceOptions::default(), RATE, 1, 0);
@@ -465,10 +435,12 @@ impl Core {
             }
         }));
         let mut events = session.room().subscribe();
+        // dropped with this task: the voices' thread ends with it
+        let play = voice_thread(voices.clone());
         for p in session.room().remote_participants().values() {
             for publication in p.track_publications().values() {
                 if let Some(RemoteTrack::Audio(t)) = publication.track() {
-                    self.rtc_play(&voices, t);
+                    play_voice(&play, t);
                 }
             }
         }
@@ -500,7 +472,7 @@ impl Core {
         };
         while let Some(ev) = events.recv().await {
             match ev {
-                RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(t), .. } => self.rtc_play(&voices, t),
+                RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(t), .. } => play_voice(&play, t),
                 RoomEvent::TrackUnsubscribed { track: RemoteTrack::Audio(t), .. } => voices.remove(&t.sid().to_string()),
                 _ => {}
             }
@@ -518,27 +490,47 @@ async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>) {
     }
 }
 
-impl Core {
-    /// Plays a remote audio track: its 10 ms frames go to the mix.
-    fn rtc_play(&self, voices: &Voices, track: livekit::prelude::RemoteAudioTrack) {
-        let sid = track.sid().to_string();
-        let voices = voices.clone();
-        tracing::info!("rtc: playing a remote voice");
-        // on a thread of its own: on the core's two workers, busy with sync
-        // and timelines, the frames came in clumps (choppy, 2026-12-04)
-        let spawned = std::thread::Builder::new().name("rtc-voice".into()).spawn(move || {
-            let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-            rt.block_on(async {
-                let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
-                while let Some(frame) = stream.next().await {
-                    voices.push(&sid, &frame.data);
-                }
-            });
-            voices.remove(&sid);
+/// The other side's voices, decoded into the mix on one thread of the
+/// call's: on the core's two workers, busy with sync and timelines, the
+/// frames came in clumps (choppy, 2026-12-04). One runtime there, a task per
+/// voice; it all ends when the returned sender is dropped (the call's media
+/// task ends), or None without a thread.
+fn voice_thread(voices: Voices) -> Option<mpsc::UnboundedSender<RemoteAudioTrack>> {
+    let (tx, mut rx) = mpsc::unbounded_channel::<RemoteAudioTrack>();
+    let spawned = std::thread::Builder::new().name("rtc-voices".into()).spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        rt.block_on(async move {
+            // dropped at the end: the voices still playing are aborted
+            let mut playing = tokio::task::JoinSet::new();
+            while let Some(track) = rx.recv().await {
+                let voices = voices.clone();
+                playing.spawn(async move {
+                    let sid = track.sid().to_string();
+                    let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
+                    while let Some(frame) = stream.next().await {
+                        voices.push(&sid, &frame.data);
+                    }
+                    voices.remove(&sid);
+                });
+                // the ones that ended, so the set holds only what plays
+                while playing.try_join_next().is_some() {}
+            }
         });
-        if let Err(e) = spawned {
-            tracing::warn!("rtc: no thread for a remote voice: {e}");
+    });
+    match spawned {
+        Ok(_) => Some(tx),
+        Err(e) => {
+            tracing::warn!("rtc: no thread for the voices: {e}");
+            None
         }
+    }
+}
+
+/// Plays a remote audio track: its 10 ms frames go to the mix.
+fn play_voice(play: &Option<mpsc::UnboundedSender<RemoteAudioTrack>>, track: RemoteAudioTrack) {
+    tracing::info!("rtc: playing a remote voice");
+    if let Some(tx) = play {
+        let _ = tx.send(track);
     }
 }
 

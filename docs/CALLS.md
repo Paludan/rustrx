@@ -425,43 +425,41 @@ native call needs neither.
   library's own leave is out: dropped at once, it closed the room under
   the leave, which then went out in the wrong (sticky) format and the
   membership stayed until the dead man's switch.
-- The sound is WebRTC's own: LiveKit's `PlatformAudio` makes libwebrtc
-  open PulseAudio itself (its Linux audio device), as a phone's WebRTC
-  does: the microphone feeds the call and remote voices play from WebRTC's
-  audio loop, echo cancelled there (AEC3 in software). An earlier own path
-  (`rtc_audio.rs`: libpulse streams, a mix, the APM between them) took the
-  voices off LiveKit's sink and queued them for PulseAudio; two clocks with
-  a queue between them were heard as half a second and more of delay on
-  the phone (2026-12-04), so it is now only the fallback when WebRTC's
-  device does not open. WebRTC's streams carry no `media.role`; they are
-  known by their PulseAudio client name, `WEBRTC VoiceEngine`, in the
-  xpolicy rule (aliencall, as the classic calls' role "phone") and in
-  CallRoute's choice of streams to move.
+- The sound is the call's own (`rtc_audio.rs`): libpulse opened at run
+  time, a playback stream that mixes every remote voice through a short
+  adaptive queue and a microphone stream, both `media.role=phone` (the
+  xpolicy rule's aliencall group, as the classic calls; CallRoute's
+  callStream), named `Rustrx native call` in PulseAudio's lists; WebRTC's
+  audio processing module
+  (echo canceller with the played sound as reference, noise suppression,
+  gain control) between them.
 - **The fast output.** The policy routes the aliencall group as VoIP,
   and on the Jolla Phone VoIP's sink class is the media output
   (`/etc/pulse/xpolicy.conf`: `sink_class_voip = $output_media_latency`,
   `sink.deep_buffer`): 128 ms of the HAL's buffer and about as much
   queued in front of it, a quarter of a second before the other person is
   heard; App Support's calls pay the same. The droid card's low-latency
-  output (`sink.fast`, `droid.output.low_latency`) has 10 ms. CallRoute
-  moves a native call's streams there as PulseAudio reports them
-  (subscribed during the call, since WebRTC opens its playback only when
-  the far end's sound comes) and again after each port change; the
-  policy leaves a moved stream where it is, and the earpiece and the
-  loudspeaker reach it as before. Measured in a call, 2026-12-05: 10 ms
-  sink and 28 to 60 ms queued, against 128 and 138 ms. A classic call
-  stays on the policy's sink (its route is the author's, tested so).
-- **X11.** WebRTC's Linux audio device opens an X display as it starts
-  (typing detection), through LiveKit's lazy X11 stub, which aborts the
-  process when it cannot load `libX11.so.6`: Rustrx was gone at a call's
-  first sound (2026-12-04). SailfishOS has no X11. `src/x11-standin.c` is a
-  stand-in built by the spec with the SDK's compiler and installed next to
-  librustrx.so as `librustrx-x11-standin.so`, soname `libX11.so.6`; the core
-  loads it by its path before the device starts (`load_x11_standin`), so
-  glibc hands the stub this one ("no display": typing detection off). The
-  linker's `--wrap` and `--defsym` would be cleaner but zig's linker takes
-  neither. Shown in a Debian container with PulseAudio: the stub called the
-  stand-in's `XOpenDisplay` and the device opened.
+  output (`sink.fast`, `droid.output.low_latency`) has 10 ms. CallRoute's
+  follow() moves a call's streams there, a native call's as a classic
+  call's, as PulseAudio reports them and after each port change; the
+  earpiece and the loudspeaker reach them as before. Measured in a call,
+  2026-12-05: 10 ms sink and 28 to 60 ms queued, against 128 and 138 ms.
+- **WebRTC's own audio device, tried and left (2026-12-04/05).** On
+  2026-12-04 the own path was heard with half a second of delay, and
+  WebRTC's Linux audio device (LiveKit's `PlatformAudio`: libwebrtc opens
+  PulseAudio itself) replaced it. That device opens an X display as it
+  starts (typing detection) through LiveKit's lazy X11 stub, which aborts
+  the process without `libX11.so.6`, as on SailfishOS: a stand-in library
+  with that soname next to librustrx.so answered "no display". The delay
+  turned out to be the media output (above), which both paths paid; on
+  the fast output a call through each, back to back on 2026-12-05, was
+  not told apart by ear, measured 55 ms (WebRTC's device: 10 ms sink, 28
+  to 60 ms queued) and 45 to 70 ms (own path: 10 ms sink, 22 to 29 ms
+  queued, its own queue at most 30 ms); heard again on the phone through
+  2026-12-06, about 20 ms more than the device and not told apart by ear.
+  So the own path stays, and with it no stand-in libX11 (review item 7).
+  The device and the stand-in are in this PR's first commit, if the own
+  path's echo cancelling ever falls short.
 - The UI: `src/NativeCall.h` has Voip's properties and names (states
   outgoing, connecting, connected, idle; end reasons in Voip's words where
   VoipPage has a text), and Rustrx wires it as it wires Voip: CallRoute,
