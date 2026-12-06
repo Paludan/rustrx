@@ -634,13 +634,13 @@ ApplicationWindow {
         }
     }
     property string lastRtcState: "idle"
-    // "Direct call" placed its call, native or classic (Rustrx::directCall)
+    // "Direct Matrix call" placed its call, native or classic (Rustrx::directCall)
     Connections {
         target: rustrx
         onDirectCallPlaced: app.showVoip()
     }
     // Element Call natively in a direct chat (Element X's calls, the mirror
-    // of "Direct call"); a group room's call keeps Element Call's page
+    // of "Direct Matrix call"); a group room's call keeps Element Call's page
     function nativeIn(roomId) {
         return rustrx.roomInfo(roomId).is_dm === true
     }

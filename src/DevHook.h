@@ -42,7 +42,7 @@
 //    "queue_ms" (the player's buffer and queue), "fast": false (the call stays on the policy's
 //    sink, CallRoute)}
 //   {"rtc": direct|answer|hangup|mute|status, "room_id", "on"}   TEST ONLY: a native call
-//    (NativeCall.h) driven from a shell (review 13): direct as "Direct call" does it (the
+//    (NativeCall.h) driven from a shell (review 13): direct as "Direct Matrix call" does it (the
 //    pick, then native or classic), answer joins the room's call, mute with "on"
 //   {"cmd": call_start, "room_id", "voice", "skip_lobby"}, {"cmd": refresh_rooms}
 //   {"cmd": dev_ring, "room_id"}         TEST ONLY: a made-up classic call rings

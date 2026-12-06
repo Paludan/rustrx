@@ -342,7 +342,7 @@ public:
     // member of a direct chat, or `answer`s their ring or joins the running
     // call (docs/CALLS.md "Native calls")
     Q_INVOKABLE void startNativeCall(const QString &roomId, const QString &peerName, bool answer);
-    // "Direct call" in a direct chat: the core picks what the other member
+    // "Direct Matrix call" in a direct chat: the core picks what the other member
     // speaks (rtc_pick, docs/CALLS.md "Which call"), then a native call or a
     // classic one starts; directCallPlaced when it has
     Q_INVOKABLE void directCall(const QString &roomId, const QString &invitee, const QString &name);
@@ -661,7 +661,7 @@ signals:
                   bool ring, const QString &eventId, int expiresMs, int account);
     // answered or declined: the ringing notification goes
     void callAnswered(const QString &roomId);
-    // "Direct call" started its call, native or classic: its page
+    // "Direct Matrix call" started its call, native or classic: its page
     void directCallPlaced();
     // starting a call opened the room's calls to everyone (permissions)
     void callsAllowed(const QString &roomId);
@@ -1004,7 +1004,7 @@ private:
     int m_voipKey = 0;
     // the account the native call runs on
     int m_rtcKey = 0;
-    // a "Direct call" waiting for the core's pick: room_id, invitee, name
+    // a "Direct Matrix call" waiting for the core's pick: room_id, invitee, name
     // and the account
     QVariantMap m_directCall;
     // a call handed over by the stand-in, until its account is logged in

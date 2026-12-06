@@ -169,7 +169,7 @@ Page {
         anchors.fill: parent
         contentHeight: column.height
 
-        // the entry nearest the finger first (Direct call in a direct chat,
+        // the entry nearest the finger first (Direct Matrix call in a direct chat,
         // then Group call), Invite farthest; leaving is a button at the page's end, since
         // as the nearest entry it was taken in error (dodoradio)
         PullDownMenu {
@@ -209,7 +209,7 @@ Page {
             MenuItem {
                 visible: !page.isSpace && app.call.state === "idle"
                 //: a call with everyone in the room through Element Call (in an encrypted room it needs the Gecko 153 add-on)
-                //% "Group call (Element Call)"
+                //% "Element group call"
                 text: qsTrId("rustrx-me-call-element")
                 onClicked: app.startElementCall(roomId)
             }
@@ -222,7 +222,7 @@ Page {
             MenuItem {
                 visible: !page.isSpace && info.is_dm === true && !!info.dm_user && app.call.state === "idle"
                 //: a call with the one other person of a direct chat, in whatever their app speaks
-                //% "Direct call"
+                //% "Direct Matrix call"
                 text: qsTrId("rustrx-me-voip-call")
                 onClicked: rustrx.directCall(roomId, info.dm_user, info.name || info.dm_user)
             }

@@ -234,7 +234,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | cmd | fields | answered by |
 |---|---|---|
 | `rtc_call` | `room_id`, `answer?` (a ring being answered, or a running call joined: rings nobody), `video?` (voice only so far: logged, not used) | `rtc` events until one with state `ended`; a native call running elsewhere is ended first |
-| `rtc_pick` | `room_id` (a direct chat) | `rtc_pick`: which call "Direct call" places there |
+| `rtc_pick` | `room_id` (a direct chat) | `rtc_pick`: which call "Direct Matrix call" places there |
 | `rtc_hangup` | | `rtc` with state `ended` |
 | `rtc_mute` | `on` (the microphone off; false: on again) | `rtc` with the new `muted` |
 

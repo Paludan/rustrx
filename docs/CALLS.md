@@ -9,7 +9,7 @@ first part is the classic calls; from "Element Call: plan and spike" on is
 the history of the second.
 
 A third kind: **native calls** (MatrixRTC in Rustrx itself, no WebView),
-see "Native calls" below the classic calls. "Direct call" places one
+see "Native calls" below the classic calls. "Direct Matrix call" places one
 where the other person's app speaks only MatrixRTC (Element X).
 
 ## Classic calls (0.6)
@@ -364,13 +364,13 @@ let go around every kind of call end.
 MatrixRTC calls without the WebView, with the people Element X and
 Element Call call, in direct chats. There is no button and no setting of
 their own (the author's ask, 2026-12-04: no third call button):
-**"Direct call"** places whichever call the other person speaks ("Which
+**"Direct Matrix call"** places whichever call the other person speaks ("Which
 call" below), and in a direct chat an Element Call ring's Answer and the
 room's "in a call" row join natively (`app.nativeIn`). A group room's
-call keeps Element Call's page ("Group call (Element Call)"). The classic
+call keeps Element Call's page ("Element group call"). The classic
 calls stay as they are.
 
-**Which call.** "Direct call" asks the core (`rtc_pick`,
+**Which call.** "Direct Matrix call" asks the core (`rtc_pick`,
 docs/PROTOCOL.md), which decides by the maintainer's rule (2026-12-05),
 in this order:
 
@@ -386,7 +386,7 @@ in this order:
 4. Anything else, a person on another server whose device names their
    server hides and with no history here too: native.
 
-Before this change "Direct call" always placed a classic call, so a
+Before this change "Direct Matrix call" always placed a classic call, so a
 client that speaks only classic calls was always reached; under this
 rule it still is, as long as its user called or answered here within 30
 days. Element X shows a classic call only as "Unsupported call". The pick
@@ -558,7 +558,7 @@ anything could be heard. A dropout (`Interruptions`: our media or theirs
 reconnecting) shows "Reconnecting…" instead of the time. Every 5 s the
 log has one line of what arrived from them (`receive_stats`: packets,
 lost, KB, jitter, ms played, ms concealed, gaps; numbers only), which
-tells "nothing arrives" from "arrives but does not play". "Direct call"
+tells "nothing arrives" from "arrives but does not play". "Direct Matrix call"
 picks from what the phone has (no member list from the server: on a bad
 connection the tap did nothing, and three taps later the app was
 closed), at most 2 s; the call's SFU connection is closed at its end (a
@@ -569,7 +569,7 @@ dropped one stayed up and reconnected 8 minutes later).
 hung up on either side; earpiece, loudspeaker and back (CallRoute's
 log). With the media output the delay was heard as clearly more than
 the iPhone's; on the fast output as much better. Not tested in the app
-yet: a classic call picked by "Direct call".
+yet: a classic call picked by "Direct Matrix call".
 
 **Open.** Video; group calls natively (the core joins a group room's
 call as it is, but the page shows a call as a one-to-one one and it was
@@ -713,7 +713,7 @@ cross-origin request (`delegate_delayed_leave`); Element Call goes on.
 Test tooling: `Rustrx::dev()` over D-Bus (see `src/Rustrx.h`), enabled
 by a file `dev-commands` in the data folder; `call_start` takes
 `skip_lobby`. Native calls: `{"rtc": "direct"|"answer"|"mute"|"hangup"|"status",
-"room_id", "on"}` (src/DevHook.h), "direct" as the "Direct call" entry
+"room_id", "on"}` (src/DevHook.h), "direct" as the "Direct Matrix call" entry
 places it. The page logs the widget API's flow (actions only) and
 Element Call's errors to the debug log.
 
