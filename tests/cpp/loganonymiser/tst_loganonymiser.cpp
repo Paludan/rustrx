@@ -102,6 +102,27 @@ private slots:
                  QStringLiteral("redact https://server1/_matrix/client/v3/rooms/room1/redact/event1/t1"));
     }
 
+    // The native calls' MatrixRTC member IDs: a user's device after the
+    // user, and in the call's slot label. Planted-bug: drop the member pass
+    // (the devices stay readable); let it take a placeholder (user1:server1
+    // turns into user1:device1) or a path word (idInsideUrl's displayname)
+    void callMemberDevices()
+    {
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("joining as @eve:example.com:ABCDEFGHIJ (@eve:example.com/ABCDEFGHIJ, transport) "
+                                                         "[!AbCdEfGhIjKlMnOpQrSt:example.com/m.call#room/ABCDEFGHIJ] "
+                                                         "+[\"@bob:example.com:KLMNOPQRST\"]"), {}),
+                 QStringLiteral("joining as user1:device1 (user1/device1, transport) [room1/m.call#room/device1] +[\"user2:device2\"]"));
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("me @me:example.com:QWERTYUIOP"), { QStringLiteral("@me:example.com") }),
+                 QStringLiteral("me me:device1"));
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("user2:server1 and a user:ABCDEFGH"), {}),
+                 QStringLiteral("user2:server1 and a user:ABCDEFGH"));
+        // the media attach's device=, and the crypto store's devices by user
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("attaching user=@eve:example.com device=ABCDEFGHIJ focus"), {}),
+                 QStringLiteral("attaching user=user1 device=device1 focus"));
+        QCOMPARE(LogAnonymiser::anonymise(QStringLiteral("missing_devices_by_user={\"@eve:example.com\": {\"ABCDEFGHIJ\", \"KLMNOPQRST\"}}"), {}),
+                 QStringLiteral("missing_devices_by_user={\"user1\": {\"device1\", \"device2\"}}"));
+    }
+
     // Planted-bug: a server pattern that eats a trailing dot or comma, or
     // a sigil that must have a space before it
     void idNextToPunctuation()
