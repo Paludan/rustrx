@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick 2.6
+import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 import "../servers.js" as Servers
@@ -42,7 +43,17 @@ Page {
     readonly property string serverName: Servers.serverOf(homeserver.length ? homeserver : (picker.value === "other" ? otherField.text : picker.value))
     readonly property bool oauth: server.probed && server.accountService === true
 
+    // the server checked is no longer the one chosen: no button or note
+    // names it until the new one is known (0.9.4 F1)
+    function forget() {
+        probeLater.stop()
+        server = { probed: false }
+        step = {}
+        errorText = ""
+        probing = ""
+    }
     function probe() {
+        probeLater.stop()
         server = { probed: false }
         step = {}
         errorText = ""
@@ -51,6 +62,9 @@ Page {
         rustrx.probeServer("", serverName)
     }
     Component.onCompleted: probe()
+    // a typed server is checked a moment after typing stops, as on the
+    // login page (probeSoon there), or when the field is left
+    Timer { id: probeLater; interval: Tunables.typingDebounceMs; onTriggered: page.probe() }
     Component.onDestruction: if (step.step) rustrx.command({ cmd: "register_cancel" })
 
     function start() {
@@ -132,7 +146,10 @@ Page {
                 onChosen: {
                     picker.value = value
                     if (value !== "other") page.probe()
-                    else otherField.forceActiveFocus()
+                    else {
+                        page.forget()
+                        otherField.forceActiveFocus()
+                    }
                 }
             }
             TextField {
@@ -144,6 +161,12 @@ Page {
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: { focus = false; page.probe() }
+                onTextChanged: {
+                    if (!visible || page.step.step) return
+                    page.forget()
+                    if (text.trim().indexOf(".") > 0) probeLater.restart()
+                }
+                onActiveFocusChanged: if (!activeFocus && visible && page.probing !== page.serverName) page.probe()
             }
             DetailItem {
                 visible: page.homeserver.length > 0
@@ -154,7 +177,8 @@ Page {
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: BusyIndicatorSize.Medium
-                running: (page.serverName.length > 0 && !page.server.probed && !page.errorText.length) || page.busy || rustrx.loggingIn
+                // while a check runs (not while a name is typed: forget)
+                running: (page.probing.length > 0 && !page.server.probed && !page.errorText.length) || page.busy || rustrx.loggingIn
                 visible: running
             }
 

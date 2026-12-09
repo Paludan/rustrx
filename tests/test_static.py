@@ -2423,3 +2423,18 @@ def test_a_browser_login_brings_the_app_back():
     end = end[:end.index("\n}\n")]
     assert "a->browserLogin = false;" in end and "emit activateRequested();" in end
     assert end.index("standIn()") < end.index("emit activateRequested();")
+
+
+def test_sign_up_follows_the_typed_server():
+    """0.9.4 F1: after "Other" the button kept naming the server probed
+    before until Enter. Planted-bugs: Other without forget(), or the
+    field without its probe on leaving or after typing."""
+    p = code(ROOT / "qml/pages/RegisterPage.qml")
+    chosen = p[p.index("onChosen:"):]
+    chosen = chosen[:chosen.index("TextField")]
+    assert "page.forget()" in chosen
+    field = p[p.index("id: otherField"):]
+    field = field[:field.index("DetailItem")]
+    assert "page.forget()" in field and "probeLater.restart()" in field
+    assert "onActiveFocusChanged: if (!activeFocus" in field and "page.probe()" in field
+    assert "running: (page.probing.length > 0 && !page.server.probed" in p
