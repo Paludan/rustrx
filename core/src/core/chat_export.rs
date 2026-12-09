@@ -114,11 +114,21 @@ pub(crate) fn item_of(json: &str) -> Item {
                 "m.location" => "location",
                 _ => "text",
             };
-            let mut l = line(kind, content["body"].as_str().unwrap_or_default().to_owned());
+            let reply = str_at(content, &["m.relates_to", "m.in_reply_to", "event_id"]).map(str::to_owned);
+            let body = content["body"].as_str().unwrap_or_default();
+            // a reply's fallback ("> <@bob:x> what it answers", then a blank
+            // line) goes, as in the timeline: the quote line stands before it
+            // (0.9.4 F31)
+            let body = if reply.is_some() {
+                matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback(body)
+            } else {
+                body
+            };
+            let mut l = line(kind, body.to_owned());
             if is_media(kind) {
                 l.fname = content["filename"].as_str().or(content["body"].as_str()).map(str::to_owned);
             }
-            l.reply = str_at(content, &["m.relates_to", "m.in_reply_to", "event_id"]).map(str::to_owned);
+            l.reply = reply;
             Item::Message(l)
         }
         "m.poll.start" | "org.matrix.msc3381.poll.start" => {
@@ -675,6 +685,14 @@ mod tests {
         assert_eq!(l(utd).kind, "utd");
         let reply = l(msg("$5", "@a:s", 1, json!({"msgtype": "m.text", "body": "yes", "m.relates_to": {"m.in_reply_to": {"event_id": "$1"}}})));
         assert_eq!(reply.reply.as_deref(), Some("$1"));
+        // its fallback goes, as in the timeline; a quote typed by hand
+        // in a message that answers nothing stays (0.9.4 F31; planted-bug:
+        // the body taken as it came)
+        let fallback = l(msg("$8", "@c:s", 1, json!({"msgtype": "m.text",
+            "body": "> <@b:s> Repro two\n\nreplying to your repro", "m.relates_to": {"m.in_reply_to": {"event_id": "$1"}}})));
+        assert_eq!(fallback.body, "replying to your repro");
+        let quoted = l(msg("$9", "@c:s", 1, json!({"msgtype": "m.text", "body": "> <@b:s> said\n\nso it goes"})));
+        assert_eq!(quoted.body, "> <@b:s> said\n\nso it goes");
         let reaction = ev(json!({"type": "m.reaction", "event_id": "$6", "sender": "@a:s", "origin_server_ts": 1,
                                  "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$1", "key": "👍"}}}));
         assert_eq!(item_of(&reaction), Item::Skip);
