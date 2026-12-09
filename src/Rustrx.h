@@ -1057,7 +1057,7 @@ private:
     void leaveIfNobodyLoggedIn();
     // asks the window to show that account (nothing in a process without one)
     void requestShow(int key);
-    void browserLoginEnded(Account *a);
+    void browserLoginEnded(Account *a, bool raise = true);
     // a notification's action over D-Bus: from a process of this user
     // (always true for a call that is not over D-Bus); the action's own
     // check that its notification is up follows

@@ -2618,7 +2618,11 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
     } else if (type == QLatin1String("login_error")
                || (type == QLatin1String("error") && isLoginCommand(ev.value("cmd").toString()))) {
         a->loggingIn = false;
-        browserLoginEnded(a);
+        // the browser's answer came and failed: back to the front; not for a
+        // login given up here or one that timed out, minutes later
+        const QString why = ev.value("message").toString();
+        browserLoginEnded(a, !why.startsWith(QLatin1String("login cancelled"))
+                                 && !why.startsWith(QLatin1String("no login from the browser within")));
         if (shown) {
             emit stateChanged();
             emit loginError(ev.value("message").toString(), ev);
@@ -3087,11 +3091,13 @@ void Rustrx::addAccount()
     emit showAccountRequested(key);
 }
 
-void Rustrx::browserLoginEnded(Account *a)
+void Rustrx::browserLoginEnded(Account *a, bool raise)
 {
     if (!a->browserLogin)
         return;
     a->browserLogin = false;
+    if (!raise)
+        return;
     // the browser came back to the loopback and stays in front: the app
     // comes back itself, logged in or with the login's error, as the login
     // page promises ("brings you back here"; 0.9.4 F2). Not in the stand-in

@@ -2418,11 +2418,16 @@ def test_a_browser_login_brings_the_app_back():
         body = body[:body.index("\n}\n")]
         assert "m_cur->browserLogin = true;" in body, f
     acc = cpp[cpp.index("void Rustrx::handleAccountEvent("):]
-    assert acc.count("browserLoginEnded(a);") >= 2
+    assert acc.count("browserLoginEnded(a") >= 2
     end = cpp[cpp.index("void Rustrx::browserLoginEnded("):]
     end = end[:end.index("\n}\n")]
     assert "a->browserLogin = false;" in end and "emit activateRequested();" in end
     assert end.index("standIn()") < end.index("emit activateRequested();")
+    # not for a login given up here or one that timed out (planted-bug: raise
+    # on every login error)
+    assert 'why.startsWith(QLatin1String("login cancelled"))' in acc
+    assert 'why.startsWith(QLatin1String("no login from the browser within"))' in acc
+    assert "if (!raise)\n        return;" in end
 
 
 def test_sign_up_follows_the_typed_server():
