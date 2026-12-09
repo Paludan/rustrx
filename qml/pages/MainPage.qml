@@ -795,11 +795,9 @@ Page {
                             width: 1
                             height: Theme.paddingLarge
                         }
-                        Separator {
+                        MenuSeparator {
                             visible: page.shownMenu === "accounts"
-                            x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
-                            color: Theme.secondaryColor
                             horizontalAlignment: Qt.AlignLeft
                         }
 
@@ -839,12 +837,9 @@ Page {
                                 }
                             }
                         }
-                        Separator {
+                        MenuSeparator {
                             visible: page.shownMenu === "sort" && !page.searching
-                            x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
-                            color: Theme.secondaryColor
-                            horizontalAlignment: Qt.AlignRight
                         }
                         Repeater {
                             model: page.shownMenu === "sort" && !page.searching ? [
@@ -892,103 +887,48 @@ Page {
                                 }
                             }
                         }
-                        Separator {
+                        MenuSeparator {
                             visible: page.shownMenu === "sort" && !page.searching
-                            x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
-                            color: Theme.secondaryColor
-                            horizontalAlignment: Qt.AlignRight
                         }
                         // the filter by space (the author's wish, 11-10): its own page
                         // lists the joined spaces; the row names the one chosen, its
                         // cross ends the filter. Not on the Spaces tab, which it
                         // leaves alone.
-                        BackgroundItem {
+                        MenuJumpRow {
                             id: spaceRow
-                            readonly property bool on: rustrx.spaceFilter.length > 0
+                            chosen: rustrx.spaceFilter.length > 0
                             visible: page.shownMenu === "sort" && !page.searching && rustrx.currentTab !== "spaces"
-                                     && (on || rustrx.spaces.count > 0)
+                                     && (chosen || rustrx.spaces.count > 0)
                             width: page.width
-                            height: visible ? Theme.itemSizeSmall : 0
                             onClicked: pageStack.push(Qt.resolvedUrl("SpaceFilterPage.qml"))
-                            Label {
-                                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: spaceMark.left; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                                horizontalAlignment: Text.AlignRight
-                                truncationMode: TruncationMode.Fade
-                                //: filter menu: opens the list of spaces to filter the rooms by
-                                //% "Filter by space"
-                                text: spaceRow.on ? rustrx.spaceFilterName : qsTrId("rustrx-me-space-filter")
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: spaceRow.on || spaceRow.highlighted ? Theme.highlightColor : Theme.primaryColor
-                            }
-                            // off: an arrow, as a line that opens a page; on: the
-                            // cross that ends the filter, as the kept search's
-                            Image {
-                                id: spaceMark
-                                visible: !spaceRow.on
-                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
-                                source: "image://theme/icon-m-right?" + Theme.secondaryColor
-                                sourceSize.width: Theme.iconSizeSmall
-                                sourceSize.height: Theme.iconSizeSmall
-                                opacity: Theme.opacityLow
-                            }
-                            IconButton {
-                                visible: spaceRow.on
-                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                                icon.source: "image://theme/icon-m-clear"
-                                onClicked: rustrx.spaceFilter = ""
-                            }
+                            //: filter menu: opens the list of spaces to filter the rooms by
+                            //% "Filter by space"
+                            text: spaceRow.chosen ? rustrx.spaceFilterName : qsTrId("rustrx-me-space-filter")
+                            onCleared: rustrx.spaceFilter = ""
                         }
-                        Separator {
+                        MenuSeparator {
                             visible: spaceRow.visible
-                            x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
-                            color: Theme.secondaryColor
-                            horizontalAlignment: Qt.AlignRight
                         }
                         // the filter by tag (0.9), as the one by space: the
                         // user's own room tags (m.tag u.*) on a page of their
                         // own; only while a room has one
-                        BackgroundItem {
+                        MenuJumpRow {
                             id: tagRow
-                            readonly property bool on: rustrx.tagFilter.length > 0
+                            chosen: rustrx.tagFilter.length > 0
                             visible: page.shownMenu === "sort" && !page.searching && rustrx.currentTab !== "spaces"
-                                     && (on || rustrx.tagNames.length > 0)
+                                     && (chosen || rustrx.tagNames.length > 0)
                             width: page.width
-                            height: visible ? Theme.itemSizeSmall : 0
                             onClicked: pageStack.push(Qt.resolvedUrl("TagFilterPage.qml"))
-                            Label {
-                                anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: tagMark.left; rightMargin: Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                                horizontalAlignment: Text.AlignRight
-                                truncationMode: TruncationMode.Fade
-                                //: filter menu: opens the list of the user's room tags to filter the rooms by
-                                //% "Filter by tag"
-                                text: tagRow.on ? rustrx.tagFilter : qsTrId("rustrx-me-tag-filter")
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: tagRow.on || tagRow.highlighted ? Theme.highlightColor : Theme.primaryColor
-                            }
-                            Image {
-                                id: tagMark
-                                visible: !tagRow.on
-                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
-                                source: "image://theme/icon-m-right?" + Theme.secondaryColor
-                                sourceSize.width: Theme.iconSizeSmall
-                                sourceSize.height: Theme.iconSizeSmall
-                                opacity: Theme.opacityLow
-                            }
-                            IconButton {
-                                visible: tagRow.on
-                                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin - Theme.paddingMedium; verticalCenter: parent.verticalCenter }
-                                icon.source: "image://theme/icon-m-clear"
-                                onClicked: rustrx.tagFilter = ""
-                            }
+                            //: filter menu: opens the list of the user's room tags to filter the rooms by
+                            //% "Filter by tag"
+                            text: tagRow.chosen ? rustrx.tagFilter : qsTrId("rustrx-me-tag-filter")
+                            onCleared: rustrx.tagFilter = ""
                         }
-                        Separator {
+                        MenuSeparator {
                             visible: tagRow.visible
-                            x: Theme.horizontalPageMargin
                             width: page.width - 2 * x
-                            color: Theme.secondaryColor
-                            horizontalAlignment: Qt.AlignRight
                         }
                         // a search: from the second letter the lists narrow while typing;
                         // the check mark keeps it (then a cross removes it), else opening a
