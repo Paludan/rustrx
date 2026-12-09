@@ -32,12 +32,16 @@ Page {
         return false
     }
 
-    // our rooms and spaces, the space itself and its rooms left out
+    // our rooms and spaces, the space itself and its rooms left out; only
+    // the space's own account's (the shown one): in the merged view the
+    // spaces list holds every account's, as JoinAllowPage filters it
+    // (0.9.4 F37: another account's spaces were offered)
     property var candidates: {
         var out = [], models = [rustrx.targets, rustrx.spaces]
         for (var m = 0; m < models.length; m++) {
             for (var i = 0; i < models[m].count; i++) {
                 var r = models[m].get(i)
+                if (typeof r.account === "number" && r.account !== rustrx.accountKey) continue
                 if (!inSpace(r.room_id)) out.push(r)
             }
         }

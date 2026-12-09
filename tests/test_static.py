@@ -2397,3 +2397,12 @@ def test_a_verification_reaches_every_account_and_survives_a_switch():
     assert "requestShow(key);\n    emit verificationRequested(flowId, key);" in cpp
     for f in ("qml/pages/UserPage.qml", "qml/pages/QrScanPage.qml"):
         assert "data.account ===" in code(ROOT / f), f
+
+
+def test_add_to_space_offers_the_spaces_own_accounts_rooms():
+    """0.9.4 F37: in the merged view rustrx.spaces holds every account's
+    spaces; Add an existing room offered another account's. Planted-bug:
+    the account filter dropped."""
+    p = code(ROOT / "qml/pages/AddToSpacePage.qml")
+    c = p[p.index("property var candidates"):]
+    assert 'typeof r.account === "number" && r.account !== rustrx.accountKey) continue' in c
