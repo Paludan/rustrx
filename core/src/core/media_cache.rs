@@ -202,10 +202,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("rustrx-media-cache-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&d).ok();
-        std::fs::create_dir_all(&d).unwrap();
-        d
+        crate::testutil::test_dir(&format!("media-cache-{name}"))
     }
 
     fn file(d: &Path, name: &str, len: usize, age_s: u64) -> PathBuf {

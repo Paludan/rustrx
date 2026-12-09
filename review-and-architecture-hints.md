@@ -123,7 +123,7 @@ Since 0.4.7 (see `docs/audits/2026-11-16-lifecycle-and-input.md`):
 
 - `python3 -m pytest -q tests`: static and wiring checks, on every push (`.github/workflows/ci.yml`).
 - `tests/cpp/run.sh`: QtTest suites against the host's Qt 5, on every push.
-- `cargo test --locked` in `core/`: nightly (`.github/workflows/nightly.yml`), because matrix-sdk takes minutes to compile.
+- `cargo test --locked` in `core/`: nightly (`.github/workflows/nightly.yml`), because matrix-sdk takes minutes to compile. The tests' shared helpers are `core/src/testutil.rs` (`#[cfg(test)]`): each test's own temporary folder, `rustrx-<name>-<pid>`, under a name no other test uses (two tests on one folder emptied it under each other on cargo's parallel threads, 0.9.4), and the peak memory reader.
 
 Every test says which planted bug it was proven against, and each commit names its plants.
 

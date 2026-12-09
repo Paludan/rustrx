@@ -1579,9 +1579,7 @@ mod tests {
     /// take_old_avatar (the other picture is taken over).
     #[test]
     fn room_avatar_files_are_one_per_room() {
-        let dir = std::env::temp_dir().join(format!("rustrx-avatar-names-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("avatar-names");
         let (a, b) = ("!AbCdE:fmatrix.org", "!AbCdEf:matrix.org");
         assert_ne!(avatar_file_for(&dir, a), avatar_file_for(&dir, b));
         assert_ne!(cache_name(&["ab", "c"]), cache_name(&["a", "bc"]));

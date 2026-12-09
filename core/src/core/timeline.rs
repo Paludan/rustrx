@@ -2931,8 +2931,7 @@ mod tests {
     #[test]
     fn a_private_export_is_private() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("rustrx-chat-export-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::testutil::test_path("private-export");
         let names = super::super::account::numbered_names("rustrx-session-2026-11-30.txt", 3);
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let first = export_new_file_mode(&dir, &names, b"one", 0o600).unwrap();
@@ -3034,8 +3033,7 @@ mod tests {
     /// at the file's name; O_NOFOLLOW there is a second guard.)
     #[test]
     fn export_never_follows_a_link() {
-        let base = std::env::temp_dir().join(format!("rustrx-export-{}", std::process::id()));
-        std::fs::remove_dir_all(&base).ok();
+        let base = crate::testutil::test_path("export");
         let (downloads, private) = (base.join("Downloads"), base.join("private"));
         std::fs::create_dir_all(&downloads).unwrap();
         std::fs::create_dir_all(&private).unwrap();

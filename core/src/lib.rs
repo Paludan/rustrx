@@ -21,6 +21,8 @@ mod core;
 mod protocol;
 mod redact;
 mod serialize;
+#[cfg(test)]
+mod testutil;
 
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -584,8 +586,7 @@ mod tests {
     /// fresh_store_for_qr.
     #[test]
     fn qr_login_starts_from_an_empty_store() {
-        let dir = std::env::temp_dir().join(format!("rustrx-qr-store-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = crate::testutil::test_path("qr-store");
         std::fs::create_dir_all(dir.join("store")).unwrap();
         std::fs::write(dir.join("store").join("matrix-sdk-crypto.sqlite3"), b"left by an earlier attempt").unwrap();
         let (core, _) = test_core_in(dir.clone());
@@ -604,9 +605,7 @@ mod tests {
     /// own config (keys/claim, keys/query); a server check keeps the SDK's.
     #[test]
     fn only_session_clients_wait_longer() {
-        let dir = std::env::temp_dir().join(format!("rustrx-timeout-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("timeout");
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
         let sink: &'static Sink = Box::leak(Box::new(Mutex::new(Vec::new())));
         let emitter = Emitter { cb: collect, ctx: Ctx(sink as *const Sink as *mut c_void) };
@@ -683,7 +682,7 @@ mod tests {
     /// not found and the fetch fails with "not logged in".
     #[test]
     fn a_cached_emote_is_found_by_name() {
-        let dir = std::env::temp_dir().join(format!("rustrx-emote-test-{}", std::process::id()));
+        let dir = crate::testutil::test_path("emote-test");
         let emotes = dir.join(consts::MEDIA_DIR).join(consts::EMOTE_DIR);
         std::fs::create_dir_all(&emotes).unwrap();
         let file = emotes.join(format!("{}.gif", crate::core::emote_stem("mxc://example.org/AbC123")));
@@ -897,7 +896,7 @@ mod tests {
     /// events then land in the first sink and the counts differ).
     #[test]
     fn two_accounts_keep_apart() {
-        let base = std::env::temp_dir().join(format!("rustrx-two-accounts-{}", std::process::id()));
+        let base = crate::testutil::test_path("two-accounts");
         let (a, sink_a) = test_core_in(base.join("a"));
         let (b, sink_b) = test_core_in(base.join("accounts").join("1"));
         a.boot();
@@ -1025,7 +1024,7 @@ mod tests {
         let sink: &'static Sink = Box::leak(Box::new(Mutex::new(Vec::new())));
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let emitter = Emitter { cb: collect, ctx: Ctx(sink as *const Sink as *mut c_void) };
-        let dir = std::env::temp_dir().join(format!("rustrx-oauth-test-{}", std::process::id()));
+        let dir = crate::testutil::test_path("oauth-test");
         let core: &'static core::Core = Box::leak(Box::new(core::Core::new(rt.handle().clone(), Some(rt), dir.clone(), emitter)));
         assert_eq!(send(core, r#"{"cmd":"login_oauth","homeserver":"matrix.org"}"#), 0);
         let wait_for = |ev: &str| {

@@ -830,8 +830,7 @@ mod tests {
     /// passphrase passes), accept an empty file.
     #[test]
     fn the_wipe_waits_for_a_readable_export() {
-        let dir = std::env::temp_dir().join(format!("rustrx-export-wipe-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("export-wipe");
         let file = dir.join("keys.txt");
         let export = matrix_sdk_base::crypto::encrypt_room_key_export(&[], "correct horse", 1000).unwrap();
         std::fs::write(&file, export.as_bytes()).unwrap();

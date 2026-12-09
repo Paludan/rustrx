@@ -1459,9 +1459,7 @@ mod tests {
     // or todevice_check_rearm removes nothing.
     #[test]
     fn todevice_check_once_until_classic() {
-        let d = std::env::temp_dir().join(format!("rustrx-todevice-test-{}", std::process::id()));
-        std::fs::remove_dir_all(&d).ok();
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::testutil::test_dir("todevice-test");
         let store = d.as_path();
         assert!(!todevice_check_needed(store), "no crypto store, nothing to check");
         std::fs::write(store.join(CRYPTO_DB), b"").unwrap();
@@ -1479,10 +1477,7 @@ mod tests {
     const HEX_KEY: &str = "00112233445566778899aabbccddeeff0123456789abcdeffedcba9876543210";
 
     fn temp_store(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("rustrx-{name}-{}", std::process::id()));
-        std::fs::remove_dir_all(&d).ok();
-        std::fs::create_dir_all(&d).unwrap();
-        d
+        crate::testutil::test_dir(&format!("session-{name}"))
     }
 
     // Planted-bug: StoreSecret::of takes every key as Key (a key the SDK

@@ -648,6 +648,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::peak_kib;
 
     const STORE_KEY: &str = "00112233445566778899aabbccddeeff0123456789abcdeffedcba9876543210";
 
@@ -683,8 +684,7 @@ mod tests {
     /// keep a leftover index for a new store.
     #[test]
     fn the_index_goes_with_the_store() {
-        let data = std::env::temp_dir().join(format!("rustrx-index-test-{}", std::process::id()));
-        std::fs::remove_dir_all(&data).ok();
+        let data = crate::testutil::test_path("index-test");
         let store = data.join(STORE_DIR);
         std::fs::create_dir_all(index_dir(&store).join("!r:x")).unwrap();
         assert!(index_dir(&store).starts_with(&store));
@@ -725,8 +725,7 @@ mod tests {
     /// Planted-bug: remove every room folder, or the marker.
     #[test]
     fn forgotten_rooms_indexes_go() {
-        let dir = std::env::temp_dir().join(format!("rustrx-index-stale-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = crate::testutil::test_path("index-stale");
         for d in ["!keep:x", "!gone:x", "not-a-room"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
@@ -807,8 +806,7 @@ mod tests {
     /// the new store for an old unencrypted one and leave it unencrypted).
     #[test]
     fn an_index_folder_alone_is_no_store() {
-        let store = std::env::temp_dir().join(format!("rustrx-index-inuse-{}", std::process::id())).join(STORE_DIR);
-        std::fs::remove_dir_all(&store).ok();
+        let store = crate::testutil::test_path("index-inuse").join(STORE_DIR);
         assert!(!store_in_use(&store));
         std::fs::create_dir_all(index_dir(&store).join("!r:x")).unwrap();
         assert!(!store_in_use(&store));
@@ -884,8 +882,7 @@ mod tests {
         use matrix_sdk_search::index::{IndexableEvent, RoomIndexOperation};
         let rooms: u64 = std::env::var("INDEX_ROOMS").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
         let per_room: u64 = std::env::var("INDEX_PER_ROOM").ok().and_then(|v| v.parse().ok()).unwrap_or(10_000);
-        let dir = std::env::temp_dir().join(format!("rustrx-index-size-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = crate::testutil::test_path("index-size");
         let key = index_key(STORE_KEY);
         // a small LCG: the same texts every run
         let mut seed: u64 = 0x2545F4914F6CDD1D;
@@ -952,8 +949,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    fn peak_kib() -> u64 {
-        let s = std::fs::read_to_string("/proc/self/status").unwrap();
-        s.lines().find(|l| l.starts_with("VmHWM:")).and_then(|l| l.split_whitespace().nth(1)).unwrap().parse().unwrap()
-    }
 }

@@ -725,9 +725,7 @@ mod tests {
     /// is written.
     #[test]
     fn the_files_are_written_oldest_first() {
-        let dir = std::env::temp_dir().join(format!("rustrx-chat-export-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("chat-export");
         let mut spool = Spool::create(&dir.join("spool.jsonl")).unwrap();
         let mk = |id: &str, ts: u64, body: &str, reply: Option<&str>| Line {
             id: id.into(), ts, sender: "@a:s".into(), name: "Anna".into(), kind: "text".into(), body: body.into(),
@@ -757,8 +755,7 @@ mod tests {
     /// an existing folder.
     #[test]
     fn a_new_folder_each_time() {
-        let dir = std::env::temp_dir().join(format!("rustrx-chat-folders-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = crate::testutil::test_path("chat-folders");
         let names = export_folder_names("Room", "2026-12-08");
         let a = new_folder(&dir, &names).unwrap();
         let b = new_folder(&dir, &names).unwrap();

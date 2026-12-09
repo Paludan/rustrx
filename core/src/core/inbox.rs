@@ -257,8 +257,7 @@ mod tests {
     /// comes back).
     #[test]
     fn saved_and_loaded_for_listed_rooms() {
-        let dir = std::env::temp_dir().join(format!("rustrx-inbox-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("inbox-test");
         let path = dir.join(INBOX_FILE);
         let own = user_id!("@inbox-test-save:x");
         let (a, b) = (room_id!("!a:x"), room_id!("!b:x"));

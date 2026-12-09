@@ -170,6 +170,7 @@ def test_a_one_frame_gif_opens_like_a_still_picture():
     # the viewer is the next branch for pictures and stickers
     assert tap.index('} else if (msgType === "image" || msgType === "sticker") {') < tap.index("ImagePage.qml")
 
+@needs_node
 def test_a_reused_row_asks_no_picture_for_a_call():
     """A row reused for another event runs onEventIdChanged while msgType
     still says "image": the call row asked for a picture and the app said

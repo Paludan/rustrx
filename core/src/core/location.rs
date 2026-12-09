@@ -540,8 +540,7 @@ mod tests {
     /// would be looked up at every start), or lose the content's time.
     #[test]
     fn kept_file_round_trip() {
-        let dir = std::env::temp_dir().join(format!("rustrx-kept-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("kept");
         let path = dir.join(LIVE_KEPT_FILE);
         let room = OwnedRoomId::try_from("!r:x").unwrap();
         let r = room.clone();
@@ -563,8 +562,7 @@ mod tests {
     /// live after the wipe with nothing left to stop it).
     #[test]
     fn logout_stops_every_kept_share() {
-        let dir = std::env::temp_dir().join(format!("rustrx-kept-logout-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("kept-logout");
         let path = dir.join(LIVE_KEPT_FILE);
         let a = OwnedRoomId::try_from("!a:x").unwrap();
         let b = OwnedRoomId::try_from("!b:x").unwrap();

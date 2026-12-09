@@ -392,6 +392,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::peak_kib;
 
     fn msg(id: &str, sender: &str, ts: u64, body: &str) -> String {
         json!({"type": "m.room.message", "event_id": id, "sender": sender, "origin_server_ts": ts,
@@ -525,9 +526,7 @@ mod tests {
     }
 
     fn temp_store(name: &str) -> (std::path::PathBuf, tokio::runtime::Runtime, matrix_sdk_sqlite::SqliteEventCacheStore) {
-        let dir = std::env::temp_dir().join(format!("rustrx-search-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir(&format!("search-{name}"));
         let rt = tokio::runtime::Runtime::new().unwrap();
         let store = rt.block_on(matrix_sdk_sqlite::SqliteEventCacheStore::open(&dir, Some("test-key"))).unwrap();
         (dir, rt, store)
@@ -565,10 +564,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn peak_kib() -> u64 {
-        let s = std::fs::read_to_string("/proc/self/status").unwrap();
-        s.lines().find(|l| l.starts_with("VmHWM:")).and_then(|l| l.split_whitespace().nth(1)).unwrap().parse().unwrap()
-    }
 
     /// Peak memory of a search over a store of realistic size, the
     /// paged scan against reading every room's messages at once (the

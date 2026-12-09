@@ -1385,8 +1385,7 @@ mod tests {
     /// Planted-bug: `load` returns the default.
     #[test]
     fn voip_seen_outlives_the_woken_process() {
-        let dir = std::env::temp_dir().join(format!("rustrx-voip-seen-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::testutil::test_dir("voip-seen");
         let path = dir.join(VOIP_SEEN_FILE);
         let mut woken = VoipSeen::default();
         woken.first(&invite("$i", "c1", 60000, 0), "!r:b", false);
