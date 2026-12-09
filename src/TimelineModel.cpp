@@ -1240,6 +1240,18 @@ bool TimelineModel::searchMatches(const QVariantMap &item, const QString &text)
     return false;
 }
 
+// a found row as the search pages show it
+static QVariantMap searchHit(const QVariantMap &m)
+{
+    return QVariantMap {
+        { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
+        { QStringLiteral("sender"), m.value(QStringLiteral("sender")) },
+        { QStringLiteral("sender_name"), m.value(QStringLiteral("sender_name")) },
+        { QStringLiteral("body"), m.value(QStringLiteral("body")) },
+        { QStringLiteral("ts"), m.value(QStringLiteral("ts")) },
+    };
+}
+
 QVariantList TimelineModel::search(const QString &text, int limit) const
 {
     QVariantList out;
@@ -1250,13 +1262,7 @@ QVariantList TimelineModel::search(const QString &text, int limit) const
         const QVariantMap m = m_items.at(i).toMap();
         if (!searchMatches(m, t))
             continue;
-        out.append(QVariantMap {
-            { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
-            { QStringLiteral("sender"), m.value(QStringLiteral("sender")) },
-            { QStringLiteral("sender_name"), m.value(QStringLiteral("sender_name")) },
-            { QStringLiteral("body"), m.value(QStringLiteral("body")) },
-            { QStringLiteral("ts"), m.value(QStringLiteral("ts")) },
-        });
+        out.append(searchHit(m));
     }
     return out;
 }
@@ -1279,13 +1285,7 @@ QVariantList TimelineModel::searchMentions(const QString &text, int limit) const
         const QVariantMap m = m_items.at(i).toMap();
         if (!mentionMatches(m, t))
             continue;
-        out.append(QVariantMap {
-            { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
-            { QStringLiteral("sender"), m.value(QStringLiteral("sender")) },
-            { QStringLiteral("sender_name"), m.value(QStringLiteral("sender_name")) },
-            { QStringLiteral("body"), m.value(QStringLiteral("body")) },
-            { QStringLiteral("ts"), m.value(QStringLiteral("ts")) },
-        });
+        out.append(searchHit(m));
     }
     return out;
 }
