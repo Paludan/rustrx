@@ -958,16 +958,19 @@ Item {
         }
     }
 
-    // another person's verification request (audit NET-6): a line of its
-    // own, by its flow; a tap opens its page (openVerification), which
-    // only the app posts. Like a request to join: a quiet line
+    // another person's verification request (audit NET-6), or any request
+    // to an account not shown (0.9.4 F28): a line of its own, by account and
+    // flow ("account/flow", as the window keys it); a tap shows that account
+    // and opens its page (openAccountVerification), which only the app
+    // posts. Like a request to join: a quiet line
     property var verifyNotes: ({})
     function notifyVerification(data) {
         takeOverOld()
-        var n = verifyNotes[data.flow_id]
+        var k = data.account + "/" + data.flow_id
+        var n = verifyNotes[k]
         if (!n) {
-            n = verifyComponent.createObject(service, { flowId: data.flow_id })
-            verifyNotes[data.flow_id] = n
+            n = verifyComponent.createObject(service, { flowId: data.flow_id, account: data.account })
+            verifyNotes[k] = n
         }
         n.summary = qsTrId("rustrx-la-verification-request")
         n.previewSummary = n.summary
@@ -987,21 +990,23 @@ Item {
         n.itemCount = 1
         n.publish()
     }
-    function closeVerification(flowId) {
-        var n = verifyNotes[flowId]
+    // key: "account/flow"
+    function closeVerification(key) {
+        var n = verifyNotes[key]
         if (!n) return
         n.close()
         n.destroy()
-        delete verifyNotes[flowId]
+        delete verifyNotes[key]
     }
     Component {
         id: verifyComponent
         Notification {
             property string flowId
+            property int account
             appName: "Rustrx"
             appIcon: "harbour-rustrx"
             category: "x-nemo.messaging.im"
-            remoteActions: [ service.action("default", "openVerification", [ flowId ]) ]
+            remoteActions: [ service.action("default", "openAccountVerification", [ String(account), flowId ]) ]
         }
     }
 

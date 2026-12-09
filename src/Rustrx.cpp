@@ -746,6 +746,18 @@ void Rustrx::openAccountKnocks(const QString &account)
 
 void Rustrx::openVerification(const QString &flowId)
 {
+    // a notification from before 0.9.4 names no account: posted for the
+    // account shown then
+    openVerificationIn(m_cur->key, flowId);
+}
+
+void Rustrx::openAccountVerification(const QString &account, const QString &flowId)
+{
+    openVerificationIn(account.toInt(), flowId);
+}
+
+void Rustrx::openVerificationIn(int key, const QString &flowId)
+{
     if (leaving("verification"))
         return;
     if (!fromNotifications("verification"))
@@ -753,9 +765,11 @@ void Rustrx::openVerification(const QString &flowId)
     // the window asks for its page only for a request it has posted
     if (m_handover.standIn() || m_handover.pushWake())
         return;
-    qInfo() << "notification: verification request opened";
+    qInfo() << "notification: verification request opened, account" << key;
     emit activateRequested();
-    emit verificationRequested(flowId);
+    // that account first (the window opens the page once it is shown)
+    requestShow(key);
+    emit verificationRequested(flowId, key);
 }
 
 void Rustrx::declineCall(const QString &roomId, const QString &eventId)
@@ -2191,6 +2205,22 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit messageSearch(ev);
         return;
     }
+    // every account's: a verification. A request to an account not shown
+    // gets its notification, and a flow goes on while its account is not
+    // shown (0.9.4 F28: dropped here before, so two accounts on this phone
+    // could never verify each other); the pages filter by account
+    if (type == QLatin1String("verification")) {
+        emit verification(ev);
+        return;
+    }
+    if (type == QLatin1String("sas")) {
+        emit sas(ev);
+        return;
+    }
+    if (type == QLatin1String("qr_verification")) {
+        emit qrVerification(ev);
+        return;
+    }
     // the rest answers what the shown account's pages asked for
     if (a != m_cur)
         return;
@@ -2321,12 +2351,6 @@ void Rustrx::handleEvent(const QVariantMap &ev)
             emit loginError(ev.value("message").toString(), ev);
         else if (!isLoginCommand(cmd) && cmd != QLatin1String("voip_send"))
             emit errorOccurred(cmd, ev.value("message").toString());
-    } else if (type == QLatin1String("verification")) {
-        emit verification(ev);
-    } else if (type == QLatin1String("sas")) {
-        emit sas(ev);
-    } else if (type == QLatin1String("qr_verification")) {
-        emit qrVerification(ev);
     } else if (type == QLatin1String("identity_warnings")) {
         emit identityWarnings(ev.value("room_id").toString(), ev.value("warnings").toList());
     } else if (type == QLatin1String("room_trust")) {

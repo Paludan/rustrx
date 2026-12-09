@@ -480,7 +480,7 @@ ApplicationWindow {
         showRoom(roomId)
     }
 
-    // flow ids of verifications that already have a page
+    // verifications that have a page, by account and flow (verifyKey)
     property var shownVerifications: ({})
     // an edit not yet saved when its room or thread was left: it comes back
     // on the next visit (this run only), by account, room and thread
@@ -962,22 +962,75 @@ ApplicationWindow {
         return rustrx.formatDate(ms)
     }
 
+    // A verification by its account and flow: two accounts on this phone
+    // verifying each other share the flow's id (0.9.4 F28)
+    function verifyKey(account, flowId) { return account + "/" + flowId }
     function showVerification(data) {
-        if (shownVerifications[data.flow_id]) return
-        shownVerifications[data.flow_id] = true
-        pageStack.push(Qt.resolvedUrl("pages/VerificationPage.qml"), { flowId: data.flow_id, info: data })
+        var k = verifyKey(data.account, data.flow_id)
+        if (shownVerifications[k]) return
+        shownVerifications[k] = true
+        pageStack.push(Qt.resolvedUrl("pages/VerificationPage.qml"),
+                       { flowId: data.flow_id, info: data, account: data.account, replay: verificationLogs[k] || [] })
     }
-    // another person's requests that wait for a tap on their notification,
-    // by flow (audit NET-6)
+    // another person's requests that wait for a tap on their notification
+    // (audit NET-6), and any request to an account not shown, by verifyKey
     property var pendingVerifications: ({})
-    function openPendingVerification(flowId) {
-        var data = pendingVerifications[flowId]
+    function openPendingVerification(flowId, account) {
+        var k = verifyKey(account, flowId)
+        var data = pendingVerifications[k]
         if (!data) return
+        // its account comes to the front first (showAccount, asked for by
+        // the tap): the page once it is there (resumeVerifications)
+        if (switchingAccount || account !== rustrx.accountKey) { wantedVerification = k; return }
         // one verification page at a time: the notification stays for later
         if (pageStack.find(function (p) { return p.objectName === "verification" })) return
-        delete pendingVerifications[flowId]
-        serviceBridge.call("closeVerification", [flowId])
+        delete pendingVerifications[k]
+        serviceBridge.call("closeVerification", [k])
         showVerification(data)
+    }
+    // A flow's events as they came, by verifyKey, while it runs: a page
+    // opened again after an account switch takes its state from them
+    property var verificationLogs: ({})
+    function logVerification(kind, data) {
+        var k = verifyKey(data.account, data.flow_id)
+        var log = verificationLogs[k] || []
+        log.push({ kind: kind, data: data })
+        verificationLogs[k] = log
+    }
+    // a page that went with its account's switch: its flow goes on, and
+    // its page comes back when that account is shown again
+    property var parkedVerifications: ({})
+    function parkVerification(account, flowId) {
+        var k = verifyKey(account, flowId)
+        delete shownVerifications[k]
+        parkedVerifications[k] = true
+        console.log("verification: page put aside with its account", account)
+    }
+    property string wantedVerification
+    // after a switch: the tapped request of the account now shown, else a
+    // flow of it whose page went with an earlier switch
+    function resumeVerifications() {
+        var account = rustrx.accountKey
+        var k = wantedVerification
+        wantedVerification = ""
+        if (k.length && k.indexOf(account + "/") === 0 && pendingVerifications[k]) {
+            openPendingVerification(pendingVerifications[k].flow_id, account)
+            return
+        }
+        for (var p in parkedVerifications) {
+            if (p.indexOf(account + "/") !== 0 || !verificationLogs[p]) continue
+            delete parkedVerifications[p]
+            var log = verificationLogs[p]
+            showVerification(log[0].data)
+            return
+        }
+    }
+    function verificationOver(data) {
+        var k = verifyKey(data.account, data.flow_id)
+        delete pendingVerifications[k]
+        delete parkedVerifications[k]
+        delete verificationLogs[k]
+        serviceBridge.call("closeVerification", [k])
     }
 
     Connections {
@@ -990,23 +1043,27 @@ ApplicationWindow {
         onEncryptionChanged: if (rustrx.newLogin && !app.verifyNoticeDone) verifyNotice.restart()
         onBrowserUrl: openExternal(url)
         onVerification: {
+            if (data.state === "cancelled" || data.state === "done") {
+                verificationOver(data)
+                return
+            }
+            logVerification("verification", data)
             // an incoming request from one's own devices opens its page; one
             // we started has its page already. Another person's comes as a
-            // notification first, and its page only on a tap (NET-6)
+            // notification first, and its page only on a tap (NET-6); so
+            // does every request to an account not shown (0.9.4 F28)
             if (data.state === "requested" && !data.we_started) {
-                if (data.self_verification) {
+                if (data.self_verification && data.account === rustrx.accountKey) {
                     showVerification(data)
                 } else {
-                    pendingVerifications[data.flow_id] = data
+                    pendingVerifications[verifyKey(data.account, data.flow_id)] = data
                     serviceBridge.call("notifyVerification", [data])
                 }
             }
-            if (data.state === "cancelled" || data.state === "done") {
-                delete pendingVerifications[data.flow_id]
-                serviceBridge.call("closeVerification", [data.flow_id])
-            }
         }
-        onVerificationRequested: openPendingVerification(flowId)
+        onSas: if (data.state !== "cancelled" && data.state !== "done") logVerification("sas", data)
+        onQrVerification: if (data.state !== "cancelled" && data.state !== "done") logVerification("qr", data)
+        onVerificationRequested: openPendingVerification(flowId, account)
         onErrorOccurred: {
             // a chat asked for by a link that could not be made: no later
             // room may open in its place
@@ -1932,6 +1989,7 @@ ApplicationWindow {
             if (pageStack.busy) { restart(); return }
             rustrx.switchAccount(key)
             app.switchingAccount = false
+            app.resumeVerifications()
         }
     }
 

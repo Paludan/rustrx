@@ -774,7 +774,8 @@ signals:
                   const QString &name, const QString &reason, int account);
     // the requests' notification was tapped
     void knocksRequested();
-    void verificationRequested(const QString &flowId);
+    // a verification's notification was tapped: the flow of that account
+    void verificationRequested(const QString &flowId, int account);
     void roomsLoadedChanged();
     void twemojiChanged();
     void settingsChanged();
@@ -798,6 +799,10 @@ signals:
     // an encryption reset waits for its approval on this page
     void identityResetApproval(const QString &url);
     void errorOccurred(const QString &cmd, const QString &message);
+    // every account's (data.account), so a request to an account not shown
+    // reaches the user and a flow survives a switch (0.9.4 F28): who
+    // follows one filters by account and flow, as two accounts on this
+    // phone verifying each other share the flow's id
     void verification(const QVariantMap &data);
     void sas(const QVariantMap &data);
     // a QR verification's step: shown (width, modules), scanned,
@@ -997,6 +1002,9 @@ public slots:
     // another person's verification request (audit NET-6): its page, on a
     // tap of its notification, which only the app posts
     Q_SCRIPTABLE void openVerification(const QString &flowId);
+    // the same for a request to the account `account` (as text), shown first
+    // (0.9.4 F28)
+    Q_SCRIPTABLE void openAccountVerification(const QString &account, const QString &flowId);
     // a room notification's "Mark as read" (Service.qml sends the receipt,
     // as the privacy setting has it, once logged in)
     Q_SCRIPTABLE void markRoomRead(const QString &roomId);
@@ -1051,6 +1059,7 @@ private:
     bool fromNotifications(const char *what) const;
     void answerIn(int key, const QString &roomId);
     void declineIn(int key, const QString &roomId, const QString &eventId);
+    void openVerificationIn(int key, const QString &flowId);
     // Answer or Decline on a call handed over that the app has not taken
     // yet (before its account's login): it is taken answered or declined
     bool markHandedRing(int key, const QString &roomId, const QString &how);

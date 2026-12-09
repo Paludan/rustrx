@@ -39,6 +39,12 @@ Page {
     property bool grant
     // a verification's flow id: its QR code, not a login's
     property string verifyFlow
+    // that verification's account: two accounts on this phone verifying
+    // each other share the flow's id (0.9.4 F28)
+    property int verifyAccount: -1
+    function ofThisFlow(data) {
+        return verifyFlow.length && data.flow_id === verifyFlow && (verifyAccount < 0 || data.account === verifyAccount)
+    }
     // a Matrix link's code, to start a chat or open a room (SearchPage)
     property bool link
     // a picture is being read, a code went to the core and waits for its
@@ -122,11 +128,11 @@ Page {
         onQrGrant: if (page.grant && page.sent && !page.handedOver) page.answer(progress)
         onQrLogin: if (!page.grant && !page.link && page.sent && !page.handedOver) page.answer(progress)
         // the verification took the code (or ended meanwhile): back to its page
-        onQrVerification: if (page.verifyFlow.length && data.flow_id === page.verifyFlow && !page.handedOver) {
+        onQrVerification: if (page.ofThisFlow(data) && !page.handedOver) {
             page.handedOver = true
             pageStack.pop()
         }
-        onVerification: if (page.verifyFlow.length && data.flow_id === page.verifyFlow && !page.handedOver
+        onVerification: if (page.ofThisFlow(data) && !page.handedOver
                             && (data.state === "cancelled" || data.state === "done")) {
             page.handedOver = true
             pageStack.pop()

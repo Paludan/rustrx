@@ -101,7 +101,8 @@ Page {
         // warning went: how it stands now
         onIdentityWarnings: if (roomId === page.roomId && page.loaded) page.load()
         // a verification we started with them: its page (emoji to compare)
-        onVerification: if (data.we_started && data.other_user === page.userId) app.showVerification(data)
+        // (the shown account's: another one's flow with them has its own, 0.9.4 F28)
+        onVerification: if (data.we_started && data.other_user === page.userId && data.account === rustrx.accountKey) app.showVerification(data)
         onDmReady: {
             if (userId !== page.pendingDm) return
             page.pendingDm = ""

@@ -2363,3 +2363,37 @@ def test_a_message_refused_for_unsigned_devices_offers_block():
     assert "+ (blockable.length ? 1 : 0)" in d
     assert '"send_error_devices"' in code(ROOT / "src/TimelineModel.cpp")
     assert 'qsTrId("rustrx-la-not-sent-unsigned-device2")' in d
+
+
+# --- 0.9.4: the fresh-user click-through's bugs ---
+
+def test_a_verification_reaches_every_account_and_survives_a_switch():
+    """0.9.4 F28: a request to an account not shown was dropped (handleEvent
+    returned for every other account first) and a switch cancelled the flow
+    (the page's Deactivating). Two accounts on this phone share the flow's
+    id, so every follower filters by account too. Planted-bugs: the
+    verification events back after `if (a != m_cur) return;`; the page's
+    handlers without the account check; the page cancelling on a switch;
+    the notification's tap without its account."""
+    cpp = code(ROOT / "src/Rustrx.cpp")
+    ev = cpp[cpp.index("void Rustrx::handleEvent("):]
+    gate = ev.index("if (a != m_cur)\n        return;")
+    for t in ("verification", "sas", "qr_verification"):
+        at = ev.index('type == QLatin1String("%s")' % t)
+        assert at < gate, t
+    page = code(ROOT / "qml/pages/VerificationPage.qml")
+    for h in ("onVerification", "onQrVerification", "onSas"):
+        assert re.search(h + r": if \(data\.account === page\.account\)", page), h
+    assert "rustrx.command(" not in page and "rustrx.commandTo(account, c)" in page
+    leave = page[page.index("status === PageStatus.Deactivating"):]
+    leave = leave[:leave.index("}")]
+    assert "if (app.switchingAccount) app.parkVerification(account, flowId)" in leave
+    app = code(ROOT / "qml/harbour-rustrx.qml")
+    assert 'function verifyKey(account, flowId) { return account + "/" + flowId }' in app
+    assert "app.resumeVerifications()" in app
+    assert 'data.self_verification && data.account === rustrx.accountKey' in app
+    svc = code(ROOT / "qml/Service.qml")
+    assert 'service.action("default", "openAccountVerification", [ String(account), flowId ])' in svc
+    assert "requestShow(key);\n    emit verificationRequested(flowId, key);" in cpp
+    for f in ("qml/pages/UserPage.qml", "qml/pages/QrScanPage.qml"):
+        assert "data.account ===" in code(ROOT / f), f

@@ -21,12 +21,22 @@ import "../components"
 
 // One verification, incoming or started here: the request, then the seven
 // emoji, or a QR code one device shows and the other scans, then done.
-// Going back cancels it (not the camera page this one opens).
+// Going back cancels it (not the camera page this one opens, nor a switch
+// of the account shown: the flow goes on, and the page comes back with its
+// account, 0.9.4 F28).
 ShortPage {
     id: page
     objectName: "verification"
 
     property string flowId
+    // the account it is for (the shown one when not given): its commands
+    // go there, and only its events count, since two accounts on this phone
+    // verifying each other share the flow's id (0.9.4 F28)
+    property int account: -1
+    function send(c) { rustrx.commandTo(account, c) }
+    // the flow's events so far (the window's verificationLogs), taken in
+    // order as it opens: a page opened again after an account switch
+    property var replay: []
     property var info: ({})
     property bool waiting      // we asked for a self-verification and wait for its request
     property string phase: waiting ? "waiting" : (info.state || "")
@@ -36,8 +46,15 @@ ShortPage {
     // another person's name, from their request (later events do not repeat it)
     property string otherName
     Component.onCompleted: {
+        if (account < 0) account = rustrx.accountKey
         otherName = info.other_user_name || ""
         otherDevice = info.other_device_name || info.other_device || ""
+        for (var i = 0; i < replay.length; i++) {
+            var e = replay[i]
+            if (e.kind === "verification") takeVerification(e.data)
+            else if (e.kind === "sas") takeSas(e.data)
+            else if (e.kind === "qr") takeQr(e.data)
+        }
     }
     property bool finished: phase === "done" || phase === "cancelled"
     // the QR ways the other side offers, from "ready" (later events do
@@ -96,8 +113,11 @@ ShortPage {
 
     onStatusChanged: {
         if (status === PageStatus.Active) scanning = false
-        if (status === PageStatus.Deactivating && !scanning && !finished && flowId.length)
-            rustrx.command({ cmd: "verification_cancel", flow_id: flowId })
+        if (status === PageStatus.Deactivating && !scanning && !finished && flowId.length) {
+            // gone with its account's switch: the flow goes on (0.9.4 F28)
+            if (app.switchingAccount) app.parkVerification(account, flowId)
+            else send({ cmd: "verification_cancel", flow_id: flowId })
+        }
     }
 
     // emoji or a QR code can still be chosen: ready, or this device's
@@ -237,14 +257,14 @@ ShortPage {
             visible: page.phase === "requested"
             //% "Accept"
             text: qsTrId("rustrx-bt-accept")
-            onClicked: rustrx.command({ cmd: "verification_accept", flow_id: page.flowId })
+            onClicked: page.send({ cmd: "verification_accept", flow_id: page.flowId })
         },
         PageButton {
             visible: (page.phase === "ready" && (!page.info.we_started || page.qrShow || page.qrScan))
                      || page.phase === "qr_shown"
             //% "Start emoji comparison"
             text: qsTrId("rustrx-bt-start-sas")
-            onClicked: rustrx.command({ cmd: "verification_start_sas", flow_id: page.flowId })
+            onClicked: page.send({ cmd: "verification_start_sas", flow_id: page.flowId })
         },
         // the QR ways beside the emoji, each only where the other side offers it
         PageButton {
@@ -254,7 +274,7 @@ ShortPage {
             text: qsTrId("rustrx-bt-ver-scan-qr")
             onClicked: {
                 page.scanning = true
-                pageStack.push(Qt.resolvedUrl("QrScanPage.qml"), { verifyFlow: page.flowId })
+                pageStack.push(Qt.resolvedUrl("QrScanPage.qml"), { verifyFlow: page.flowId, verifyAccount: page.account })
             }
         },
         PageButton {
@@ -262,7 +282,7 @@ ShortPage {
             //: verification page: shows this phone's QR code for the other device to scan
             //% "Show my code"
             text: qsTrId("rustrx-bt-ver-show-qr")
-            onClicked: rustrx.command({ cmd: "verification_show_qr", flow_id: page.flowId })
+            onClicked: page.send({ cmd: "verification_show_qr", flow_id: page.flowId })
         },
         // the other device read this code: confirmed only on the user's
         // word that it says so; apart as the emoji answers are
@@ -274,13 +294,13 @@ ShortPage {
                 //: verification page: the other device says the scan of this phone's code worked
                 //% "Yes, it worked"
                 text: qsTrId("rustrx-bt-ver-qr-yes")
-                onClicked: rustrx.command({ cmd: "verification_qr_confirm", flow_id: page.flowId })
+                onClicked: page.send({ cmd: "verification_qr_confirm", flow_id: page.flowId })
             }
             PageButton {
                 //: verification page: the other device does not say the scan worked; cancels the verification
                 //% "No"
                 text: qsTrId("rustrx-bt-ver-qr-no")
-                onClicked: rustrx.command({ cmd: "verification_cancel", flow_id: page.flowId })
+                onClicked: page.send({ cmd: "verification_cancel", flow_id: page.flowId })
             }
         },
         // the two answers stacked, far apart: side by side a slip on
@@ -293,12 +313,12 @@ ShortPage {
             PageButton {
                 //% "They match"
                 text: qsTrId("rustrx-bt-match")
-                onClicked: rustrx.command({ cmd: "verification_confirm", flow_id: page.flowId })
+                onClicked: page.send({ cmd: "verification_confirm", flow_id: page.flowId })
             }
             PageButton {
                 //% "They differ"
                 text: qsTrId("rustrx-bt-mismatch")
-                onClicked: rustrx.command({ cmd: "verification_mismatch", flow_id: page.flowId })
+                onClicked: page.send({ cmd: "verification_mismatch", flow_id: page.flowId })
             }
         },
         // waiting for another device of one's own: without one, only the
@@ -309,7 +329,7 @@ ShortPage {
             //% "No other device? Use the recovery key"
             text: qsTrId("rustrx-bt-ver-use-key")
             onClicked: {
-                if (page.flowId.length) rustrx.command({ cmd: "verification_cancel", flow_id: page.flowId })
+                if (page.flowId.length) page.send({ cmd: "verification_cancel", flow_id: page.flowId })
                 pageStack.replace(Qt.resolvedUrl("SettingsPage.qml"), { showEncryption: true })
             }
         },
@@ -321,30 +341,41 @@ ShortPage {
         }
     ]
 
+    function takeVerification(data) {
+        // the page waiting for a self-verification adopts the first request that appears
+        if (waiting && flowId.length === 0 && data.we_started) {
+            flowId = data.flow_id
+            waiting = false
+        }
+        if (data.flow_id !== flowId) return
+        if (data.state === "ready") { qrShow = data.qr_show === true; qrScan = data.qr_scan === true }
+        info = data
+        if (data.other_user_name) otherName = data.other_user_name
+        if (data.other_device_name || data.other_device) otherDevice = data.other_device_name || data.other_device
+        // "qr" only says a QR way was taken; its steps come as qrVerification
+        if (data.state !== "qr") phase = data.state
+        if (data.state === "cancelled") reason = data.reason || ""
+    }
+    function takeQr(data) {
+        if (data.flow_id !== flowId) return
+        if (data.state === "shown") { qrWidth = data.width; qrModules = data.modules }
+        phase = data.state === "done" || data.state === "cancelled" || data.state === "confirmed"
+                ? data.state : "qr_" + data.state
+        if (data.state === "cancelled") reason = data.reason || ""
+    }
+    function takeSas(data) {
+        if (data.flow_id !== flowId) return
+        phase = data.state
+        if (data.emojis) emojis = data.emojis
+        if (data.decimals) decimals = data.decimals
+        if (data.state === "cancelled") reason = data.reason || ""
+    }
+
     Connections {
         target: rustrx
-        onVerification: {
-            // the page waiting for a self-verification adopts the first request that appears
-            if (waiting && flowId.length === 0 && data.we_started) {
-                flowId = data.flow_id
-                waiting = false
-            }
-            if (data.flow_id !== flowId) return
-            if (data.state === "ready") { qrShow = data.qr_show === true; qrScan = data.qr_scan === true }
-            info = data
-            if (data.other_user_name) otherName = data.other_user_name
-            if (data.other_device_name || data.other_device) otherDevice = data.other_device_name || data.other_device
-            // "qr" only says a QR way was taken; its steps come as qrVerification
-            if (data.state !== "qr") phase = data.state
-            if (data.state === "cancelled") reason = data.reason || ""
-        }
-        onQrVerification: {
-            if (data.flow_id !== flowId) return
-            if (data.state === "shown") { qrWidth = data.width; qrModules = data.modules }
-            phase = data.state === "done" || data.state === "cancelled" || data.state === "confirmed"
-                    ? data.state : "qr_" + data.state
-            if (data.state === "cancelled") reason = data.reason || ""
-        }
+        // this page's account only (0.9.4 F28)
+        onVerification: if (data.account === page.account) page.takeVerification(data)
+        onQrVerification: if (data.account === page.account) page.takeQr(data)
         // no code could be made for this verification: the emoji remain
         onErrorOccurred: {
             if (cmd === "verification_show_qr" && page.phase === "ready") page.showFailed = true
@@ -352,12 +383,6 @@ ShortPage {
             // spinner for good (the error notice was gone in seconds)
             if (cmd === "verification_request_self" && page.waiting) page.failure = app.friendlyError(cmd, message)
         }
-        onSas: {
-            if (data.flow_id !== flowId) return
-            phase = data.state
-            if (data.emojis) emojis = data.emojis
-            if (data.decimals) decimals = data.decimals
-            if (data.state === "cancelled") reason = data.reason || ""
-        }
+        onSas: if (data.account === page.account) page.takeSas(data)
     }
 }
