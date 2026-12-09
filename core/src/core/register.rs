@@ -108,17 +108,14 @@ impl Core {
     /// asks for nothing, else "register_step" for the first step.
     pub(crate) async fn register_start(&'static self, homeserver: String, username: String, password: String) -> Result<()> {
         self.register_cancel().await;
-        if self.state.lock().await.client.is_some() {
-            bail!("already logged in");
-        }
+        self.ensure_logged_out().await?;
         let username = username_of(&username).context("enter a user name")?;
         if password.is_empty() {
             bail!("enter a password");
         }
         let server = Self::server_of(None, &Some(homeserver))?;
         super::checks::refuse_insecure_typed(&server)?;
-        let client = self.build_client(&server, false).await.map_err(|e| anyhow!("{server}: {e}"))?;
-        super::checks::refuse_insecure(&client.homeserver())?;
+        let client = self.checked_client(&server, false).await?;
         let pending = PendingRegistration {
             client,
             homeserver: server,
@@ -268,8 +265,7 @@ impl Core {
         self.reset.lock().await.take();
         let server = Self::server_of(user.as_deref(), &homeserver)?;
         super::checks::refuse_insecure_typed(&server)?;
-        let client = self.build_client(&server, false).await.map_err(|e| anyhow!("{server}: {e}"))?;
-        super::checks::refuse_insecure(&client.homeserver())?;
+        let client = self.checked_client(&server, false).await?;
         if let Ok(meta) = client.oauth().server_metadata().await {
             let page = meta.issuer.join("recover")?;
             // the issuer comes from the server: only an https page is

@@ -589,6 +589,42 @@ impl Core {
         self.write_session(&saved)
     }
 
+    /// A login refuses while this core has a client: the command's error,
+    /// not a login_error (outside each login's result).
+    pub(crate) async fn ensure_logged_out(&self) -> Result<()> {
+        if self.state.lock().await.client.is_some() {
+            bail!("already logged in");
+        }
+        Ok(())
+    }
+
+    /// The client for a server, refused unless it speaks https or is on
+    /// the phone or the home network, wherever the address came from
+    /// (typed, .well-known, a QR code; audit NET-3).
+    pub(crate) async fn checked_client(&self, server: &str, with_store: bool) -> Result<Client> {
+        let client = self.build_client(server, with_store).await.map_err(|e| anyhow!("{server}: {e}"))?;
+        super::checks::refuse_insecure(&client.homeserver())?;
+        Ok(client)
+    }
+
+    /// A login's end: logged in, the device id and the relogin mark kept
+    /// for it go and the client goes on (after_login); failed, the UI hears
+    /// it as login_error, with the refusal where one was the cause. The
+    /// message is the error as it came ("login cancelled" is matched).
+    pub(crate) async fn finish_login(&'static self, result: Result<Client>) -> Result<()> {
+        match result {
+            Ok(client) => {
+                std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
+                std::fs::remove_file(self.relogin_path()).ok();
+                self.after_login(client).await
+            }
+            Err(e) => {
+                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
+                Ok(())
+            }
+        }
+    }
+
     pub(crate) async fn after_login(&'static self, client: Client) -> Result<()> {
         self.save_session(&client)?;
         // a classic sync keeps a to-device position sliding sync refuses:
@@ -859,10 +895,7 @@ impl Core {
         // goes to the network (it waited on an address nothing answers);
         // the check after the build covers .well-known
         super::checks::refuse_insecure_typed(&server)?;
-        let client = self.build_client(&server, false).await.map_err(|e| anyhow!("{server}: {e}"))?;
-        // http only on the phone or the home network, wherever the
-        // address came from (typed, .well-known, a QR code; audit NET-3)
-        super::checks::refuse_insecure(&client.homeserver())?;
+        let client = self.checked_client(&server, false).await?;
         // a server that delegates its logins to an account service (MAS, or
         // Synapse's delegated auth with another OpenID provider) may have no
         // /login at all: M_UNRECOGNIZED there means "the browser only", not
@@ -926,9 +959,7 @@ impl Core {
 
     pub(crate) async fn login_password(&'static self, user: String, password: String, homeserver: Option<String>) -> Result<()> {
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
-        if self.state.lock().await.client.is_some() {
-            bail!("already logged in");
-        }
+        self.ensure_logged_out().await?;
         let result: Result<Client> = async {
             let server = Self::server_of(Some(&user), &homeserver)?;
             // a typed http address is refused before the client is built, which
@@ -938,10 +969,7 @@ impl Core {
             // before the store opens: this user's kept store, or a clean one
             let device = self.kept_device(Some(&user));
             tracing::info!(%server, "login: building the client");
-            let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
-            // http only on the phone or the home network, wherever the
-            // address came from (typed, .well-known, a QR code; audit NET-3)
-            super::checks::refuse_insecure(&client.homeserver())?;
+            let client = self.checked_client(&server, true).await?;
             tracing::info!("login: client built, sending the password");
             // the same device again, so the kept crypto store fits
             let mut login = client
@@ -953,25 +981,15 @@ impl Core {
                 login = login.device_id(d.trim());
             }
             login.send().await.map_err(|e| anyhow!("{e}"))?;
-            std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
-            std::fs::remove_file(self.relogin_path()).ok();
             Ok(client)
         }
         .await;
-        match result {
-            Ok(client) => self.after_login(client).await,
-            Err(e) => {
-                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
-                Ok(())
-            }
-        }
+        self.finish_login(result).await
     }
 
     pub(crate) async fn login_sso(&'static self, user: Option<String>, homeserver: Option<String>, idp: Option<String>) -> Result<()> {
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
-        if self.state.lock().await.client.is_some() {
-            bail!("already logged in");
-        }
+        self.ensure_logged_out().await?;
         // made before anything awaits, so a cancel from now on reaches it
         let cancelled = self.sso_cancel.notified();
         tokio::pin!(cancelled);
@@ -984,10 +1002,7 @@ impl Core {
             // before the store opens: this user's kept store, or a clean one
             let device = self.kept_device(user.as_deref());
             tracing::info!(%server, "sso: building the client");
-            let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
-            // http only on the phone or the home network, wherever the
-            // address came from (typed, .well-known, a QR code; audit NET-3)
-            super::checks::refuse_insecure(&client.homeserver())?;
+            let client = self.checked_client(&server, true).await?;
             tracing::info!("sso: client built, asking for the sign-on page");
             let mut builder = client
                 .matrix_auth()
@@ -1016,18 +1031,10 @@ impl Core {
                 _ = &mut cancelled => bail!("login cancelled"),
             }
             let client = self.typed_account_or_undo(client, user.as_deref(), device.is_some()).await?;
-            std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
-            std::fs::remove_file(self.relogin_path()).ok();
             Ok(client)
         }
         .await;
-        match result {
-            Ok(client) => self.after_login(client).await,
-            Err(e) => {
-                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
-                Ok(())
-            }
-        }
+        self.finish_login(result).await
     }
 
     /// After a browser login (single sign-on, OAuth): the account it ended
@@ -1186,9 +1193,7 @@ impl Core {
         use matrix_sdk::authentication::oauth::qrcode::{GeneratedQrProgress, LoginProgress};
         use std::future::IntoFuture;
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
-        if self.state.lock().await.client.is_some() {
-            bail!("already logged in");
-        }
+        self.ensure_logged_out().await?;
         let cancelled = self.sso_cancel.notified();
         tokio::pin!(cancelled);
         let result: Result<Client> = async {
@@ -1198,10 +1203,7 @@ impl Core {
             // the check after the build covers .well-known
             super::checks::refuse_insecure_typed(&server)?;
             self.fresh_store_for_qr()?;
-            let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
-            // http only on the phone or the home network, wherever the
-            // address came from (typed, .well-known, a QR code; audit NET-3)
-            super::checks::refuse_insecure(&client.homeserver())?;
+            let client = self.checked_client(&server, true).await?;
             let registration = super::qrlink::device_code_registration()?;
             let oauth = client.oauth();
             let login = oauth.login_with_qr_code(Some(&registration)).generate();
@@ -1241,19 +1243,11 @@ impl Core {
                     _ = &mut deadline => bail!("no login from the other device within {} minutes", SSO_TIMEOUT.as_secs() / 60),
                 }
             }
-            std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
-            std::fs::remove_file(self.relogin_path()).ok();
             Ok(client)
         }
         .await;
         self.qr_check.lock().await.take();
-        match result {
-            Ok(client) => self.after_login(client).await,
-            Err(e) => {
-                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
-                Ok(())
-            }
-        }
+        self.finish_login(result).await
     }
 
     /// The two digits the other device of a QR login shows.
@@ -1279,9 +1273,7 @@ impl Core {
         use matrix_sdk::reqwest::Url;
         use matrix_sdk::utils::local_server::{LocalServerBuilder, LocalServerIpAddress};
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
-        if self.state.lock().await.client.is_some() {
-            bail!("already logged in");
-        }
+        self.ensure_logged_out().await?;
         let cancelled = self.sso_cancel.notified();
         tokio::pin!(cancelled);
         let result: Result<Client> = async {
@@ -1292,10 +1284,7 @@ impl Core {
             super::checks::refuse_insecure_typed(&server)?;
             let device = self.kept_device(user.as_deref());
             let kept = device.is_some();
-            let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
-            // http only on the phone or the home network, wherever the
-            // address came from (typed, .well-known, a QR code; audit NET-3)
-            super::checks::refuse_insecure(&client.homeserver())?;
+            let client = self.checked_client(&server, true).await?;
             let (redirect, answer) = LocalServerBuilder::new()
                 .ip_address(LocalServerIpAddress::Localhostv4)
                 .spawn()
@@ -1344,18 +1333,10 @@ impl Core {
                 None => anyhow!("{e}"),
             })?;
             let client = self.typed_account_or_undo(client, user.as_deref(), kept).await?;
-            std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
-            std::fs::remove_file(self.relogin_path()).ok();
             Ok(client)
         }
         .await;
-        match result {
-            Ok(client) => self.after_login(client).await,
-            Err(e) => {
-                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
-                Ok(())
-            }
-        }
+        self.finish_login(result).await
     }
 
     /// The classic /sync for this account instead of sliding sync, or back

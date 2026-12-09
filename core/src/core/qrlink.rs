@@ -148,10 +148,7 @@ impl Core {
             };
             self.qr_step(json!({"ev": "qr_login", "state": "connecting"}));
             self.fresh_store_for_qr()?;
-            let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
-            // http only on the phone or the home network, wherever the
-            // address came from (typed, .well-known, a QR code; audit NET-3)
-            super::checks::refuse_insecure(&client.homeserver())?;
+            let client = self.checked_client(&server, true).await?;
             let registration = device_code_registration()?;
             let oauth = client.oauth();
             let login = oauth.login_with_qr_code(Some(&registration)).scan(&code);
@@ -192,18 +189,10 @@ impl Core {
                     _ = &mut deadline => bail!("no login from the other device within {} minutes", SSO_TIMEOUT.as_secs() / 60),
                 }
             }
-            std::fs::remove_file(self.data_dir.join(DEVICE_ID_FILE)).ok();
-            std::fs::remove_file(self.relogin_path()).ok();
             Ok(client)
         }
         .await;
-        match result {
-            Ok(client) => self.after_login(client).await,
-            Err(e) => {
-                self.emit(super::checks::with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e));
-                Ok(())
-            }
-        }
+        self.finish_login(result).await
     }
 
     /// Letting in the new device whose code was scanned: this device shows
