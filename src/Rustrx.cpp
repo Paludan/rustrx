@@ -1701,7 +1701,8 @@ void Rustrx::closeThread()
     command({ { "cmd", "close_thread" } });
 }
 
-void Rustrx::openMedia(const QString &roomId)
+// the gallery empty, for the room given (none: closed)
+void Rustrx::resetGallery(const QString &roomId)
 {
     m_galleryRoomId = roomId;
     m_galleryPictures->clear();
@@ -1710,6 +1711,11 @@ void Rustrx::openMedia(const QString &roomId)
     m_galleryLoading = false;
     m_galleryMore = false;
     emit galleryChanged();
+}
+
+void Rustrx::openMedia(const QString &roomId)
+{
+    resetGallery(roomId);
     command({ { "cmd", "open_media" }, { "room_id", roomId } });
 }
 
@@ -1727,13 +1733,7 @@ void Rustrx::closeMedia()
 {
     if (m_galleryRoomId.isEmpty())
         return;
-    m_galleryRoomId.clear();
-    m_galleryPictures->clear();
-    m_galleryFiles->clear();
-    m_galleryLoaded = false;
-    m_galleryLoading = false;
-    m_galleryMore = false;
-    emit galleryChanged();
+    resetGallery(QString());
     command({ { "cmd", "close_media" } });
 }
 

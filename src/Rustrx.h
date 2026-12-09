@@ -1157,6 +1157,7 @@ private:
     TimelineModel *m_galleryFiles;
     QString m_galleryRoomId;
     bool m_galleryLoaded = false, m_galleryLoading = false, m_galleryMore = false;
+    void resetGallery(const QString &roomId);
     // the shown account's link previews by link (url_preview), and the
     // links asked for; forgotten at a switch, a Clear media and a change
     // of the setting
