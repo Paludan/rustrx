@@ -4,3 +4,4 @@ QT += dbus
 TARGET = tst_notifygate
 SOURCES += tst_notifygate.cpp
 HEADERS += $$ROOT/src/NotifyGate.h
+HEADERS += $$PWD/../privatebus.h

@@ -4,3 +4,4 @@ QT += dbus
 TARGET = tst_busleave
 SOURCES += tst_busleave.cpp
 HEADERS += $$ROOT/src/BusLeave.h
+HEADERS += $$PWD/../privatebus.h

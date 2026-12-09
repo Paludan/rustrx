@@ -13,6 +13,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "privatebus.h"
 
 #include <cstdio>
 #include <sys/stat.h>
@@ -119,19 +120,13 @@ class TestNotifyGate : public QObject
 private slots:
     void initTestCase()
     {
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP("no dbus-daemon on this host");
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        m_address = QString::fromLatin1(m_daemon.readLine().trimmed());
-        QVERIFY(!m_address.isEmpty());
+        START_PRIVATE_BUS(m_daemon, m_address);
     }
     void cleanupTestCase()
     {
         for (const char *n : { "target", "other" })
             QDBusConnection::disconnectFromBus(QLatin1String(n));
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     // a process of its own (this binary, NOTIFYGATE_CHILD), as lipstick's

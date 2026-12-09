@@ -17,6 +17,7 @@
 #include <QProcess>
 #include <QThread>
 #include <QtTest>
+#include "privatebus.h"
 
 #include <atomic>
 
@@ -139,17 +140,11 @@ class TestBusLeave : public QObject
 private slots:
     void initTestCase()
     {
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP("no dbus-daemon on this host");
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        m_address = QString::fromLatin1(m_daemon.readLine().trimmed());
-        QVERIFY(!m_address.isEmpty());
+        START_PRIVATE_BUS(m_daemon, m_address);
     }
     void cleanupTestCase()
     {
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     // Planted-bug: bus.unregisterService(name) alone, as before (every call

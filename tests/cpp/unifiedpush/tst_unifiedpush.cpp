@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "privatebus.h"
 
 #include <cstdio>
 
@@ -111,12 +112,8 @@ class TestUnifiedPush : public QObject
 private slots:
     void initTestCase()
     {
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP("no dbus-daemon on this host");
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        const QByteArray address = m_daemon.readLine().trimmed();
-        QVERIFY(!address.isEmpty());
+        QByteArray address;
+        START_PRIVATE_BUS(m_daemon, address);
         // before the first sessionBus(): UnifiedPush's bus is this one
         qputenv("DBUS_SESSION_BUS_ADDRESS", address);
         QVERIFY(QDBusConnection::sessionBus().isConnected());
@@ -130,8 +127,7 @@ private slots:
     }
     void cleanupTestCase()
     {
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     // Planted-bug: the suffix match back (endsWith "Foghorn"), or the pin

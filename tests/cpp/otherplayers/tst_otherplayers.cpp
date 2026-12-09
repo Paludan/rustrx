@@ -12,9 +12,8 @@
 #include <QDBusConnection>
 #include <QProcess>
 #include <QtTest>
+#include "privatebus.h"
 #include <memory>
-
-static const char kAddressMissing[] = "no dbus-daemon on this host";
 
 class FakePlayer : public QObject
 {
@@ -53,17 +52,11 @@ class TestOtherPlayers : public QObject
 private slots:
     void initTestCase()
     {
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP(kAddressMissing);
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        m_address = QString::fromLatin1(m_daemon.readLine().trimmed());
-        QVERIFY(!m_address.isEmpty());
+        START_PRIVATE_BUS(m_daemon, m_address);
     }
     void cleanupTestCase()
     {
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     void playersAreTheMprisNames()

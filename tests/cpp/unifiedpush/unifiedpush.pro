@@ -4,3 +4,4 @@ QT += dbus network
 TARGET = tst_unifiedpush
 SOURCES += tst_unifiedpush.cpp $$ROOT/src/UnifiedPush.cpp
 HEADERS += $$ROOT/src/UnifiedPush.h $$ROOT/src/NameProof.h
+HEADERS += $$PWD/../privatebus.h

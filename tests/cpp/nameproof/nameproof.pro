@@ -4,3 +4,4 @@ QT += dbus
 TARGET = tst_nameproof
 SOURCES += tst_nameproof.cpp
 HEADERS += $$ROOT/src/NameProof.h $$ROOT/src/NotifyGate.h
+HEADERS += $$PWD/../privatebus.h

@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QSignalSpy>
 #include <QtTest>
+#include "privatebus.h"
 
 #include "AppLock.h"
 
@@ -71,11 +72,7 @@ class TestAppLock : public QObject
 private slots:
     void initTestCase()
     {
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP("no dbus-daemon on this host");
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        m_address = QString::fromLatin1(m_daemon.readLine().trimmed());
+        START_PRIVATE_BUS(m_daemon, m_address);
         QDBusConnection host = bus("host");
         QVERIFY(host.isConnected());
         m_auth = new FakeAuthenticator;
@@ -89,8 +86,7 @@ private slots:
     {
         for (const char *n : { "host", "client", "other" })
             QDBusConnection::disconnectFromBus(QLatin1String(n));
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     void readsTheService()

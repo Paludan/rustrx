@@ -4,3 +4,4 @@ QT += dbus
 TARGET = tst_applock
 SOURCES += tst_applock.cpp $$ROOT/src/AppLock.cpp
 HEADERS += $$ROOT/src/AppLock.h
+HEADERS += $$PWD/../privatebus.h

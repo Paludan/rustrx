@@ -11,6 +11,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+#include "privatebus.h"
 
 #include <sys/stat.h>
 
@@ -48,19 +49,13 @@ private slots:
     void initTestCase()
     {
         qRegisterMetaType<NameProof::Holder>();
-        m_daemon.start(QStringLiteral("dbus-daemon"), { QStringLiteral("--session"), QStringLiteral("--nofork"), QStringLiteral("--print-address") });
-        if (!m_daemon.waitForStarted(3000))
-            QSKIP("no dbus-daemon on this host");
-        QTRY_VERIFY_WITH_TIMEOUT(m_daemon.canReadLine(), 5000);
-        m_address = QString::fromLatin1(m_daemon.readLine().trimmed());
-        QVERIFY(!m_address.isEmpty());
+        START_PRIVATE_BUS(m_daemon, m_address);
     }
     void cleanupTestCase()
     {
         for (int i = 1; i <= m_conn; i++)
             QDBusConnection::disconnectFromBus(QStringLiteral("c%1").arg(i));
-        m_daemon.terminate();
-        m_daemon.waitForFinished(3000);
+        stopPrivateBus(m_daemon);
     }
 
     // Planted-bug: answer() leaves the owner or the name out (a relayed
