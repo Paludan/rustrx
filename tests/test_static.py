@@ -2457,3 +2457,17 @@ def test_the_join_page_follows_an_answered_request():
     ans = join[join.index("function answered()"):]
     ans = ans[:ans.index("\n    }\n")]
     assert '"invited"' in ans and "look()" in ans
+
+
+def test_the_tone_list_only_for_a_chosen_tone():
+    """0.9.4 L1: Sailfish.Ambience's ToneModel opens a database the sandbox
+    refuses ("QSqlError ... out of memory", twice per room opened: the
+    attached room info page has two ToneButtons). Made only for a chosen
+    tone. Planted-bug: the model made in Component.onCompleted again."""
+    t = code(ROOT / "qml/components/ToneButton.qml")
+    assert t.count("ToneModel {}") == 1
+    load = t[t.index("function loadTones()"):]
+    load = load[:load.index("\n    }\n")]
+    assert "ToneModel {}" in load
+    assert "Component.onCompleted: if (usableFile) loadTones()" in t
+

@@ -30,15 +30,21 @@ ValueButton {
 
     // the phone's list (Sailfish.Ambience), made here so that a module
     // missing or refused costs only the names: the settings page and the
-    // room page load either way
+    // room page load either way. Made only for a chosen tone, the one name
+    // it gives: Sailfish.Ambience opens a database the sandbox refuses, two
+    // "QSqlError ... out of memory" lines in the log for every room's info
+    // page, attached to each room opened (0.9.4 L1)
     property QtObject tones: null
-    Component.onCompleted: {
+    function loadTones() {
+        if (tones) return
         try {
             tones = Qt.createQmlObject("import Sailfish.Ambience 1.0; ToneModel {}", button, "ToneButton")
         } catch (e) {
             console.warn("tones: the phone's list is not there:", e)
         }
     }
+    Component.onCompleted: if (usableFile) loadTones()
+    onUsableFileChanged: if (usableFile) loadTones()
     readonly property string usableFile: Tones.usable(file) ? file : ""
     readonly property string toneName: {
         if (!usableFile) return ""
