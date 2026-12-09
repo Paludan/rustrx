@@ -67,11 +67,30 @@ impl Core {
                 }
                 self.emit(ev);
             };
-            // the whole thread: older replies page in after the first items
+            // the whole thread: older replies page in after the first items,
+            // until the start with the root. One round can end short of it:
+            // replies the room's sync brought are in the thread's cache, and
+            // the first round only loads those (the SDK's thread pagination,
+            // run_backwards_once); the root comes with the round that reaches
+            // the start (0.9.4 F18: a thread opened from a reply's "in a
+            // thread" had no root)
             let back = tl.clone();
             let page_in = move || {
                 self.spawn_timeline_work(async move {
-                    let _ = back.paginate_backwards(THREAD_FILL).await;
+                    for round in 1..=THREAD_FILL_ROUNDS {
+                        match back.paginate_backwards(THREAD_FILL).await {
+                            Ok(true) => {
+                                tracing::info!(round, "thread: paged in to its start");
+                                return;
+                            }
+                            Ok(false) => {}
+                            Err(e) => {
+                                tracing::warn!("thread: paging in stopped: {e}");
+                                return;
+                            }
+                        }
+                    }
+                    tracing::info!("thread: not paged in to its start after {THREAD_FILL_ROUNDS} rounds");
                 });
             };
             self.stream_timeline(&room, &tl, &own, emit, page_in, self.threads_read.subscribe(), None, replies, resync).await;
