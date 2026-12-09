@@ -259,25 +259,31 @@ void Rustrx::scheduleKeyAsk()
     m_keyAsk->start(StoreKeyGuard::retryDelayMs(m_keyAskAttempt++));
 }
 
-void Rustrx::askKeyByItself(const char *why)
+bool Rustrx::askKeyByItself(const char *why)
 {
     if (m_handover.standIn() || m_handover.pushWake() || m_haveKey || m_keyAsking
             || !StoreKeyGuard::asksAgainByItself(m_keyState))
-        return;
+        return false;
     bool waiting = false;
     for (const Account *a : m_accounts) {
         if (a->restoring)
-            return;
+            return false;
         waiting = waiting || a->restoreFailed;
     }
     if (!waiting)
-        return;
+        return false;
     // in the background, or behind the lock screen: the prompt would wait
-    // unseen and hold the app; the next front or unlock asks
-    if (!qGuiApp || qGuiApp->applicationState() != Qt::ApplicationActive || m_callState->screenLocked())
-        return;
+    // unseen and hold the app; the next front or unlock asks, and the
+    // timer looks again
+    const bool front = qGuiApp && qGuiApp->applicationState() == Qt::ApplicationActive;
+    if (!front || m_callState->screenLocked()) {
+        qInfo() << "secrets: not asking for the store key now:" << why << "front" << front
+                << "locked" << m_callState->screenLocked();
+        return false;
+    }
     qInfo() << "secrets: asking for the store key again by itself:" << why << "attempt" << m_keyAskAttempt;
     askKeyAgain(0, true);
+    return true;
 }
 
 QString Rustrx::settingsFile()
@@ -316,7 +322,10 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // a session waiting for the store key asks again by itself (0.9.4)
     m_keyAsk = new QTimer(this);
     m_keyAsk->setSingleShot(true);
-    connect(m_keyAsk, &QTimer::timeout, this, [this]() { askKeyByItself("timer"); });
+    connect(m_keyAsk, &QTimer::timeout, this, [this]() {
+        if (!askKeyByItself("timer"))
+            scheduleKeyAsk();
+    });
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
             if (st != Qt::ApplicationActive) {
