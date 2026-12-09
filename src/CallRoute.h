@@ -118,9 +118,6 @@ public:
     void setMics(const QVariantMap &mics);
     // the call's streams that are not yet on the call's sink go there
     void follow();
-    // streams of this PulseAudio client name are a call's too, though they
-    // carry no call role (a native call's WebRTC audio device)
-    void followClient(const QString &app);
     // TEST ONLY (the dev hook): the streams stay on the policy's sink for
     // the next call, to measure against
     void setLowLatency(bool on);
@@ -248,7 +245,6 @@ private:
     QString m_callSinkName;
     QList<uint32_t> m_inputs;          // our call streams still to move
     QList<uint32_t> m_known;           // our call streams seen this call
-    QStringList m_clients;             // followClient's names
     int m_moves = 0;                   // moves since the route last changed (a policy that keeps moving them back)
     bool m_saidNoSink = false;         // logged once a route
     bool m_fastOut = false;            // lowLatencyChanged's last

@@ -1081,7 +1081,6 @@ void Rustrx::setColourAccounts(bool on)
 
 int Rustrx::unreadTotal() const { return shownLists()->unreadTotal(); }
 int Rustrx::unreadChats() const { return shownLists()->unreadChats(); }
-bool Rustrx::unreadFloor() const { return shownLists()->unreadFloor(); }
 int Rustrx::coverUnread() const { return shownLists()->coverUnread(); }
 int Rustrx::coverChats() const { return shownLists()->coverChats(); }
 bool Rustrx::coverFloor() const { return shownLists()->coverFloor(); }
@@ -2399,7 +2398,7 @@ void Rustrx::handleEvent(const QVariantMap &ev)
     } else if (type == QLatin1String("left_rooms")) {
         emit leftRooms(ev.value("rooms").toList());
     } else if (type == QLatin1String("forgotten")) {
-        emit roomForgotten(ev.value("room_id").toString());
+        // nothing in the UI waits for it (no signal since 0.9.4)
     } else if (type == QLatin1String("search_results")) {
         emit searchResults(ev);
     } else if (type == QLatin1String("room_search_results")) {
@@ -2472,7 +2471,6 @@ void Rustrx::handleEvent(const QVariantMap &ev)
     } else if (type == QLatin1String("edit_history")) {
         emit editHistory(ev.value("event_id").toString(), ev.value("versions").toList(), ev.value("more").toBool());
     } else if (type == QLatin1String("chat_exported")) {
-        emit chatExported(ev.value("path").toString());
         emit chatExportDone(ev);
     } else if (type == QLatin1String("chat_export_stopped")) {
         emit chatExportDone(ev);

@@ -53,8 +53,6 @@ Page {
     readonly property bool inGallery: !!galleryItems && galleryItems.length > 0 && !!itemsFrom
     readonly property bool fromGallery: rows === rustrx.galleryPictures
     readonly property bool plain: !eventId.length
-    // the picture shown, for the save
-    readonly property string shownId: view.currentItem ? view.currentItem.eventId : eventId
     // one save at a time; its event, for the notice when it is done
     property string exportingId
     // on the picture opened (no fetch for the one shown before that)

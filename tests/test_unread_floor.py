@@ -63,5 +63,4 @@ def test_the_cover_adds_the_plus():
     # their mentions only), with its own floor
     assert re.search(r'rustrx\.coverUnread\)\s*\+ \(rustrx\.coverFloor \? "\+" : ""\)', c)
     assert re.search(r"cover\.chatUnread\)\s*\+ cover\.chatPlus", c)
-    assert "Q_PROPERTY(bool unreadFloor READ unreadFloor NOTIFY unreadChanged)" in read("src/Rustrx.h")
     assert "Q_PROPERTY(bool coverFloor READ coverFloor NOTIFY unreadChanged)" in read("src/Rustrx.h")

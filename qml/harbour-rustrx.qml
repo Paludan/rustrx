@@ -448,13 +448,6 @@ ApplicationWindow {
     }
 
     // an account's colour in the merged view (Tunables.accountColours)
-    // an account in a word: its user id's local part (@alice:server: alice)
-    function accountShort(key) {
-        var all = rustrx.accounts
-        for (var i = 0; i < all.length; i++)
-            if (all[i].key === key) return String(all[i].user_id || "").replace(/^@/, "").split(":")[0]
-        return ""
-    }
     // (none for a row without an account: the chip stays unpainted)
     function accountColour(key) {
         if (typeof key !== "number") return "transparent"

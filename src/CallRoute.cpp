@@ -133,16 +133,6 @@ void CallRoute::follow()
         enqueue({ Op::Follow });
 }
 
-void CallRoute::followClient(const QString &app)
-{
-    if (m_loop)
-        pa_threaded_mainloop_lock(m_loop);
-    if (!m_clients.contains(app))
-        m_clients << app;
-    if (m_loop)
-        pa_threaded_mainloop_unlock(m_loop);
-}
-
 void CallRoute::setLowLatency(bool on)
 {
     if (m_loop)
@@ -774,7 +764,7 @@ bool CallRoute::ours(const pa_sink_input_info *i) const
     const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
     return pid && QByteArray(pid) == QByteArray::number(qint64(getpid()))
             && callStream(pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE),
-                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), m_clients);
+                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), QStringList());
 }
 
 void CallRoute::onCallInput(pa_context *, const pa_sink_input_info *i, int eol, void *self)

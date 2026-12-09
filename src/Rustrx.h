@@ -172,7 +172,6 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY unreadChanged)
     Q_PROPERTY(int unreadChats READ unreadChats NOTIFY unreadChanged)
     // unreadTotal is a floor: one of its rooms counts only a floor ("20+")
-    Q_PROPERTY(bool unreadFloor READ unreadFloor NOTIFY unreadChanged)
     // the cover's: a low priority room counts its mentions only (Sharks'
     // wish, 0.9.2); the room list's badges and Mark all as read go by the above
     Q_PROPERTY(int coverUnread READ coverUnread NOTIFY unreadChanged)
@@ -386,7 +385,6 @@ public:
     QString openRoomId() const { return m_openRoomId; }
     int unreadTotal() const;
     int unreadChats() const;
-    bool unreadFloor() const;
     int coverUnread() const;
     int coverChats() const;
     bool coverFloor() const;
@@ -867,9 +865,8 @@ signals:
     void paginatedForward(const QString &roomId, bool atEnd);
     // the server's event for a time, or why there is none (event_at_time)
     void eventAtTime(const QVariantMap &answer);
-    // the rooms this account left (left_rooms), and one forgotten
+    // the rooms this account left (left_rooms)
     void leftRooms(const QVariantList &rooms);
-    void roomForgotten(const QString &roomId);
     // a room's draft from the store, as the room opens
     void draftLoaded(const QString &roomId, const QString &text, const QString &threadRoot);
     void mediaExported(const QString &eventId, const QString &path);
@@ -951,8 +948,6 @@ signals:
     // a message's versions, newest first ({ts, body} or {ts, utd}); more:
     // older edits were left out
     void editHistory(const QString &eventId, const QVariantList &versions, bool more);
-    // an exported chat's file
-    void chatExported(const QString &path);
     // the whole-chat export (export_chat_full): after each page, and its
     // end ("chat_exported" or "chat_export_stopped", the event as it came)
     void chatExportProgress(const QVariantMap &ev);
