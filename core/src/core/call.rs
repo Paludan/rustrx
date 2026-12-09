@@ -518,10 +518,7 @@ impl Core {
             // and not while the account's Calls switch is off (calls_ring)
             let ring = asked_ring && self.room_rings(&room.client(), room.room_id().as_str(), room.joined_members_count()).await
                 && calls_ring(&room.client()).await;
-            let sender_name = match UserId::parse(sender.as_str()) {
-                Ok(u) => member_name(&room, &u).await,
-                Err(_) => sender.clone(),
-            };
+            let sender_name = crate::serialize::sender_name(&room, &sender).await;
             let room_name = room_name(&room);
             tracing::info!(room = %room.room_id(), ring, asked_ring, age, "call: incoming");
             self.emit(json!({
@@ -544,10 +541,7 @@ impl Core {
     /// other type. The sync handler's and a push-woken process's.
     pub(crate) async fn voip_in_room<T>(&'static self, raw: &Raw<T>, room: &Room) -> Option<VoipEvent> {
         let ev = VoipEvent::of(raw)?;
-        let sender_name = match UserId::parse(ev.sender.as_str()) {
-            Ok(u) => member_name(room, &u).await,
-            Err(_) => ev.sender.clone(),
-        };
+        let sender_name = crate::serialize::sender_name(room, &ev.sender).await;
         let own = ev.sender == room.own_user_id().as_str();
         // whether the room is a direct chat: an invite for nobody in
         // particular rings only there (anyone in a big room could ring

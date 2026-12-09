@@ -371,9 +371,9 @@ impl Core {
             let sender_name = match names.get(&key) {
                 Some(n) => n.clone(),
                 None => {
-                    let n = match (&room, UserId::parse(h.sender.as_str())) {
-                        (Some(r), Ok(u)) => member_name(r, &u).await,
-                        _ => h.sender.clone(),
+                    let n = match &room {
+                        Some(r) => crate::serialize::sender_name(r, &h.sender).await,
+                        None => h.sender.clone(),
                     };
                     names.insert(key, n.clone());
                     n

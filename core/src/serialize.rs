@@ -52,6 +52,15 @@ pub(crate) async fn member_name(room: &Room, user: &UserId) -> String {
     }
 }
 
+/// A sender given as a string: its member_name, or the string itself
+/// when it is no user id.
+pub(crate) async fn sender_name(room: &Room, sender: &str) -> String {
+    match UserId::parse(sender) {
+        Ok(u) => member_name(room, &u).await,
+        Err(_) => sender.to_owned(),
+    }
+}
+
 /// A sender's name in a one-line text (room list, notification): with
 /// the user id after it when another member has the same name, as
 /// "Anna (@anna:server)" (audit UC7: a copied name looked the same).

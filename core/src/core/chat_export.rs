@@ -545,10 +545,7 @@ impl Core {
             let items: Vec<Item> = page.chunk.iter().map(|e| item_of(e.raw().json().get())).collect();
             for mut l in edits.take(items) {
                 if !names.contains_key(&l.sender) {
-                    let name = match UserId::parse(l.sender.as_str()) {
-                        Ok(u) => member_name(room, &u).await,
-                        Err(_) => l.sender.clone(),
-                    };
+                    let name = crate::serialize::sender_name(room, &l.sender).await;
                     names.insert(l.sender.clone(), name);
                 }
                 l.name = names[&l.sender].clone();
