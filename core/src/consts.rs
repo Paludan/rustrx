@@ -131,6 +131,10 @@ pub(crate) const PAGINATE_DEFAULT: u16 = 30;
 pub(crate) const FOCUS_CONTEXT: u16 = 40;
 /// Older replies fetched when a thread opens.
 pub(crate) const THREAD_FILL: u16 = 50;
+/// How long a kick, ban or unban waits for the member's new state from the
+/// sync before the person's info goes out, and how often it looks.
+pub(crate) const MODERATE_SETTLE: Duration = Duration::from_secs(5);
+pub(crate) const MODERATE_POLL: Duration = Duration::from_millis(200);
 /// Events per room kept by the room list (for unread counting).
 pub(crate) const ROOM_LIST_TIMELINE_LIMIT: u32 = 20;
 /// Rooms asked from the public directory per search.

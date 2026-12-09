@@ -63,7 +63,16 @@ Page {
 
     Connections {
         target: rustrx
-        onUserInfo: if (info.user_id === page.userId) { page.info = info; page.loaded = true }
+        onUserInfo: {
+            if (info.user_id !== page.userId) return
+            page.info = info
+            page.loaded = true
+            // after a removal or ban: the rooms shared now too (0.9.4 F19)
+            if (page.moderated) {
+                page.moderated = false
+                rustrx.command({ cmd: "shared_rooms", user_id: page.userId })
+            }
+        }
         onAvatarFull: if (userId === page.userId && page.picturePage) page.picturePage.source = path
         onSharedRooms: if (userId === page.userId) page.sharedRooms = rooms
         onErrorOccurred: {
@@ -161,8 +170,12 @@ Page {
         c.user_id = page.userId
         if (reason.length) c.reason = reason
         page.loaded = false
+        page.moderated = true
         rustrx.command(c)
     }
+    // a removal, ban or unban sent: its user_info (the core waits for the
+    // member's new state) asks for the shared rooms again
+    property bool moderated
     readonly property string who: page.info.name || page.name || page.userId
     readonly property bool identityChanged: page.info.identity_state === "pin_violation"
                                             || page.info.identity_state === "verification_violation"

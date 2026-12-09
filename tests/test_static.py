@@ -2471,3 +2471,15 @@ def test_the_tone_list_only_for_a_chosen_tone():
     assert "ToneModel {}" in load
     assert "Component.onCompleted: if (usableFile) loadTones()" in t
 
+
+def test_the_persons_page_follows_a_removal_or_ban():
+    """0.9.4 F19: the person's page kept Remove and Ban after the ban.
+    Planted-bugs: moderate() answering before the member's new state;
+    UserPage not asking the shared rooms again."""
+    rs = code(ROOT / "core/src/core/rooms.rs")
+    mod = rs[rs.index("pub(crate) async fn moderate("):]
+    mod = mod[:mod.index("\n    }\n")]
+    assert mod.index("MembershipState::Ban") < mod.index("self.user_info(")
+    assert "MODERATE_SETTLE" in mod
+    user = code(ROOT / "qml/pages/UserPage.qml")
+    assert "page.moderated = true" in user and 'cmd: "shared_rooms", user_id: page.userId' in user

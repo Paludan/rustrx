@@ -1053,6 +1053,22 @@ impl Core {
             "unban" => room.unban_user(&user, reason).await?,
             other => bail!("no such action {other}"),
         }
+        // the member's new state comes with the next sync: their info waits
+        // for it a moment, or the person's page still offered Remove and Ban
+        // after the ban (0.9.4 F19). Past MODERATE_SETTLE as it stands
+        use matrix_sdk::ruma::events::room::member::MembershipState;
+        let want = if action == "ban" { MembershipState::Ban } else { MembershipState::Leave };
+        let deadline = std::time::Instant::now() + MODERATE_SETTLE;
+        loop {
+            let now = matches!(room.get_member_no_sync(&user).await, Ok(Some(m)) if *m.membership() == want);
+            if now || std::time::Instant::now() >= deadline {
+                if !now {
+                    tracing::info!(action, "moderation: the member's new state not synced yet");
+                }
+                break;
+            }
+            tokio::time::sleep(MODERATE_POLL).await;
+        }
         self.user_info(user_id, Some(room_id)).await
     }
 }
