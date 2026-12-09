@@ -499,25 +499,10 @@ Page {
                         else
                             pageStack.push(Qt.resolvedUrl("RoomPage.qml"), { roomId: modelData.room_id, roomName: modelData.name || "" })
                     }
-                    OwnAvatar {
-                        id: sharedAvatar
-                        x: Theme.horizontalPageMargin
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Theme.iconSizeMedium
-                        height: width
-                        letterSize: Theme.fontSizeMedium
+                    RoomRowContent {
                         path: modelData.avatar_path || ""
                         name: modelData.name || ""
-                        userId: modelData.room_id || ""
-                    }
-                    RowTexts {
-                        anchors {
-                            left: sharedAvatar.right
-                            leftMargin: Theme.paddingLarge
-                            right: parent.right
-                            rightMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
+                        roomId: modelData.room_id || ""
                         text: modelData.name || modelData.room_id
                         // a space says so, as the join page's results do
                         description: modelData.is_space ? qsTrId("rustrx-la-kind-space") : ""

@@ -138,26 +138,12 @@ Page {
                 page.picked(row.account, model.room_id, model.name || "", model.avatar_path || "", model.avatar_v || 0)
             }
 
-            OwnAvatar {
-                id: avatar
-                x: Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.iconSizeMedium
-                height: width
-                letterSize: Theme.fontSizeMedium
+            RoomRowContent {
+                rightEnd: chip.visible ? chip : check.visible ? check : null
                 path: model.avatar_path || ""
                 version: model.avatar_v || 0
                 name: model.name || ""
-                userId: model.room_id || ""
-            }
-            RowTexts {
-                anchors {
-                    left: avatar.right
-                    leftMargin: Theme.paddingLarge
-                    right: chip.visible ? chip.left : check.visible ? check.left : parent.right
-                    rightMargin: chip.visible || check.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
-                    verticalCenter: parent.verticalCenter
-                }
+                roomId: model.room_id || ""
                 text: model.name || ""
                 // the account by name, so it also reads with the colours off
                 description: page.several ? app.accountsLabel(row.account) : ""

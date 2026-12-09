@@ -68,26 +68,12 @@ Page {
             height: Theme.itemSizeMedium
             onClicked: page.choose(row.key)
 
-            OwnAvatar {
-                id: avatar
-                x: Theme.horizontalPageMargin
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.iconSizeMedium
-                height: width
-                letterSize: Theme.fontSizeMedium
+            RoomRowContent {
+                rightEnd: chip.visible ? chip : null
                 path: model.avatar_path || ""
                 version: model.avatar_v || 0
                 name: model.name || ""
-                userId: model.room_id || ""
-            }
-            RowTexts {
-                anchors {
-                    left: avatar.right
-                    leftMargin: Theme.paddingLarge
-                    right: chip.visible ? chip.left : parent.right
-                    rightMargin: chip.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
-                    verticalCenter: parent.verticalCenter
-                }
+                roomId: model.room_id || ""
                 text: model.name || ""
                 highlighted: row.highlighted
                 accent: rustrx.spaceFilter === row.key
