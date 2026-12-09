@@ -131,8 +131,9 @@ pub(crate) const PAGINATE_DEFAULT: u16 = 30;
 pub(crate) const FOCUS_CONTEXT: u16 = 40;
 /// Older replies fetched when a thread opens.
 pub(crate) const THREAD_FILL: u16 = 50;
-/// Rounds of THREAD_FILL at most, until the thread's start (its root) is in.
-pub(crate) const THREAD_FILL_ROUNDS: u32 = 5;
+/// Rounds of THREAD_FILL at most, until the thread's start (its root) is in
+/// (a thread of two replies took 4 on the C2: each cached chunk is a round).
+pub(crate) const THREAD_FILL_ROUNDS: u32 = 30;
 /// How long a kick, ban or unban waits for the member's new state from the
 /// sync before the person's info goes out, and how often it looks.
 pub(crate) const MODERATE_SETTLE: Duration = Duration::from_secs(5);
