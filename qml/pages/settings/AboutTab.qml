@@ -102,54 +102,37 @@ SilicaFlickable {
             text: qsTrId("rustrx-la-about-thanks").arg(names.join(", "))
         }
 
-        // the emoji pictures' attribution (CC-BY 4.0 asks for it)
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.secondaryColor
-            linkColor: Theme.highlightColor
-            textFormat: Text.StyledText
-            onLinkActivated: app.openExternal(link)
-            //: attribution of the emoji pictures; keep the links and names as they are
-            //% "Emoji: <a href='https://github.com/jdecked/twemoji'>Twemoji</a> by Twitter, Inc. and other contributors and Jason Sofonia &amp; Justine De Caires, <a href='https://creativecommons.org/licenses/by/4.0/'>CC-BY 4.0</a>"
-            text: qsTrId("rustrx-la-about-twemoji")
-        }
-
-        // the bundled font's attribution (qml/fonts/, SIL OFL 1.1)
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.secondaryColor
-            linkColor: Theme.highlightColor
-            textFormat: Text.StyledText
-            onLinkActivated: app.openExternal(link)
-            //: attribution of the bundled font; keep the links and names as they are
-            //% "Unread counts: <a href='https://github.com/adobe-fonts/source-sans'>Source Sans 3</a> Semibold by Adobe, <a href='https://openfontlicense.org'>SIL Open Font License 1.1</a>"
-            text: qsTrId("rustrx-la-about-font")
-        }
-
-        // how it was made, graded by LLMGD (SPEC section 3: understood and
-        // tested by the author, not read line by line, no outside review: A3;
-        // the author directs and decides the design, the LLM writes: origin O1)
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.secondaryColor
-            linkColor: Theme.highlightColor
-            textFormat: Text.StyledText
-            onLinkActivated: app.openExternal(link)
-            //: the LLM disclosure grade; keep the link and the grade as they are
-            //% "<a href='https://github.com/moWerk/llmgd-specs'>LLMGD-3</a> · origin O1: written by an LLM, directed, understood and tested on the phone by the author; not yet reviewed by others"
-            text: qsTrId("rustrx-la-about-llmgd")
+        // the credits, centred, their links opened outside
+        Repeater {
+            model: [
+                // the emoji pictures' attribution (CC-BY 4.0 asks for it)
+                //: attribution of the emoji pictures; keep the links and names as they are
+                //% "Emoji: <a href='https://github.com/jdecked/twemoji'>Twemoji</a> by Twitter, Inc. and other contributors and Jason Sofonia &amp; Justine De Caires, <a href='https://creativecommons.org/licenses/by/4.0/'>CC-BY 4.0</a>"
+                qsTrId("rustrx-la-about-twemoji"),
+                // the bundled font's attribution (qml/fonts/, SIL OFL 1.1)
+                //: attribution of the bundled font; keep the links and names as they are
+                //% "Unread counts: <a href='https://github.com/adobe-fonts/source-sans'>Source Sans 3</a> Semibold by Adobe, <a href='https://openfontlicense.org'>SIL Open Font License 1.1</a>"
+                qsTrId("rustrx-la-about-font"),
+                // how it was made, graded by LLMGD (SPEC section 3: understood
+                // and tested by the author, not read line by line, no outside
+                // review: A3; the author directs and decides the design, the
+                // LLM writes: origin O1)
+                //: the LLM disclosure grade; keep the link and the grade as they are
+                //% "<a href='https://github.com/moWerk/llmgd-specs'>LLMGD-3</a> · origin O1: written by an LLM, directed, understood and tested on the phone by the author; not yet reviewed by others"
+                qsTrId("rustrx-la-about-llmgd")
+            ]
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryColor
+                linkColor: Theme.highlightColor
+                textFormat: Text.StyledText
+                onLinkActivated: app.openExternal(link)
+                text: modelData
+            }
         }
 
         Item { width: 1; height: Theme.paddingLarge }
