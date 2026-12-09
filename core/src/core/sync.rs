@@ -760,19 +760,7 @@ impl Core {
     }
 
     pub(crate) async fn storage_info(&self) -> Result<()> {
-        fn dir_size(p: &std::path::Path) -> u64 {
-            std::fs::read_dir(p)
-                .map(|rd| {
-                    rd.filter_map(|e| e.ok())
-                        .map(|e| match e.metadata() {
-                            Ok(m) if m.is_dir() => dir_size(&e.path()),
-                            Ok(m) => m.len(),
-                            Err(_) => 0,
-                        })
-                        .sum()
-                })
-                .unwrap_or(0)
-        }
+        use super::search_index::dir_size;
         let client = self.client().await?;
         let sizes = client.get_store_sizes().await?;
         // the walk is blocking file work: off the runtime's two workers

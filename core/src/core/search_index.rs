@@ -338,7 +338,9 @@ pub(crate) fn stale_rooms(dir: &Path, known: impl Fn(&RoomId) -> bool) -> Vec<Pa
         .collect()
 }
 
-fn dir_size(p: &Path) -> u64 {
+/// The bytes of the files under a folder, its subfolders' too; what
+/// cannot be read counts nothing (the index's size, storage_info).
+pub(crate) fn dir_size(p: &Path) -> u64 {
     std::fs::read_dir(p)
         .map(|rd| {
             rd.filter_map(|e| e.ok())
