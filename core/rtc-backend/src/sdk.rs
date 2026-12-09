@@ -41,7 +41,7 @@ use matrix_sdk::ruma::api::error::{ErrorKind, RetryAfter};
 use matrix_sdk::ruma::events::relation::RelationType;
 use matrix_sdk::ruma::events::{
     AnyStateEventContent, AnySyncMessageLikeEvent, AnyToDeviceEvent, AnyToDeviceEventContent,
-    MessageLikeEventType, StateEventType, TimelineEventType,
+    StateEventType, TimelineEventType,
 };
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{DeviceId, EventId, OwnedEventId, OwnedUserId, RoomId, UInt, UserId};
@@ -155,11 +155,8 @@ fn backend_error(error: impl std::fmt::Display) -> BackendError {
     BackendError::new(error.to_string())
 }
 
-/// Ruma owns the wire spelling: the core's `m.rtc.member` becomes the MSC4143
-/// id and follows the stable one once ruma flips.
-fn wire_event_type(event_type: String) -> MessageLikeEventType {
-    MessageLikeEventType::from(event_type)
-}
+// Rustrx port: upstream's wire_event_type (the event type's wire spelling
+// through ruma) is left out, as nothing here calls it.
 
 /// Bounded request behaviour for RTC signalling sends, kept inside the core's
 /// 30 s attempt deadline (034 R2): the core's outbox does the retrying. The

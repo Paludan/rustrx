@@ -1758,16 +1758,6 @@ const MEDIA_EXTENSIONS: [&str; 7] = ["png", "jpg", "gif", "webp", "mp4", "webm",
 /// The ones picture_extension gives.
 const PICTURE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
 
-/// "Hide joins, leaves and changes" (Settings > App > Behaviour): the
-/// membership rows (joins, leaves, invitations, requests to join, a
-/// member's new name or picture) and the room's name, picture and topic.
-/// Kicks and bans stay, so does a membership whose change is unknown (a
-/// redacted one, an error): who was put out is a moderator's act, and
-/// Element Web's switch of this kind leaves them shown too.
-pub(crate) fn hidden_change(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> bool {
-    hidden_kind(ev) != 0
-}
-
 /// The kinds of change "Hide joins, leaves and changes" can hide, each on
 /// its own (0.9.2, the author's 12-07 choice), as bits of a mask; the
 /// names are the UI's (`open_room`'s `hide`).
@@ -1796,8 +1786,14 @@ pub(crate) fn hidden_mask(hide_changes: bool, hide: &[String]) -> u8 {
     })
 }
 
-/// Which kind of hideable change the event is (one bit), 0 for none:
-/// kicks, bans, unbans and everything else always stay.
+/// Which kind of hideable change the event is (one bit), 0 for none.
+/// "Hide joins, leaves and changes" (Settings > App > Chat view) hides
+/// the membership rows (joins, leaves, invitations, requests to join, a
+/// member's new name or picture) and the room's name, picture and topic.
+/// Kicks, bans and unbans stay, so does a membership whose change is
+/// unknown (a redacted one, an error): who was put out is a moderator's
+/// act, and Element Web's switch of this kind leaves them shown too.
+/// Everything else always stays.
 pub(crate) fn hidden_kind(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> u8 {
     use matrix_sdk::ruma::events::room::member::MembershipChange as M;
     use matrix_sdk::ruma::events::{AnySyncStateEvent as S, AnySyncTimelineEvent, SyncStateEvent};
@@ -2707,7 +2703,7 @@ mod tests {
         let a = "@a:x";
         let b = "@b:x";
         let member = |m: &str| json!({ "membership": m });
-        let hidden = |ev| hidden_change(&ev);
+        let hidden = |ev| hidden_kind(&ev) != 0;
         assert!(hidden(state_event("m.room.member", a, a, member("join"), None)));
         assert!(hidden(state_event("m.room.member", a, a, member("leave"), Some(member("join")))));
         assert!(hidden(state_event("m.room.member", a, b, member("invite"), None)));
@@ -2730,7 +2726,7 @@ mod tests {
             "type": "m.room.message", "event_id": "$m", "sender": a, "origin_server_ts": 1,
             "content": { "msgtype": "m.text", "body": "hi" },
         })).unwrap();
-        assert!(!hidden_change(&text));
+        assert_eq!(hidden_kind(&text), 0);
     }
 
     /// Each kind on its own (0.9.2): a join is "joins", an invitation and

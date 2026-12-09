@@ -31,3 +31,6 @@ SDK Rustrx runs on (two matrix-sdk versions cannot share a client).
 - **matrix-sdk 0.20's names**: the encrypted custom to-device send comes
   with the `experimental-widgets` feature, the MSC4140 delayed-event
   requests under their `msc4140` names.
+- **No `wire_event_type`.** Upstream's helper for the event type's wire
+  spelling is left out (with its `MessageLikeEventType` import): nothing
+  in this port calls it.

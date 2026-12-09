@@ -68,7 +68,7 @@ pub(crate) enum Command {
     // --- the open room ---
     /// `hide_changes`: joins, leaves, invitations, profile changes and the
     /// room's name, picture and topic stay out of the timeline (kicks and
-    /// bans stay in; `hidden_change` in timeline.rs). Absent: all shown.
+    /// bans stay in; `hidden_kind` in timeline.rs). Absent: all shown.
     /// `at_event`: the room's history around that event instead of its
     /// newest messages (a jump to a date): no receipts are tracked, newer
     /// messages come by paginate_forward, and a send or a new open_room
