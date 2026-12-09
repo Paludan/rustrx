@@ -2347,6 +2347,22 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 // ---- back on this thread --------------------------------------------------
 
+// what goes out of a description webrtcbin made, kept as m_localSdp: only
+// relays with relayOnly (webrtcbin should gather only relays then; what
+// it finds anyway stays here), telephone-event where ours goes along
+// (dtmf: an answer only where the other side offered it), the msids of a
+// video call
+QString Voip::outgoingSdp(const QString &sdp, bool dtmf)
+{
+    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_dtmfPt > 0 && dtmf)
+        out = withTelephoneEvent(out, m_dtmfPt);
+    if (m_video)
+        out = withMediaMsid(out);
+    m_localSdp = out;
+    return out;
+}
+
 void Voip::onOfferCreated(const QString &sdp, int gen)
 {
     if (gen != m_pipeGen.load())
@@ -2356,13 +2372,7 @@ void Voip::onOfferCreated(const QString &sdp, int gen)
             finish(QStringLiteral("user_media_failed"), false);
         return;
     }
-    // webrtcbin should gather only relays then; what it finds anyway stays here
-    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
-    if (m_dtmfPt > 0)
-        out = withTelephoneEvent(out, m_dtmfPt);
-    if (m_video)
-        out = withMediaMsid(out);
-    m_localSdp = out;
+    const QString out = outgoingSdp(sdp, true);
     QVariantMap content{ { "lifetime", m_inviteLifetime },
                          { "offer", QVariantMap{ { "type", "offer" }, { "sdp", out } } } };
     if (!m_invitee.isEmpty())
@@ -2408,12 +2418,7 @@ void Voip::onAnswerCreated(const QString &sdp, int gen)
             qWarning() << "voip: no answer to the renegotiation";
         return;
     }
-    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
-    if (m_dtmfPt > 0 && m_remoteDtmf)
-        out = withTelephoneEvent(out, m_dtmfPt);
-    if (m_video)
-        out = withMediaMsid(out);
-    m_localSdp = out;
+    const QString out = outgoingSdp(sdp, m_remoteDtmf);
     QVariantMap content;
     insertMetadata(content);
     if (first) {
@@ -2440,12 +2445,7 @@ void Voip::onNegotiateCreated(const QString &sdp, int gen)
         emit changed();
         return;
     }
-    QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
-    if (m_dtmfPt > 0)
-        out = withTelephoneEvent(out, m_dtmfPt);
-    if (m_video)
-        out = withMediaMsid(out);
-    m_localSdp = out;
+    const QString out = outgoingSdp(sdp, true);
     QVariantMap content{ { "description", QVariantMap{ { "type", "offer" }, { "sdp", out } } },
                          { "lifetime", m_inviteLifetime } };
     insertMetadata(content);

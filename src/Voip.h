@@ -214,6 +214,7 @@ public:
     // a candidate through a relay; an SDP without the others' lines
     static bool isRelayCandidate(const QString &candidate);
     static QString relayOnlySdp(const QString &sdp);
+    QString outgoingSdp(const QString &sdp, bool dtmf);
     // a candidate's type (host, srflx, prflx, relay), "" for none or another word;
     // the log counts them, never their addresses
     static QString candidateType(const QString &candidate);
