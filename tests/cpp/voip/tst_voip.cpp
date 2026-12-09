@@ -98,6 +98,49 @@ public:
     QList<QVariantMap> contents;   // each sent event's content, in order with `sent`'s events
     bool deliver = true;
     int answerDelayMs = 0;   // the answer's way to the caller (federation lag)
+    // b's descriptions go out without telephone-event, as from a client
+    // without a dial pad (b's own engine still has it)
+    bool bWithoutKeys = false;
+
+    static QString withoutTelephoneEvent(const QString &sdp)
+    {
+        static const QRegularExpression rtpmap(QStringLiteral("^a=rtpmap:(\\d+) telephone-event/"));
+        QStringList pts;
+        const QStringList lines = sdp.split(QStringLiteral("\r\n"));
+        for (const QString &l : lines) {
+            const QRegularExpressionMatch m = rtpmap.match(l);
+            if (m.hasMatch())
+                pts << m.captured(1);
+        }
+        QStringList out;
+        for (QString l : lines) {
+            bool drop = false;
+            for (const QString &pt : pts)
+                drop = drop || l.startsWith(QStringLiteral("a=rtpmap:%1 ").arg(pt)) || l.startsWith(QStringLiteral("a=fmtp:%1 ").arg(pt))
+                        || l.startsWith(QStringLiteral("a=rtcp-fb:%1 ").arg(pt));
+            if (drop)
+                continue;
+            if (l.startsWith(QLatin1String("m=audio "))) {
+                QStringList words = l.split(QLatin1Char(' '));
+                for (const QString &pt : pts)
+                    words.removeAll(pt);
+                l = words.join(QLatin1Char(' '));
+            }
+            out << l;
+        }
+        return out.join(QStringLiteral("\r\n"));
+    }
+    static QVariantMap withoutKeys(QVariantMap content)
+    {
+        for (const char *field : { "offer", "answer", "description" }) {
+            if (!content.contains(field))
+                continue;
+            QVariantMap d = content.value(field).toMap();
+            d.insert("sdp", withoutTelephoneEvent(d.value("sdp").toString()));
+            content.insert(field, d);
+        }
+        return content;
+    }
 
     Wire()
     {
@@ -113,8 +156,10 @@ public:
     }
 
     // what the core would do with the command, a moment later
-    void route(Voip *from, Voip *to, const char *sender, const char *name, const QVariantMap &c)
+    void route(Voip *from, Voip *to, const char *sender, const char *name, QVariantMap c)
     {
+        if (bWithoutKeys && from == &b)
+            c.insert("content", withoutKeys(c.value("content").toMap()));
         if (c.value("cmd") == QLatin1String("turn_server")) {
             QTimer::singleShot(10, from, [from]() { from->handleTurn({ { "uris", QVariantList() } }); });
             return;
@@ -843,9 +888,11 @@ private slots:
     }
 
     // A far end without telephone-event: no dial pad, and our answers add
-    // none, a renegotiation's either (we offered it, the far end's own
-    // offer later has none). Planted-bug: the answer munged regardless
-    // of the far end's offer (m_remoteDtmf not checked).
+    // none, a renegotiation's either (we offered it, the far end answered
+    // and later offers without it). Planted-bug: the answer munged
+    // regardless of the far end's offer (m_remoteDtmf not checked, in
+    // onAnswerReply or in onAnswerCreated); up to 0.9.3 this test let
+    // both pass, as both its engines put telephone-event in every offer.
     void noKeysWhereTheFarEndHasNone()
     {
         Wire w;
@@ -861,23 +908,29 @@ private slots:
         QVERIFY(!w.b.canDial());
         w.a.hangup();
         QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
-        // the other way: a offers it, b (without) holds, a answers b's offer
+        // the other way: a offers it, b's answer and b's later offer (its
+        // hold) come without it, and a answers that offer
         Wire v;
+        v.bWithoutKeys = true;
         v.a.setOfferDtmf(true);
         v.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
         QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("incoming"), 5000);
+        QVERIFY(Voip::telephoneEventPt(lastSent(v, QStringLiteral("a:m.call.invite")).value("offer").toMap().value("sdp").toString()) > 0);
         v.b.answer();
         QTRY_COMPARE_WITH_TIMEOUT(v.a.state(), QStringLiteral("connected"), 15000);
         QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("connected"), 15000);
-        QVERIFY(v.b.canDial());
-        v.b.setOfferDtmf(false);
+        QCOMPARE(Voip::telephoneEventPt(lastSent(v, QStringLiteral("b:m.call.answer")).value("answer").toMap().value("sdp").toString()), -1);
+        QVERIFY(!v.a.canDial());
         v.b.setHeld(true);
         QTRY_VERIFY_WITH_TIMEOUT(v.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
-        const QString renegotiated = lastSent(v, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("sdp").toString();
         const QString bOffer = lastSent(v, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("sdp").toString();
-        // b's own offer keeps what the call agreed (webrtcbin's own), so a
-        // may answer with it; an answer never names one the offer lacks
-        QVERIFY(Voip::telephoneEventPt(renegotiated) < 0 || Voip::telephoneEventPt(bOffer) > 0);
+        QCOMPARE(lastSent(v, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("type").toString(), QStringLiteral("offer"));
+        QCOMPARE(Voip::telephoneEventPt(bOffer), -1);
+        const QVariantMap aAnswer = lastSent(v, QStringLiteral("a:m.call.negotiate")).value("description").toMap();
+        QCOMPARE(aAnswer.value("type").toString(), QStringLiteral("answer"));
+        QVERIFY2(Voip::telephoneEventPt(aAnswer.value("sdp").toString()) < 0, qPrintable(aAnswer.value("sdp").toString()));
+        QVERIFY(!aAnswer.value("sdp").toString().contains(QStringLiteral("telephone-event")));
+        QVERIFY(!v.a.canDial());
         v.a.hangup();
         QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("idle"), 3000);
         QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
