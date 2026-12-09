@@ -4,23 +4,20 @@ change a room's timeline leaves out, from Settings > App's switch and
 kinds and the room's own choice (open_room's hide)."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 ALL = ["joins", "invites", "knocks", "profiles", "room"]
 
 
 def run(expr):
-    src = (ROOT / "qml/hidden-kinds.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    out = subprocess.run([NODE, "-e", src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr],
-                         capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/hidden-kinds.js", expr)
 
 
 # Planted-bugs, each caught: "hide" ignoring the chosen kinds (all hid);

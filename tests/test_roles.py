@@ -4,22 +4,19 @@
 tested in the core (moderation.rs, staff_has_only_roles)."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 
 
 def role(settings, user):
-    src = (ROOT / "qml/roles.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(senderRole(%s, %s)))" % (json.dumps(settings), json.dumps(user))
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/roles.js", "senderRole(%s, %s)" % (json.dumps(settings), json.dumps(user)))
 
 
 STAFF = {"@a:x": "admin", "@m:x": "moderator", "@c:x": "creator"}

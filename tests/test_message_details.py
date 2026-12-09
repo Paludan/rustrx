@@ -4,22 +4,19 @@ time line, run under node (skipped without it). Each test names the bug it
 catches."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
 
 
 def run(expr):
-    src = (ROOT / "qml/message-details.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/message-details.js", expr)
 
 
 def mark(row, read_from, **m):

@@ -12,14 +12,14 @@ switched off, and a typo in one msgtype (core, commands or effects)."""
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
 
 # Element's msgtypes, from its src/effects/index.ts (2026-12-02)
@@ -34,10 +34,7 @@ ELEMENT = {
 
 
 def run(expr):
-    src = (ROOT / "qml/effects.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/effects.js", expr)
 
 
 def effect_for(item):

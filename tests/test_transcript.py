@@ -7,24 +7,20 @@ selection after the first message would start a character late)."""
 
 import json
 import os
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 # 2026-11-17 14:02 UTC
 TS = 1794924120000
 
 
 def run(expr):
-    src = (ROOT / "qml/transcript.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    env = dict(os.environ, TZ="UTC")
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True, env=env)
-    return json.loads(out.stdout)
+    return jsrun.run_src(jsrun.load("qml/transcript.js"), expr, env=dict(os.environ, TZ="UTC"))
 
 
 def ev(**kw):

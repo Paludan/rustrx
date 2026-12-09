@@ -9,22 +9,19 @@ against the menu's room (a message without Edit would push Copy text
 behind More… in a tight chat)."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 
 
 def run(expr):
-    src = (ROOT / "qml/menu-order.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/menu-order.js", expr)
 
 
 DEFAULTS = ["reply", "thread", "edit", "history", "endpoll", "copy", "save", "selectmany", "more",

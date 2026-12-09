@@ -7,22 +7,19 @@ The items themselves (collected, pruned when read, merged across
 accounts) are tested in tests/cpp/roomsort and the core's inbox.rs."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 
 
 def run(expr):
-    src = (ROOT / "qml/inbox.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/inbox.js", expr)
 
 
 def items(*kinds):

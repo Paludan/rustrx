@@ -6,23 +6,19 @@ under node (skipped without it). The sharing itself is the SDK's
 or "world_readable"; the dialog must never promise more."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 
 
 def shares(encrypted, visibility):
-    src = (ROOT / "qml/history-share.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(inviteShares(%s, %s)))" % (
-        json.dumps(encrypted), json.dumps(visibility))
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run("qml/history-share.js", "inviteShares(%s, %s)" % (json.dumps(encrypted), json.dumps(visibility)))
 
 
 def test_keys_go_only_where_the_history_is_shared():

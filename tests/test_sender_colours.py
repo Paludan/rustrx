@@ -7,26 +7,20 @@ ambience, and where a run of one sender's messages starts. Run under node
 import colorsys
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "qml/sender-colours.js"
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
 
 
 def js(expr):
-    # its .import of markup.js as Qt does it: that file's functions as Markup
-    markup = (ROOT / "qml/markup.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    src = SRC.read_text(encoding="utf-8").replace(".pragma library", "").replace('.import "markup.js" as Markup', "")
-    src = "var Markup = (function () {\n" + markup + "\nreturn { escaped: escaped } })()\n" + src
-    out = subprocess.run([NODE, "-e", src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr],
-                         capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run_src(jsrun.with_markup(SRC.relative_to(ROOT)), expr)
 
 
 def hls(hexcolour):

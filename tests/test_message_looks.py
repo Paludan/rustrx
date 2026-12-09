@@ -5,22 +5,18 @@ qml/emoticons.js (emoticons to emoji while typing), qml/row-runs.js (the
 readTimes (each reader's time in a message's details)."""
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 pytestmark = pytest.mark.skipif(not NODE, reason="no node")
 
 
-def run(path, expr):
-    src = (ROOT / path).read_text(encoding="utf-8").replace(".pragma library", "")
-    out = subprocess.run([NODE, "-e", src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr],
-                         capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+run = jsrun.run
 
 
 def replaced(text, cursor=None):

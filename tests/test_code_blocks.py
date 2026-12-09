@@ -5,26 +5,19 @@ wiring and text colour. Each test names the bug it catches."""
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 
+import jsrun
+
 ROOT = Path(__file__).resolve().parent.parent
-NODE = shutil.which("node")
+NODE = jsrun.NODE
 needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
 
 
 def run(expr):
-    # its .import of markup.js as Qt does it: that file's functions as Markup
-    markup = (ROOT / "qml/markup.js").read_text(encoding="utf-8").replace(".pragma library", "")
-    src = (ROOT / "qml/code-blocks.js").read_text(encoding="utf-8").replace(".pragma library", "") \
-        .replace('.import "markup.js" as Markup', "")
-    src = "var Markup = (function () {\n" + markup + "\nreturn { escaped: escaped } })()\n" + src
-    script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)
+    return jsrun.run_src(jsrun.with_markup("qml/code-blocks.js"), expr)
 
 
 def code(rel):
