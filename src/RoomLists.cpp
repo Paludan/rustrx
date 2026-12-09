@@ -1085,8 +1085,7 @@ void RoomLists::distributeRooms()
         m_order[t] = tabOrder(QLatin1String(kinds[t]));
     }
     QVector<int> members[TabCount];
-    int unread = 0, chats = 0, floors = 0;
-    int cover = 0, coverChats = 0, coverFloors = 0;
+    Totals totals;
     m_roomsById.clear();
     for (int i = 0; i < m_lastKeys.size(); ++i) {
         Row &r = m_rows[m_lastKeys.at(i)];
@@ -1101,34 +1100,9 @@ void RoomLists::distributeRooms()
                 members[t].append(i);
         if (r.space && !r.invited)
             continue;
-        if (!r.invited && r.badge > 0) {
-            unread += r.badge;
-            ++chats;
-            floors += r.badgeFloor;
-        }
-        if (!r.invited) {
-            const int c = coverCount(r.low, r.badge, r.highlights);
-            if (c > 0) {
-                cover += c;
-                ++coverChats;
-                coverFloors += !r.low && r.badgeFloor;
-            }
-        }
-        if (m_displayOnly)
-            continue;
-        const int before = m_notificationCounts.value(r.id, -1);
-        const QString id = r.id, name = r.name;
-        const int n = r.notifications;
-        const QString latest = r.row.toMap().value(QStringLiteral("latest_event_id")).toString();
-        if (before >= 0 && n > before)
-            announce(id, name, n, latest);
-        else if (before > 0 && n == 0)
-            m_pendingSignals.append([this, id]() { emit roomRead(id); });
-        else if (m_awaitLatest.contains(id) && latest != m_latestSeen.value(id))
-            announce(id, name, n, latest);
-        m_notificationCounts.insert(id, n);
-        m_latestSeen.insert(id, latest);
-        notePushExpected(r);
+        countRow(r, totals, 1);
+        if (!m_displayOnly)
+            noteNotifications(r);
     }
     if (!m_displayOnly)
         notifyInvites();
@@ -1159,16 +1133,7 @@ void RoomLists::distributeRooms()
     }
     m_placed = true;
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors
-            || cover != m_coverTotal || coverChats != m_coverChats || coverFloors != m_coverFloors) {
-        m_unreadTotal = unread;
-        m_unreadChats = chats;
-        m_unreadFloors = floors;
-        m_coverTotal = cover;
-        m_coverChats = coverChats;
-        m_coverFloors = coverFloors;
-        m_pendingSignals.append([this]() { emit unreadChanged(); });
-    }
+    commitTotals(totals);
     flushSignals();
 }
 
@@ -1180,25 +1145,11 @@ void RoomLists::distributeRooms()
 void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row> &old, const QVector<Row> &gone)
 {
     bool invites = false;
-    int unread = m_unreadTotal, chats = m_unreadChats, floors = m_unreadFloors;
-    int cover = m_coverTotal, coverChats = m_coverChats, coverFloors = m_coverFloors;
-    const auto uncount = [&](const Row &r) {
-        if (!r.space && !r.invited && r.badge > 0) {
-            unread -= r.badge;
-            --chats;
-            floors -= r.badgeFloor;
-        }
-        const int c = r.space || r.invited ? 0 : coverCount(r.low, r.badge, r.highlights);
-        if (c > 0) {
-            cover -= c;
-            --coverChats;
-            coverFloors -= !r.low && r.badgeFloor;
-        }
-    };
+    Totals totals = m_totals;
     QVector<QString> goneKeys;
     for (const Row &r : gone) {
         invites = invites || r.invited;
-        uncount(r);
+        countRow(r, totals, -1);
         goneKeys.append(rowKey(r.row));
         m_roomsById.remove(r.id);
     }
@@ -1214,7 +1165,7 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         const bool known = !before.id.isEmpty();
         if (known) {
             invites = invites || before.invited;
-            uncount(before);
+            countRow(before, totals, -1);
         }
         invites = invites || r.invited;
         if (!m_displayOnly)
@@ -1222,35 +1173,9 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         r.tabs = tabsOf(r);
         if (r.space && !r.invited)
             continue;
-        if (!r.invited && r.badge > 0) {
-            unread += r.badge;
-            ++chats;
-            floors += r.badgeFloor;
-        }
-        if (!r.invited) {
-            const int c = coverCount(r.low, r.badge, r.highlights);
-            if (c > 0) {
-                cover += c;
-                ++coverChats;
-                coverFloors += !r.low && r.badgeFloor;
-            }
-        }
-        if (m_displayOnly)
-            continue;
-        const int was = m_notificationCounts.value(r.id, -1);
-        const QString id = r.id, name = r.name;
-        const int n = r.notifications;
-        const QString latest = r.row.toMap().value(QStringLiteral("latest_event_id")).toString();
-        if (was >= 0 && n > was)
-            announce(id, name, n, latest);
-        else if (was > 0 && n == 0) {
-            m_awaitLatest.remove(id);
-            m_pendingSignals.append([this, id]() { emit roomRead(id); });
-        } else if (m_awaitLatest.contains(id) && latest != m_latestSeen.value(id))
-            announce(id, name, n, latest);
-        m_notificationCounts.insert(id, n);
-        m_latestSeen.insert(id, latest);
-        notePushExpected(r);
+        countRow(r, totals, 1);
+        if (!m_displayOnly)
+            noteNotifications(r);
     }
     if (invites && !m_displayOnly)
         notifyInvites();
@@ -1313,16 +1238,7 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         tabModel(t)->setTouchedRows(tab.keys, inTab);
     }
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors
-            || cover != m_coverTotal || coverChats != m_coverChats || coverFloors != m_coverFloors) {
-        m_unreadTotal = unread;
-        m_unreadChats = chats;
-        m_unreadFloors = floors;
-        m_coverTotal = cover;
-        m_coverChats = coverChats;
-        m_coverFloors = coverFloors;
-        m_pendingSignals.append([this]() { emit unreadChanged(); });
-    }
+    commitTotals(totals);
     flushSignals();
 }
 
@@ -1382,6 +1298,52 @@ void RoomLists::announce(const QString &id, const QString &name, int n, const QS
     }
     if (!m_awaitTimer->isActive())
         m_awaitTimer->start();
+}
+
+void RoomLists::countRow(const Row &r, Totals &t, int sign)
+{
+    if (r.space || r.invited)
+        return;
+    if (r.badge > 0) {
+        t.unread += sign * r.badge;
+        t.chats += sign;
+        t.floors += sign * r.badgeFloor;
+    }
+    const int c = coverCount(r.low, r.badge, r.highlights);
+    if (c > 0) {
+        t.cover += sign * c;
+        t.coverChats += sign;
+        t.coverFloors += sign * (!r.low && r.badgeFloor);
+    }
+}
+
+void RoomLists::commitTotals(const Totals &t)
+{
+    if (t == m_totals)
+        return;
+    m_totals = t;
+    m_pendingSignals.append([this]() { emit unreadChanged(); });
+}
+
+// the count rose: announced; it fell to none: read (and no longer awaited,
+// or the wait would still announce it); else the awaited newest message
+// came
+void RoomLists::noteNotifications(const Row &r)
+{
+    const int was = m_notificationCounts.value(r.id, -1);
+    const QString id = r.id, name = r.name;
+    const int n = r.notifications;
+    const QString latest = r.row.toMap().value(QStringLiteral("latest_event_id")).toString();
+    if (was >= 0 && n > was)
+        announce(id, name, n, latest);
+    else if (was > 0 && n == 0) {
+        m_awaitLatest.remove(id);
+        m_pendingSignals.append([this, id]() { emit roomRead(id); });
+    } else if (m_awaitLatest.contains(id) && latest != m_latestSeen.value(id))
+        announce(id, name, n, latest);
+    m_notificationCounts.insert(id, n);
+    m_latestSeen.insert(id, latest);
+    notePushExpected(r);
 }
 
 void RoomLists::notePushExpected(const Row &r)
@@ -1475,9 +1437,8 @@ void RoomLists::clearUnread()
 {
     // the totals are kept by row from here on: the next update counts anew
     m_placed = false;
-    if (m_unreadTotal || m_unreadChats || m_unreadFloors || m_coverTotal || m_coverChats || m_coverFloors) {
-        m_unreadTotal = m_unreadChats = m_unreadFloors = 0;
-        m_coverTotal = m_coverChats = m_coverFloors = 0;
+    if (m_totals != Totals()) {
+        m_totals = Totals();
         emit unreadChanged();
     }
 }

@@ -951,6 +951,37 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(heard.size(), 3, Keys::kNotifyLatestWaitMs + 1000);
     }
 
+    // A room read while its count waits for the newest message is read:
+    // the wait running out must not announce it after all, whether the
+    // read came as a full sort or as a delta. Planted-bug: drop
+    // m_awaitLatest.remove in noteNotifications' read branch (the full
+    // sort's copy did before 0.9.4).
+    void readWhileAwaitedStaysQuiet()
+    {
+        for (const bool delta : { false, true }) {
+            Lists l(dir(delta ? "awaitdelta" : "awaitfull"), { QString(), QVariant(), QVariant() });
+            QStringList heard;
+            QObject::connect(l.lists.get(), &RoomLists::newMessages, [&](const QString &id, const QString &, int n) {
+                heard << QStringLiteral("new %1:%2").arg(id).arg(n);
+            });
+            QObject::connect(l.lists.get(), &RoomLists::roomRead, [&](const QString &id) { heard << "read " + id; });
+            Core core;
+            core.rooms << room("!r", { { "notifications", 0 }, { "latest_event_id", "$own" } })
+                       << room("!s", { { "ts", 5 } });
+            QCOMPARE(l.lists->applyRooms(core.event(true, {})), RoomLists::RoomsApplied);
+            core.rooms[0]["notifications"] = 1;
+            QCOMPARE(l.lists->applyRooms(core.event(!delta, { "!r" })), RoomLists::RoomsApplied);
+            QCOMPARE(l.lists->lastFull(), !delta);
+            QCOMPARE(heard, QStringList());
+            core.rooms[0]["notifications"] = 0;
+            QCOMPARE(l.lists->applyRooms(core.event(!delta, { "!r" })), RoomLists::RoomsApplied);
+            QCOMPARE(l.lists->lastFull(), !delta);
+            QCOMPARE(heard, QStringList({ "read !r" }));
+            QTest::qWait(Keys::kNotifyLatestWaitMs + 500);
+            QCOMPARE(heard, QStringList({ "read !r" }));
+        }
+    }
+
     // The filter by space (the author's wish 11-10, as Element's): a
     // space's rooms show, and its subspaces' all the way down, found by the
     // space's children or by a subspace naming it as parent; invitations

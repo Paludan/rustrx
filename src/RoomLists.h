@@ -54,16 +54,16 @@ public:
     RoomModel *all() const { return m_all; }
     RoomModel *spaces() const { return m_spaces; }
     RoomModel *targets() const;
-    int unreadTotal() const { return m_unreadTotal; }
-    int unreadChats() const { return m_unreadChats; }
+    int unreadTotal() const { return m_totals.unread; }
+    int unreadChats() const { return m_totals.chats; }
     // a room in unreadTotal counts only a floor of its unread messages
     // (the core's unread_floor): the total is one too, "20+"
-    bool unreadFloor() const { return m_unreadFloors > 0; }
+    bool unreadFloor() const { return m_totals.floors > 0; }
     // the cover's count (Sharks' wish, 0.9.2): as unreadTotal, but a low
     // priority room counts its mentions only; the rows' badges stay
-    int coverUnread() const { return m_coverTotal; }
-    int coverChats() const { return m_coverChats; }
-    bool coverFloor() const { return m_coverFloors > 0; }
+    int coverUnread() const { return m_totals.cover; }
+    int coverChats() const { return m_totals.coverChats; }
+    bool coverFloor() const { return m_totals.coverFloors > 0; }
     const QHash<QString, QVariantMap> &roomsById() const { return m_roomsById; }
     QVariantMap roomInfo(const QString &roomId) const;
     QVariantMap firstUnread() const;
@@ -345,10 +345,26 @@ private:
     QString m_inboxKey;
     // this account's prefix in the settings, for the hidden sets
     QString m_hiddenPrefix;
-    int m_unreadTotal = 0;
-    int m_unreadChats = 0;
-    int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor
-    int m_coverTotal = 0, m_coverChats = 0, m_coverFloors = 0;
+    // the unread and cover counts over the rows: floors, the rooms of
+    // unread whose number is a floor
+    struct Totals {
+        int unread = 0, chats = 0, floors = 0;
+        int cover = 0, coverChats = 0, coverFloors = 0;
+        bool operator==(const Totals &o) const
+        {
+            return unread == o.unread && chats == o.chats && floors == o.floors
+                && cover == o.cover && coverChats == o.coverChats && coverFloors == o.coverFloors;
+        }
+        bool operator!=(const Totals &o) const { return !(*this == o); }
+    };
+    Totals m_totals;
+    // a row into the totals (sign 1) or out of them (-1); spaces and
+    // invitations count nowhere
+    static void countRow(const Row &r, Totals &t, int sign);
+    // the totals as counted, unreadChanged once the lists hold them
+    void commitTotals(const Totals &t);
+    // a row's notifications: announced, read or still awaited
+    void noteNotifications(const Row &r);
     QHash<QString, int> m_notificationCounts;
     // the server's counts: a rise is a message the homeserver pushed
     QHash<QString, int> m_serverCounts;
