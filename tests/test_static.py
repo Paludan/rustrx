@@ -2438,3 +2438,11 @@ def test_sign_up_follows_the_typed_server():
     assert "page.forget()" in field and "probeLater.restart()" in field
     assert "onActiveFocusChanged: if (!activeFocus" in field and "page.probe()" in field
     assert "running: (page.probing.length > 0 && !page.server.probed" in p
+
+
+def test_a_new_chats_title_follows_its_name():
+    """0.9.4 F27: a new chat's title stayed the person's ID until reopened.
+    Planted-bug: RoomPage without its name from roomInfo."""
+    room = code(ROOT / "qml/pages/RoomPage.qml")
+    assert "onRoomInfoChanged: if (roomInfo && roomInfo.name && roomInfo.name !== roomName) roomName = roomInfo.name" in room
+    assert room.count("onCountChanged: page.roomInfo = rustrx.roomInfo(page.roomId)") == 2

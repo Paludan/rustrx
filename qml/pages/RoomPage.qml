@@ -503,8 +503,19 @@ Page {
     property var roomInfo: rustrx.roomInfo(roomId)
     // how the members' devices stand (room_trust): "unsigned", "verified", ""
     property string trust
-    Connections { target: rustrx.rooms; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
-    Connections { target: rustrx.people; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
+    Connections {
+        target: rustrx.rooms
+        onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId)
+        onCountChanged: page.roomInfo = rustrx.roomInfo(page.roomId)
+    }
+    Connections {
+        target: rustrx.people
+        onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId)
+        onCountChanged: page.roomInfo = rustrx.roomInfo(page.roomId)
+    }
+    // and its name: a new chat opened under the person's ID until the
+    // list knew its name (0.9.4 F27), a room renamed while open
+    onRoomInfoChanged: if (roomInfo && roomInfo.name && roomInfo.name !== roomName) roomName = roomInfo.name
     readonly property bool hasPicture: !!(roomInfo && roomInfo.avatar_path)
     // the room's pictures load by themselves, its links get previews (the settings)
     readonly property bool mediaLoads: app.mediaLoadsIn(roomInfo)
