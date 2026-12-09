@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include "StoreKeyGuard.h"
+#include "SecretStore.h"
 
 using namespace StoreKeyGuard;
 
@@ -228,6 +229,42 @@ private slots:
         account(tmp.path());
         QCOMPARE(redrawName(tmp.path(), QStringLiteral("cccccccccccccccc")), QString());
         QCOMPARE(readName(tmp.path()), QStringLiteral("rustrxbbbbbbbbbbbbbbbb"));
+    }
+
+    // 0.9.4: only "no key yet" asks again by itself; a no from the user,
+    // another app's collection and a lost key wait for a tap
+    void asksAgainOnlyWhenNothingSaidNo()
+    {
+        QVERIFY(StoreKeyGuard::asksAgainByItself(SecretStore::NoKey));
+        QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::KeyOk));
+        QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Refused));
+        QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Lost));
+        QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Declined));
+    }
+
+    void waitsGrowToAMinute()
+    {
+        QCOMPARE(StoreKeyGuard::retryDelayMs(-1), 2000);
+        QCOMPARE(StoreKeyGuard::retryDelayMs(0), 2000);
+        int last = 0;
+        for (int i = 0; i < 6; i++) {
+            QVERIFY(StoreKeyGuard::retryDelayMs(i) > last);
+            last = StoreKeyGuard::retryDelayMs(i);
+        }
+        QCOMPARE(last, 60000);
+        QCOMPARE(StoreKeyGuard::retryDelayMs(7), 60000);
+        QCOMPARE(StoreKeyGuard::retryDelayMs(100000), 60000);
+    }
+
+    // the agent missing answers in 66 ms (C2), an unanswered prompt after
+    // the plugin's two minutes (164 s on the C2): only the second is a no
+    void unansweredPromptIsANo()
+    {
+        QVERIFY(StoreKeyGuard::declined(true, false, 10));
+        QVERIFY(!StoreKeyGuard::declined(false, true, 66));
+        QVERIFY(!StoreKeyGuard::declined(false, true, 31000));
+        QVERIFY(StoreKeyGuard::declined(false, true, 164067));
+        QVERIFY(!StoreKeyGuard::declined(false, false, 164067));
     }
 };
 

@@ -26,9 +26,10 @@ namespace SecretStore {
 // what came of asking for the key, besides the key
 enum State {
     KeyOk = 0,
-    NoKey = 1,      // none to be had (no Secrets, locked, not answered)
+    NoKey = 1,      // none yet (no Secrets, locked, no prompt to answer): the app asks again by itself
     Refused = 2,    // the collection's name is another app's (audit SEC2)
     Lost = 3,       // no key, but stores the old one encrypted: asks first (SEC3)
+    Declined = 4,   // the device lock prompt cancelled or left unanswered: asked again only on Try again
 };
 enum Flags {
     StartOver = 1,  // the user said "Start over": a new key, the old stores aside

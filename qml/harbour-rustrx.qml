@@ -1085,6 +1085,10 @@ ApplicationWindow {
                  "set_user_level", "set_default_notification_mode",
                  // the confirm view says it in place
                  "forward",
+                 // a session the store's key did not come for: the start page
+                 // says it in place (the core's "locked or unreachable" read
+                 // as "The server could not be reached", 0.9.4)
+                 "restore",
                  // the camera says it and looks on; the verification page drops
                  // its "Show my code"; the room details leave the trust line out
                  "verification_scan_qr", "verification_show_qr", "room_trust"].indexOf(cmd) >= 0) return

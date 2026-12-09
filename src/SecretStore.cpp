@@ -20,6 +20,7 @@
 #include "Wipe.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -33,6 +34,8 @@
 #include <Sailfish/Secrets/storedsecretrequest.h>
 
 using namespace Sailfish::Secrets;
+
+static_assert(SecretStore::NoKey == 1, "StoreKeyGuard::asksAgainByItself counts on NoKey being 1");
 
 static const QString kName = QStringLiteral("store-key");
 
@@ -80,6 +83,8 @@ static SecretManager::UserInteractionMode interaction()
 
 // "missing" after another error in this process is not believed (StoreKeyGuard)
 static bool s_failedBefore = false;
+// the last ask ended in the user's "cancel" at the device lock prompt
+static bool s_declined = false;
 
 // the stored key, or empty when there is none (or the daemon cannot be reached)
 static QByteArray fetch(SecretManager &manager, StoreKeyGuard::Fetch *answer)
@@ -88,6 +93,8 @@ static QByteArray fetch(SecretManager &manager, StoreKeyGuard::Fetch *answer)
     request.setManager(&manager);
     request.setIdentifier(keyId());
     request.setUserInteractionMode(interaction());
+    QElapsedTimer asked;
+    asked.start();
     request.startRequest();
     request.waitForFinished();
     const Result r = request.result();
@@ -101,7 +108,21 @@ static QByteArray fetch(SecretManager &manager, StoreKeyGuard::Fetch *answer)
             : StoreKeyGuard::Failed;
     if (*answer == StoreKeyGuard::Failed)
         s_failedBefore = true;
+    // a cancel at the device lock prompt, or a prompt left unanswered
+    // until the password agent's two minutes ran out (no reply: seen on
+    // the C2, 164 s): no asking again by itself (StoreKeyGuard)
+    if (StoreKeyGuard::declined(r.errorCode() == Result::InteractionViewUserCanceledError,
+                                r.errorCode() == Result::InteractionViewError, asked.elapsed()))
+        s_declined = true;
     qInfo() << "secrets: no store key:" << r.errorCode() << r.errorMessage();
+    // sailfish-secrets' password agent plugin says this at once, without a
+    // prompt, when polkit knows no authentication agent for the session
+    // (polkit 125 answers the challenge with the caller's own details,
+    // which the plugin reads as a failed check): the phone's prompt,
+    // lipstick-security-ui, is not registered, e.g. after it gave up while
+    // polkit did not start at boot. Asked again by itself (Rustrx.cpp).
+    if (r.errorCode() == Result::IncorrectAuthenticationCodeError)
+        qWarning() << "secrets: the device lock check failed; is the phone's security prompt (lipstick-security-ui) running?";
     return QByteArray();
 }
 
@@ -130,6 +151,7 @@ static StoreKeyGuard::Create createCollection(SecretManager &manager)
 QByteArray SecretStore::storeKey(int flags, State *state)
 {
     *state = NoKey;
+    s_declined = false;
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     s_collection = StoreKeyGuard::collectionName(dataDir, !background(), randomName());
     if (s_collection.isEmpty()) {
@@ -164,6 +186,8 @@ QByteArray SecretStore::storeKey(int flags, State *state)
     }
     if (!key.isEmpty())
         *state = KeyOk;
+    if (key.isEmpty() && s_declined)
+        *state = Declined;
     if (!key.isEmpty() || first == StoreKeyGuard::Failed || background())
         return key;   // the key, or sailfish-secrets does not work: no key
 

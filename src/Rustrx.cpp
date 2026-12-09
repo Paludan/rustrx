@@ -44,6 +44,7 @@
 #include "Perf.h"
 #include "RoundAvatar.h"
 #include "SecretStore.h"
+#include "StoreKeyGuard.h"
 #include "Wipe.h"
 #include "rustrx_core.h"
 #include <sailfishapp.h>
@@ -209,27 +210,74 @@ void Rustrx::retryRestore()
 
 void Rustrx::retryRestoreWith(int flags)
 {
-    if (!m_cur->restoreFailed || m_cur->restoring)
+    if (!m_cur->restoreFailed || m_cur->restoring || m_keyAsking)
         return;
-    m_cur->restoring = true;
-    emit stateChanged();
+    askKeyAgain(flags, false);
+}
+
+void Rustrx::askKeyAgain(int flags, bool quiet)
+{
+    m_keyAsking = true;
+    m_keyAsk->stop();
+    if (!quiet) {
+        for (Account *a : m_accounts)
+            if (a->restoreFailed)
+                a->restoring = true;
+        emit stateChanged();
+    }
     // after the page has shown that it is asking: Secrets' prompt comes
     // over it, and this waits for the answer; every account waiting for
     // the key gets it
-    QTimer::singleShot(Keys::kRestoreRetryPaintMs, this, [this, flags]() {
+    QTimer::singleShot(quiet ? 0 : Keys::kRestoreRetryPaintMs, this, [this, flags]() {
         const bool key = handStoreKeyOn(flags);
+        m_keyAsking = false;
         for (Account *a : m_accounts) {
             if (!a->restoreFailed)
                 continue;
-            if (key) {
+            a->restoring = key;
+            if (key)
                 commandTo(a->key, { { "cmd", "restore" } });
-            } else {
-                a->restoring = false;
-                if (a == m_cur)
-                    emit stateChanged();
-            }
         }
+        emit stateChanged();
+        if (key)
+            m_keyAskAttempt = 0;
+        else
+            scheduleKeyAsk();
     });
+}
+
+void Rustrx::scheduleKeyAsk()
+{
+    if (m_handover.standIn() || m_handover.pushWake() || m_haveKey || m_keyAsking
+            || !StoreKeyGuard::asksAgainByItself(m_keyState))
+        return;
+    bool waiting = false;
+    for (const Account *a : m_accounts)
+        waiting = waiting || a->restoreFailed;
+    if (!waiting)
+        return;
+    m_keyAsk->start(StoreKeyGuard::retryDelayMs(m_keyAskAttempt++));
+}
+
+void Rustrx::askKeyByItself(const char *why)
+{
+    if (m_handover.standIn() || m_handover.pushWake() || m_haveKey || m_keyAsking
+            || !StoreKeyGuard::asksAgainByItself(m_keyState))
+        return;
+    bool waiting = false;
+    for (const Account *a : m_accounts) {
+        if (a->restoring)
+            return;
+        waiting = waiting || a->restoreFailed;
+    }
+    if (!waiting)
+        return;
+    // in the background, or behind the lock screen: the prompt would wait
+    // unseen and hold the app; the next front or unlock asks
+    if (!qGuiApp || qGuiApp->applicationState() != Qt::ApplicationActive || m_callState->screenLocked())
+        return;
+    qInfo() << "secrets: asking for the store key again by itself:" << why << "attempt" << m_keyAskAttempt;
+    askKeyAgain(0, true);
 }
 
 QString Rustrx::settingsFile()
@@ -265,6 +313,10 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     connect(this, &Rustrx::replyFailed, this, [this](const QString &roomId, const QString &, bool, int account) {
         m_replies.ended(account, roomId);
     });
+    // a session waiting for the store key asks again by itself (0.9.4)
+    m_keyAsk = new QTimer(this);
+    m_keyAsk->setSingleShot(true);
+    connect(m_keyAsk, &QTimer::timeout, this, [this]() { askKeyByItself("timer"); });
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
             if (st != Qt::ApplicationActive) {
@@ -272,6 +324,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
                 return;
             }
             checkDevMode();
+            m_keyAskAttempt = 0;
+            askKeyByItself("front");
             for (Account *a : m_accounts)
                 askRecentDmPresence(a);
         });
@@ -371,6 +425,12 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     connect(m_rtc, &NativeCall::speakerChanged, m_callState, &CallState::setSpeaker);
     connect(m_callState, &CallState::blankedChanged, this, &Rustrx::callDarkChanged);
     connect(m_callState, &CallState::screenLockedChanged, this, &Rustrx::screenLockedChanged);
+    connect(m_callState, &CallState::screenLockedChanged, this, [this]() {
+        if (m_callState->screenLocked())
+            return;
+        m_keyAskAttempt = 0;
+        askKeyByItself("unlocked");
+    });
     m_callState->watchLock();
     // the stand-in and a push-woken process ring but never run a call:
     // whatever hands over to the app (a tap, Answer, a launcher tap) takes
@@ -2523,6 +2583,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         // not answered): not a logout, the start page offers to ask again
         a->restoreFailed = ev.value("restore_failed").toBool();
         a->restoring = false;
+        if (a->restoreFailed && !m_keyAsk->isActive())
+            scheduleKeyAsk();
         if (shown)
             emit stateChanged();
         emit accountsChanged();

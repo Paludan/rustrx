@@ -1136,6 +1136,17 @@ private:
 
     bool handStoreKeyOn(int flags = 0);
     void retryRestoreWith(int flags);
+    // every account waiting for the key asks again; `quiet` (asked by
+    // itself): the start page stays as it is unless the key comes
+    void askKeyAgain(int flags, bool quiet);
+    // a session waiting for the key asks again with no tap (0.9.4): the
+    // app in front and the phone unlocked, nothing said no
+    // (StoreKeyGuard::asksAgainByItself), waits growing to a minute
+    void askKeyByItself(const char *why);
+    void scheduleKeyAsk();
+    QTimer *m_keyAsk = nullptr;
+    int m_keyAskAttempt = 0;
+    bool m_keyAsking = false;
     // before a login: after a refusal (SEC2), a fresh place in Secrets
     void keyBeforeLogin();
     // what the last ask for the key gave (SecretStore::State)

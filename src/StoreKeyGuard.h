@@ -155,6 +155,37 @@ inline QString redrawName(const QString &dataDir, const QString &random)
     return name;
 }
 
+// Asking again by itself (0.9.4): a session waiting for the key is asked
+// for again while the app is in front, with no tap, as long as nothing
+// said no. SecretStore::NoKey (1) is the only state for it: no Secrets
+// answer yet, or none that can be answered (the device lock prompt not
+// registered with polkit, the daemon or polkit not up after a hard boot);
+// a cancel at the prompt (Declined), a collection of another app
+// (Refused) and a lost key (Lost) wait for the user. The waits grow from
+// 2 s to one minute and stay there; the app coming to the front or the
+// phone being unlocked asks at once and starts them over.
+inline bool asksAgainByItself(int keyState)
+{
+    return keyState == 1;
+}
+
+// a failed ask that said no: the user's cancel, or a prompt that was up
+// and left unanswered (the password agent's polkit call has no reply after
+// its two minutes; polkit or the daemon not up answers in seconds)
+static const qint64 kUnansweredMs = 100000;
+
+inline bool declined(bool cancelled, bool viewError, qint64 elapsedMs)
+{
+    return cancelled || (viewError && elapsedMs >= kUnansweredMs);
+}
+
+inline int retryDelayMs(int attempt)
+{
+    static const int kDelays[] = { 2000, 4000, 8000, 15000, 30000, 60000 };
+    const int n = int(sizeof kDelays / sizeof kDelays[0]);
+    return kDelays[attempt < 0 ? 0 : attempt >= n ? n - 1 : attempt];
+}
+
 // what moveAside did: (from, to) for a folder moved, ("", copy) for a copy
 typedef QList<QPair<QString, QString>> Moves;
 
