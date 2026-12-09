@@ -421,6 +421,32 @@ private slots:
         QCOMPARE(l.lists->favsOnTop(), false);
     }
 
+    // The switches read before any rooms came: the tab cache is still
+    // empty (tabOrder fills it with the right defaults on the first
+    // rooms, which hid a getter's default in defaults() above), so here
+    // each getter's own default answers. Setting a switch to its default
+    // writes nothing. Planted-bug: tabFlag passes false instead of its
+    // default (lowLast reads false, setLowLast(true) writes the key).
+    void defaultsBeforeAnyRooms()
+    {
+        Lists l(dir("defaultsempty"), { QString(), QVariant(), QVariant() });
+        for (const QString &tab : { QStringLiteral("rooms"), QStringLiteral("all") }) {
+            l.lists->setCurrentTab(tab);
+            QCOMPARE(l.lists->lowLast(), Keys::kLowLastDefault);
+            QCOMPARE(l.lists->favsOnTop(), Keys::kFavsOnTopDefault);
+            QCOMPARE(l.lists->hideMuted(), Keys::kHideMutedDefault);
+            QCOMPARE(l.lists->unreadOnly(), Keys::kUnreadOnlyDefault);
+            QCOMPARE(l.lists->mentionsOnly(), Keys::kMentionsOnlyDefault);
+            QCOMPARE(l.lists->invitesOnly(), Keys::kInvitesOnlyDefault);
+            QCOMPARE(l.lists->lowOnly(), Keys::kLowOnlyDefault);
+            l.lists->setLowLast(Keys::kLowLastDefault);
+            l.lists->setFavsOnTop(Keys::kFavsOnTopDefault);
+        }
+        QCOMPARE(l.settings.allKeys(), QStringList());
+        // lowLast is the one switch on by default: a lost default shows there
+        QCOMPARE(Keys::kLowLastDefault, true);
+    }
+
     // Planted-bug: the badge is the unread count only (notifications
     // ignored).
     void unreadOrder()
