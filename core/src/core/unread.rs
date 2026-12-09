@@ -34,12 +34,16 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId, OwnedUserId, UserId};
 use matrix_sdk::Room;
 use serde_json::Value;
 
-/// Unread messages, notifying ones and mentions.
+/// Unread messages, notifying ones and mentions; `quiet`: the in-room
+/// verification requests among them that the server and the SDK count as
+/// notifying messages and Rustrx does not (0.9.4 F29/F35), taken off
+/// their counts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) unread: u64,
     pub(crate) notifications: u64,
     pub(crate) mentions: u64,
+    pub(crate) quiet: u64,
 }
 
 impl Counts {
@@ -48,6 +52,7 @@ impl Counts {
             unread: self.unread.max(o.unread),
             notifications: self.notifications.max(o.notifications),
             mentions: self.mentions.max(o.mentions),
+            quiet: self.quiet.max(o.quiet),
         }
     }
 
@@ -56,6 +61,18 @@ impl Counts {
             unread: self.unread + o.unread,
             notifications: self.notifications + o.notifications,
             mentions: self.mentions + o.mentions,
+            quiet: self.quiet + o.quiet,
+        }
+    }
+
+    /// Another count (the server's or the SDK's, which take a verification
+    /// request for a message) without the quiet events counted here.
+    pub(crate) fn without_quiet(self, quiet: u64) -> Counts {
+        Counts {
+            unread: self.unread.saturating_sub(quiet),
+            notifications: self.notifications.saturating_sub(quiet),
+            mentions: self.mentions,
+            quiet: self.quiet,
         }
     }
 }
@@ -83,6 +100,9 @@ pub(crate) struct Seen {
     pub(crate) unread: bool,
     pub(crate) notifies: bool,
     pub(crate) mentions: bool,
+    /// an in-room verification request: no message, though the server
+    /// counts it as one (it notifies in a DM)
+    pub(crate) quiet: bool,
     /// a message of someone else's that mentions the user: what the inbox
     /// keeps of it (inbox.rs; its sender's name looked up later)
     pub(crate) mention: Option<super::inbox::Mention>,
@@ -156,6 +176,9 @@ pub(crate) fn settle(prev: Option<&Anchor>, receipt: Option<&OwnedEventId>, newe
         if ev.mentions {
             tally.mentions += 1;
         }
+        if ev.quiet {
+            tally.quiet += 1;
+        }
     }
     let (counts, exact, floor) = match (found, same) {
         (Found::Receipt, _) => (tally, true, false),
@@ -171,7 +194,10 @@ pub(crate) fn settle(prev: Option<&Anchor>, receipt: Option<&OwnedEventId>, newe
         // it counts in memory, as the walk does). A floor where it is no
         // more than the messages in memory: what the SDK counts without
         // the receipt; a higher one is its stored count from before
-        (_, None) => (tally.max(sdk), false, sdk.unread <= tally.unread),
+        (_, None) => {
+            let sdk = sdk.without_quiet(tally.quiet);
+            (tally.max(sdk), false, sdk.unread <= tally.unread)
+        }
     };
     let newest = newest_first.iter().find_map(|e| e.id.clone()).or_else(|| same.map(|a| a.newest.clone()));
     let anchor = newest.map(|newest| Anchor { receipt: receipt.cloned(), newest, counts, exact, floor });
@@ -197,7 +223,17 @@ pub(crate) fn marks_unread(ev: &Value, own: &UserId) -> bool {
                 | "m.sticker"
         )
     );
-    counted && !is_edit(ev) && !is_redacted(ev)
+    counted && !is_edit(ev) && !is_redacted(ev) && !is_verification_request(ev)
+}
+
+/// An in-room verification request (an m.room.message of msgtype
+/// m.key.verification.request): the verification's start, no chat
+/// message. The SDK and the server count it as one; here it neither
+/// counts nor notifies (0.9.4 F29/F35: a badge and a notification that
+/// showed the room's older own message), nor does its push (push.rs).
+pub(crate) fn is_verification_request(ev: &Value) -> bool {
+    ev.get("type").and_then(Value::as_str) == Some("m.room.message")
+        && ev.pointer("/content/msgtype").and_then(Value::as_str) == Some("m.key.verification.request")
 }
 
 fn is_edit(ev: &Value) -> bool {
@@ -216,7 +252,8 @@ fn seen(ev: &TimelineEvent, own: &UserId, call_room: bool) -> Seen {
     let is_own = v.get("sender").and_then(Value::as_str) == Some(own.as_str());
     let (mut notifies, mut mentions) = (false, false);
     let kind = v.get("type").and_then(Value::as_str).unwrap_or_default();
-    let ignored = super::call::call_room_notice(kind, call_room);
+    let quiet = is_verification_request(&v) && !is_own;
+    let ignored = super::call::call_room_notice(kind, call_room) || quiet;
     // a redacted event keeps its push actions, with nothing left to notify
     if !is_redacted(&v) && !ignored {
         for a in ev.push_actions().unwrap_or_default() {
@@ -237,7 +274,7 @@ fn seen(ev: &TimelineEvent, own: &UserId, call_room: bool) -> Seen {
         }),
         _ => None,
     };
-    Seen { id, own: is_own, unread, notifies, mentions, mention }
+    Seen { id, own: is_own, unread, notifies, mentions, quiet, mention }
 }
 
 /// The inbox's mentions among the walked events (newest first): those
@@ -285,6 +322,7 @@ pub(crate) async fn counts(room: &Room) -> Unread {
         unread: room.num_unread_messages(),
         notifications: room.num_unread_notifications(),
         mentions: room.num_unread_mentions(),
+        quiet: 0,
     };
     let own = room.own_user_id().to_owned();
     let key = (own.clone(), room.room_id().to_owned());
@@ -479,10 +517,10 @@ mod tests {
         }
         mem[0].mentions = true;
         let (c, a, _) = step(None, &id(20), &mem);
-        assert_eq!(c, Counts { unread: 10, notifications: 4, mentions: 1 });
+        assert_eq!(c, Counts { unread: 10, notifications: 4, mentions: 1, quiet: 0 });
         // shrunk to the newest 2: the SDK would say 2, 2, 1
         let (c, _, _) = step(a.as_ref(), &id(20), &mem[..2]);
-        assert_eq!(c, Counts { unread: 10, notifications: 4, mentions: 1 });
+        assert_eq!(c, Counts { unread: 10, notifications: 4, mentions: 1, quiet: 0 });
     }
 
     #[test]
@@ -559,6 +597,39 @@ mod tests {
         assert!(floor(&a9) && !Unread { counts: c, floor: true }.unread_floor());
     }
 
+    /// An in-room verification request neither counts nor notifies,
+    /// though the server notifies of it in a DM; the server's and the
+    /// SDK's counts lose it too (`quiet`). Planted-bug: seen() without the
+    /// is_verification_request check, or settle() without without_quiet
+    /// for the SDK's count (0.9.4 F29/F35: a badge "1" and a notification
+    /// showing one's own older message).
+    #[test]
+    fn a_verification_request_counts_for_nothing() {
+        use matrix_sdk::ruma::push::Action;
+        let own = user_id!("@me:x");
+        let raw: matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent> =
+            serde_json::from_value(json!({
+                "type": "m.room.message", "event_id": "$v", "sender": "@a:x", "origin_server_ts": 1,
+                "content": { "msgtype": "m.key.verification.request", "body": "@a:x wants to verify",
+                             "to": "@me:x", "from_device": "DEV", "methods": ["m.sas.v1"] },
+            })).unwrap();
+        let mut ev = TimelineEvent::from_plaintext(raw);
+        ev.set_push_actions(vec![Action::Notify]);
+        let s = seen(&ev, own, false);
+        assert!(!s.notifies && !s.mentions && !s.unread && s.quiet);
+        // after one's own message (the receipt's place): nothing
+        let r = id(1);
+        let quiet = Seen { id: Some(id(3)), quiet: true, ..Default::default() };
+        let mine = Seen { id: Some(id(2)), own: true, ..Default::default() };
+        let (c, _, _) = settle(None, Some(&r), &[quiet.clone(), mine], Counts { unread: 1, notifications: 1, ..Default::default() });
+        assert_eq!((c.unread, c.notifications, c.quiet), (0, 0, 1));
+        // the receipt out of reach: the SDK's count, less the request
+        let (c, _, _) = settle(None, Some(&r), &[quiet], Counts { unread: 1, notifications: 1, ..Default::default() });
+        assert_eq!((c.unread, c.notifications), (0, 0));
+        // the server's count less it (serialize.rs takes the larger of the two)
+        assert_eq!(Counts { notifications: 1, ..Default::default() }.without_quiet(c.quiet).notifications, 0);
+    }
+
     /// A call room's call notification neither notifies nor counts, even
     /// with the server's notify action (an encrypted one has it); the same
     /// event elsewhere keeps it. Planted-bug: seen() without the call_room
@@ -594,6 +665,8 @@ mod tests {
                           "content": {"m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}})), "edit");
         assert!(!m(json!({"type": "m.room.message", "sender": "@a:x.org",
                           "unsigned": {"redacted_because": {"type": "m.room.redaction"}}})), "redacted");
+        assert!(!m(json!({"type": "m.room.message", "sender": "@a:x.org",
+                          "content": {"msgtype": "m.key.verification.request", "body": "wants to verify"}})), "verification request");
         // a reply still counts
         assert!(m(json!({"type": "m.room.message", "sender": "@a:x.org",
                          "content": {"m.relates_to": {"m.in_reply_to": {"event_id": "$x"}}}})));

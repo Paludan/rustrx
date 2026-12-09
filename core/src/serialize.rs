@@ -445,7 +445,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         // the server's counts, or the ones computed here from the push rules
         // and read receipts when those are higher (the server's stayed at 0
         // for a room set to "all messages")
-        "notifications": counts.notification_count.max(ours.notifications),
+        // (less the verification requests among them, which the server
+        // counts and Rustrx does not: core/unread.rs, 0.9.4 F29)
+        "notifications": counts.notification_count.saturating_sub(ours.quiet).max(ours.notifications),
         // the server's own count: a rise is a message the homeserver pushed
         // (the push channel's liveness check, src/UnifiedPush.cpp)
         "server_notifications": counts.notification_count,

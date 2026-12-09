@@ -161,6 +161,12 @@ impl Core {
                             tracing::info!("push: a call room's call notification, nothing shown");
                             return Ok(());
                         }
+                        // an in-room verification request is no message (unread.rs)
+                        if super::unread::is_verification_request(&crate::serialize::raw_value(raw)) {
+                            self.push_retract(provisional, &room_id, &event_id);
+                            tracing::info!("push: a verification request, nothing shown");
+                            return Ok(());
+                        }
                         if let Some(ev) = VoipEvent::of(raw) {
                             if wake {
                                 let sender_name = item.sender_display_name.clone().unwrap_or_else(|| ev.sender.clone());
@@ -213,6 +219,10 @@ impl Core {
             let kind = event.raw().get_field::<String>("type").ok().flatten().unwrap_or_default();
             if super::call::call_room_notice(&kind, room.is_call()) {
                 tracing::info!("push: a call room's call notification, nothing shown");
+                return Ok(());
+            }
+            if super::unread::is_verification_request(&crate::serialize::raw_value(event.raw())) {
+                tracing::info!("push: a verification request, nothing shown");
                 return Ok(());
             }
             // (the sync above passed it on already when it was in its batch)
