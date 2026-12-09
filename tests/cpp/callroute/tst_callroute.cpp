@@ -258,7 +258,9 @@ private slots:
 
     // Planted-bug: any stream of ours follows (a notification's sound
     // played through the call's sink). Planted-bug: a client name that is
-    // not followed counts (every app's WebRTC streams would).
+    // not followed counts (every app's WebRTC streams would). Planted-bug:
+    // the mark ignored (the call's player stays on the policy's output),
+    // or any media stream of ours taken for the call's.
     void whichStreamsAreTheCalls()
     {
         const QStringList none;
@@ -270,6 +272,10 @@ private slots:
         QVERIFY(callStream(nullptr, "WEBRTC VoiceEngine", webRtc));
         QVERIFY(!callStream(nullptr, nullptr, webRtc));
         QVERIFY(!callStream("phonebook", "Rustrx", none));
+        // the classic call's player: media role, marked
+        QVERIFY(callStream("x-maemo", "Rustrx", none, "far"));
+        QVERIFY(!callStream("x-maemo", "Rustrx", none, nullptr));
+        QVERIFY(!callStream("x-maemo", "Rustrx", none, ""));
     }
 
     // A USB-C dongle with in-ear phones (Kiwi Ears AD1 Pro, 2026-12-06):

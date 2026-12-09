@@ -153,7 +153,10 @@ works, as Android App Support does it:
 
 1. A policy rule, installed with the RPM
    (`/etc/pulse/xpolicy.conf.d/harbour-rustrx-xpolicy.conf`): streams of
-   `harbour-rustrx` with `media.role=phone` go into the group `aliencall`.
+   `harbour-rustrx` with `media.role=phone` (the microphone, the native
+   call's streams) or the mark `rustrx.call=far` (the classic call's
+   player, which plays in the media role: see "Volume keys" below) go
+   into the group `aliencall`.
    PulseAudio reads it only when it starts, so the RPM restarts it once
    when the rule is new or changed. The rule holds only until the app
    plays a sound through Qt Multimedia: its SoundEffect (the ringback) and
@@ -475,11 +478,47 @@ call page. The far end's picture comes either way.
   change of route, the video's own switch included: the loudspeaker's
   echo is far louder and longer than the earpiece's, and the filter
   learned for one would let the other through while it re-learns. The
-  far end plays at the stream's unity volume (`pulsesink volume=1.0`,
-  no boost; the phone's volume keys set the rest). Two phones on the
+  far end plays at the media volume, which the phone's volume keys and
+  volume bar set (no boost: the top step is unity; see "Volume keys"
+  below). Two phones on the
   loudspeaker in one room still howl (each one's microphone hears the
   other's loudspeaker, louder than a linear canceller follows): test
   with one on the earpiece or at low volume.
+
+**Volume keys (prototype, 2026-12-09).** lipstick's volume bar sets the
+  media volume (MainVolume2's steps) while MainVolume2 reports a call or
+  a media state (`active`, `foreground`, `background`), else the ringtone
+  volume of the profile. The call state comes only from the policy's
+  `call` context, a cellular call or the class "ipcall"; "ipcall" is
+  not given to an app: inside sailjail it was refused ("Permission
+  denied", 2026-11-19), and outside it a QML Permissions probe on the C2
+  got no answer in 9 s (2026-12-09; the same probe with "player" was
+  granted at once). What sets the context to `voip` was not found (the
+  policy's rules ship compiled). The media steps go to the stream restore entry of the role
+  `x-maemo` only. Through 0.9.3 the far end played with `media.role=phone`
+  at `volume=1.0`, so no key ever reached it: with a media state of
+  `foreground` or `active` (seen in calls on both phones) the keys set the
+  media volume, with `inactive` the ringtone volume (the report on the
+  Xperia 10 III; seen on the C2 in a connected call, the bar's ringtone
+  icon, 2026-12-09; which condition makes it `inactive` was not pinned
+  down: a stream in "aliencall" with no Qt Multimedia sound played leaves
+  it so). The player
+  now plays in `x-maemo` with no volume of its own: a playing x-maemo
+  stream makes MainVolume2 report `background` at least, so the keys set
+  the media volume, and stream restore gives it to the call (on
+  `sink.fast` too: a silent pacat on the Jolla Phone followed steps 0, 2,
+  6, 11 at 0, 29, 60 and 100 %; in a call on the C2 with test build
+  0.9.3-9395 the player went to `sink.fast` and the keys took it from
+  79 % to 70 and 60 % and back, with the call page in front and over the
+  lock screen, the bar showing "Volume", the profile untouched; a
+  pacat renamed harbour-rustrx with the mark went into "aliencall" and
+  followed the steps, without the mark into "othermedia"). The call's
+  volume is the media volume:
+  at media step 0 the far end is not heard until a key raises it; a
+  notification sound ducks it by 12 dB (module-role-ducking ducks
+  x-maemo); on headphones the safe-volume limit and the listening-time
+  note apply; the bar says "Volume". The mark `rustrx.call=far` keeps it
+  the call's stream for CallRoute (`callStream`) and the policy rule.
 
 **Tests.** `tests/cpp/voip` runs two engines calling each other over a
 wire with real WebRTC, a different tone on each side and the far end's

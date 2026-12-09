@@ -764,7 +764,8 @@ bool CallRoute::ours(const pa_sink_input_info *i) const
     const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
     return pid && QByteArray(pid) == QByteArray::number(qint64(getpid()))
             && callStream(pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE),
-                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), QStringList());
+                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), QStringList(),
+                          pa_proplist_gets(i->proplist, kCallMark));
 }
 
 void CallRoute::onCallInput(pa_context *, const pa_sink_input_info *i, int eol, void *self)

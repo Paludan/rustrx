@@ -2488,3 +2488,22 @@ def test_the_persons_page_follows_a_removal_or_ban():
     assert "MODERATE_SETTLE" in mod
     user = code(ROOT / "qml/pages/UserPage.qml")
     assert "page.moderated = true" in user and 'cmd: "shared_rooms", user_id: page.userId' in user
+
+
+# The classic call's player plays in the media role, so the volume keys set
+# its volume, and carries a mark that CallRoute and the policy rule know it
+# by. Planted-bug: the player back on "phone" or with a volume of its own
+# (the keys never reach it); the mark renamed in one place only (the call
+# stays on the policy's sink, or leaves the aliencall group).
+def test_call_player_in_media_role_with_mark():
+    voip = read("src/Voip.cpp")
+    player = re.search(r'QStringLiteral\("pulsesink [^"]*?stream-properties=\\"props,([^\\]*)\\""\)', voip)
+    assert player, "the far end's pulsesink not found"
+    assert "volume=" not in player.group(0)
+    props = dict(p.split("=(string)") for p in player.group(1).split(","))
+    assert props.get("media.role") == "x-maemo"
+    mark = re.search(r'kCallMark = "([^"]+)"', read("src/CallRoutePlan.h")).group(1)
+    assert props.get(mark) == "far"
+    rule = read("rpm/harbour-rustrx-xpolicy.conf")
+    assert f'property        = {mark}@equals:"far"\ngroup           = aliencall' in rule
+    assert 'property        = media.role@equals:"phone"\ngroup           = aliencall' in rule

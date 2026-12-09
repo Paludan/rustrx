@@ -368,12 +368,21 @@ inline QString micKey(const Accessory &a, const QString &usbId)
     return usbId.isEmpty() ? QStringLiteral("usb") : QStringLiteral("usb:") + usbId.trimmed();
 }
 
+// the property that marks the classic call's player: it plays in the media
+// role (x-maemo), whose volume the volume keys set, so the role alone does
+// not tell it from any other sound of ours
+constexpr const char *kCallMark = "rustrx.call";
+
 // whether one of our own streams belongs to the call: the role "phone"
-// (Voip's pulsesink and pulsesrc), or a client named in `clients` (a
-// stream that carries no call role, as WebRTC's own PulseAudio device)
-inline bool callStream(const char *role, const char *app, const QStringList &clients)
+// (Voip's pulsesrc, the native call's streams), the call mark (Voip's
+// pulsesink, `mark` is its kCallMark value), or a client named in `clients`
+// (a stream that carries no call role, as WebRTC's own PulseAudio device)
+inline bool callStream(const char *role, const char *app, const QStringList &clients,
+                       const char *mark = nullptr)
 {
     if (role && qstrcmp(role, "phone") == 0)
+        return true;
+    if (mark && *mark)
         return true;
     return app && clients.contains(QString::fromUtf8(app));
 }

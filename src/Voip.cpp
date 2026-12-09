@@ -1977,8 +1977,16 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
         dropPad(v->m_pipe, pad);
         return;
     }
-    // at full volume: Sailfish's stream restore starts the "phone" role
-    // 15 dB down, the far end was barely audible. On a low-latency output
+    // in the media role (x-maemo), not "phone": Sailfish's volume keys and
+    // the volume bar set the media volume (module-meego-mainvolume's steps
+    // on the x-maemo stream restore entry), and a playing x-maemo stream
+    // makes them do so. The "phone" role is followed only in a cellular call
+    // (the policy's call state, which no app gets: "ipcall" is never
+    // answered), so with it the keys set the media volume or, with nothing
+    // else playing, the ringtone volume, and never the call's. No volume of
+    // our own: stream restore gives the stream the media volume (the top
+    // step is unity, as the old volume=1.0). The mark (CallRoutePlan's
+    // kCallMark) tells CallRoute and the policy rule it is the call's. On a low-latency output
     // a short buffer: what the player holds is heard that much later
     // (pulsesink's own 200 ms left about 100 ms in PulseAudio there); and
     // not synced to the clock: the jitter buffer in front already paces
@@ -1990,7 +1998,7 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
     const Player player = playerFor(fast, v->m_testPlayMs, v->m_testQueueMs);
     const QString sink = v->m_testTone
             ? QStringLiteral("fakesink sync=false")
-            : QStringLiteral("pulsesink volume=1.0 buffer-time=%1 latency-time=%2 sync=%3 stream-properties=\"props,media.role=(string)phone\"")
+            : QStringLiteral("pulsesink buffer-time=%1 latency-time=%2 sync=%3 stream-properties=\"props,media.role=(string)x-maemo,rustrx.call=(string)far\"")
                   .arg(player.bufferUs).arg(qint64(Keys::kVoipPlayPeriodMs) * 1000)
                   .arg(player.sync ? QStringLiteral("true") : QStringLiteral("false"));
     if (!v->m_testTone)
