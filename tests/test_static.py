@@ -1794,8 +1794,14 @@ def test_names_take_their_persons_colour_everywhere():
     assert 'app.personColour(modelData.user_id || "") || Theme.primaryColor' in code(ROOT / "qml/components/Composer.qml")
     u = code(ROOT / "qml/pages/UserPage.qml")
     assert 'property: "titleColor"' in u and "value: app.personColour(page.userId)" in u
-    assert "SenderColours.styledName(row.t.root.sender_name, row.t.root.sender" in code(ROOT / "qml/pages/ThreadsPage.qml")
-    assert "SenderColours.styledName(row.m.sender_name || row.m.sender, row.m.sender" in code(ROOT / "qml/pages/RoomSearchPage.qml")
+    # the found-message rows (HitRow): the searches and the thread list
+    assert "SenderColours.styledName(row.senderName, row.sender, app.senderColours)" in code(ROOT / "qml/components/HitRow.qml")
+    threads = code(ROOT / "qml/pages/ThreadsPage.qml")
+    assert "senderName: row.t.root.sender_name" in threads and "sender: row.t.root.sender" in threads
+    room_search = code(ROOT / "qml/pages/RoomSearchPage.qml")
+    assert "senderName: row.m.sender_name || row.m.sender" in room_search and "sender: row.m.sender" in room_search
+    across = code(ROOT / "qml/pages/MessageSearchPage.qml")
+    assert "senderName: model.sender_name || model.sender" in across and "sender: model.sender" in across
 
 
 def test_the_ids_beside_the_names_come_from_the_core():
@@ -2197,7 +2203,7 @@ def test_search_section_headers_read_no_list_model_in_a_binding():
     SearchAll.groupNames, set before the rows. Planted-bug: the loop over
     hits.get() back in the header."""
     d = code(ROOT / "qml/pages/MessageSearchPage.qml")
-    header = d[d.index("section.delegate:"):d.index("delegate: BackgroundItem")]
+    header = d[d.index("section.delegate:"):d.index("delegate: HitRow")]
     assert "hits.get(" not in header
     assert "page.groupNames[section]" in header
     show = d[d.index("function show()"):]

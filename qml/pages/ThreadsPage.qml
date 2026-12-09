@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import "../components"
 import "../markup.js" as Markup
 import "../sender-colours.js" as SenderColours
 
@@ -56,59 +57,35 @@ Page {
             description: page.roomName
         }
 
-        delegate: BackgroundItem {
+        // who started it, and when; what it is about
+        delegate: HitRow {
             id: row
             readonly property var t: modelData
             readonly property bool fresh: t.unread === true
             width: list.width
-            height: column.height + 2 * Theme.paddingMedium
             onClicked: pageStack.push(Qt.resolvedUrl("ThreadPage.qml"),
                                       { roomId: page.roomId, roomName: page.roomName, rootId: t.root.event_id })
+            senderName: row.t.root.sender_name
+            sender: row.t.root.sender
+            ts: row.t.root.ts
+            bodyText: page.escapeText(row.t.root.body)
+            bold: row.fresh
 
-            Column {
-                id: column
-                x: Theme.horizontalPageMargin
-                y: Theme.paddingMedium
-                width: parent.width - 2 * x
-
-                // who started it, and when
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    // the name in the person's colour, as in the chat
-                    textFormat: Text.StyledText
-                    text: SenderColours.styledName(row.t.root.sender_name, row.t.root.sender, app.senderColours)
-                          + " · " + Markup.escaped(Format.formatDate(new Date(row.t.root.ts), Formatter.TimepointRelative))
-                }
-                // what it is about
-                Label {
-                    width: parent.width
-                    maximumLineCount: 2
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                    textFormat: Text.StyledText
-                    font.bold: row.fresh
-                    color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: rustrx.emojify(page.escapeText(row.t.root.body), Math.round(font.pixelSize * Tunables.emojiScaleList))
-                }
-                // replies, new ones, the latest
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    textFormat: Text.StyledText
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    text: {
-                        var s = qsTrId("rustrx-la-thread-replies", row.t.count)
-                        if (row.fresh)
-                            s += " · <b><font color=\"" + Theme.highlightColor + "\">" + qsTrId("rustrx-la-thread-unread") + "</font></b>"
-                        if (row.t.latest && row.t.latest.body)
-                            s += " · " + SenderColours.styledName(String(row.t.latest.sender_name || "").replace(/\s+/g, " "), row.t.latest.sender, app.senderColours) + ": "
-                                 + rustrx.emojify(page.escapeText(row.t.latest.body), Math.round(font.pixelSize * Tunables.emojiScale))
-                        return s
-                    }
+            // replies, new ones, the latest
+            Label {
+                width: parent.width
+                truncationMode: TruncationMode.Fade
+                textFormat: Text.StyledText
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                text: {
+                    var s = qsTrId("rustrx-la-thread-replies", row.t.count)
+                    if (row.fresh)
+                        s += " · <b><font color=\"" + Theme.highlightColor + "\">" + qsTrId("rustrx-la-thread-unread") + "</font></b>"
+                    if (row.t.latest && row.t.latest.body)
+                        s += " · " + SenderColours.styledName(String(row.t.latest.sender_name || "").replace(/\s+/g, " "), row.t.latest.sender, app.senderColours) + ": "
+                             + rustrx.emojify(page.escapeText(row.t.latest.body), Math.round(font.pixelSize * Tunables.emojiScale))
+                    return s
                 }
             }
         }

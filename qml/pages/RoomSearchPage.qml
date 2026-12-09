@@ -18,9 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
-import "../markup.js" as Markup
 import "../search-all.js" as SearchAll
-import "../sender-colours.js" as SenderColours
 
 // Search in the room, as nheko does it: the loaded messages filtered by
 // text, sender name or user ID (TimelineModel::search), so encrypted rooms
@@ -144,43 +142,17 @@ Page {
         currentIndex: -1
         onCurrentIndexChanged: if (currentIndex !== -1) currentIndex = -1
 
-        delegate: BackgroundItem {
+        delegate: HitRow {
             id: row
             readonly property var m: modelData
             width: list.width
-            height: column.height + 2 * Theme.paddingMedium
             onClicked: page.open(m.event_id)
-
-            Column {
-                id: column
-                x: Theme.horizontalPageMargin
-                y: Theme.paddingMedium
-                width: parent.width - 2 * x
-
-                // who wrote it, and when
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    // the name in the person's colour, as in the chat
-                    textFormat: Text.StyledText
-                    text: SenderColours.styledName(row.m.sender_name || row.m.sender, row.m.sender, app.senderColours)
-                          + " · " + Markup.escaped(Format.formatDate(new Date(row.m.ts), Formatter.TimepointRelative))
-                }
-                Label {
-                    width: parent.width
-                    maximumLineCount: 2
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                    textFormat: Text.StyledText
-                    color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
-                    // the match lit, as in the search across rooms (the
-                    // author, 12-04); the whole typed text is the match here
-                    text: rustrx.emojify(SearchAll.shown(row.m.body || "", page.litWords, Tunables.messageSearchLead, Theme.highlightColor),
-                                         Math.round(font.pixelSize * Tunables.emojiScaleList))
-                }
-            }
+            senderName: row.m.sender_name || row.m.sender
+            sender: row.m.sender
+            ts: row.m.ts
+            // the match lit, as in the search across rooms (the author,
+            // 12-04); the whole typed text is the match here
+            bodyText: SearchAll.shown(row.m.body || "", page.litWords, Tunables.messageSearchLead, Theme.highlightColor)
         }
 
         // older messages: a button, then a stop while they come; nothing

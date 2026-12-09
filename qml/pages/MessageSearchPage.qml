@@ -18,9 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
-import "../markup.js" as Markup
 import "../search-all.js" as SearchAll
-import "../sender-colours.js" as SenderColours
 
 // Search across all rooms (the main page's pulley, 0.9): every account's
 // rooms in the merged view, else the shown account's. Each account's core
@@ -232,40 +230,15 @@ Page {
             text: page.groupNames[section] || ""
         }
 
-        delegate: BackgroundItem {
-            id: row
+        // who wrote it, when, and the text around the match, the match lit
+        // (as in the room's search)
+        delegate: HitRow {
             width: list.width
-            height: column.height + 2 * Theme.paddingMedium
             onClicked: page.open(model.account, model.room_id, model.room_name, model.event_id)
-
-            Column {
-                id: column
-                x: Theme.horizontalPageMargin
-                y: Theme.paddingMedium
-                width: parent.width - 2 * x
-
-                // who wrote it, and when (as in the room's search)
-                Label {
-                    width: parent.width
-                    truncationMode: TruncationMode.Fade
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: row.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    textFormat: Text.StyledText
-                    text: SenderColours.styledName(model.sender_name || model.sender, model.sender, app.senderColours)
-                          + " · " + Markup.escaped(Format.formatDate(new Date(model.ts), Formatter.TimepointRelative))
-                }
-                // the text around the match, the match lit
-                Label {
-                    width: parent.width
-                    maximumLineCount: 2
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                    textFormat: Text.StyledText
-                    color: row.highlighted ? Theme.highlightColor : Theme.primaryColor
-                    text: rustrx.emojify(SearchAll.shown(model.body, page.words, Tunables.messageSearchLead, Theme.highlightColor),
-                                         Math.round(font.pixelSize * Tunables.emojiScaleList))
-                }
-            }
+            senderName: model.sender_name || model.sender
+            sender: model.sender
+            ts: model.ts
+            bodyText: SearchAll.shown(model.body, page.words, Tunables.messageSearchLead, Theme.highlightColor)
         }
 
         // the server's next page, while it has more
