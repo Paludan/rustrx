@@ -5,7 +5,7 @@
 use super::*;
 use matrix_sdk::room::Receipts;
 use matrix_sdk::send_queue::LocalEchoContent;
-use crate::serialize::{has_readers, item_json, thread_latest, Extras, Reader, TimelineDiff};
+use crate::serialize::{has_readers, thread_latest, Extras, Reader, TimelineDiff};
 use matrix_sdk::attachment::BaseFileInfo;
 use matrix_sdk::ruma::events::sticker::{StickerEventContent, StickerMediaSource};
 use matrix_sdk_ui::timeline::{AttachmentSource, TimelineEventFocusThreadMode};
@@ -279,6 +279,8 @@ impl Core {
             let prep = pass.elapsed();
             let pass_us;
             let list: Vec<(String, Arc<TimelineItem>)> = items.iter().map(|i| (i.unique_id().0.clone(), i.clone())).collect();
+            // the names members had, for those who left or were banned (0.9.4 F32)
+            let known = crate::serialize::names_from_history(items.iter());
             let payload = {
                 let counts = state_reactions.as_ref().map(|s| s.lock());
                 let mut kept = lock_replies();
@@ -287,7 +289,7 @@ impl Core {
                 let payload = diff.pass(
                     &list,
                     |i| {
-                        let v = item_json(i, own, &names);
+                        let v = crate::serialize::item_json_named(i, own, &names, &known);
                         if v["reply_to"]["sender"].is_string() {
                             fetched.push(v["reply_to"].clone());
                         }

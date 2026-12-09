@@ -556,6 +556,68 @@ impl RoomsDiff {
     }
 }
 
+/// The names members had by the membership and profile rows among the
+/// items, the newest last: a member who left or was banned keeps no name in
+/// the room's state (the SDK's profile and a ban's own event have none), so
+/// their messages and the ban's row fell back to the raw ID (0.9.4 F32).
+pub(crate) fn names_from_history<'a>(items: impl IntoIterator<Item = &'a std::sync::Arc<TimelineItem>>) -> HashMap<String, String> {
+    let mut known = HashMap::new();
+    for item in items {
+        let Some(e) = item.as_event() else { continue };
+        match e.content() {
+            TimelineItemContent::MembershipChange(ch) => {
+                if let Some(n) = ch.display_name() {
+                    known.insert(ch.user_id().to_string(), n);
+                }
+            }
+            TimelineItemContent::ProfileChange(change) => {
+                if let Some(n) = change.displayname_change().and_then(|c| c.new.clone()) {
+                    known.insert(change.user_id().to_string(), n);
+                }
+            }
+            _ => {}
+        }
+        if let TimelineDetails::Ready(p) = e.sender_profile() {
+            if let Some(n) = &p.display_name {
+                known.insert(e.sender().to_string(), n.clone());
+            }
+        }
+    }
+    known
+}
+
+/// An item's JSON with the name a member had (names_from_history) where
+/// it has none now: the sender's, and a membership row's subject's.
+pub(crate) fn item_json_named(item: &TimelineItem, own: &UserId, names: &HashMap<OwnedUserId, Reader>, known: &HashMap<String, String>) -> Value {
+    let mut v = item_json(item, own, names);
+    if let Some(e) = item.as_event() {
+        let member = match e.content() {
+            TimelineItemContent::MembershipChange(ch) if ch.display_name().is_none() => {
+                Some((ch.user_id().to_string(), membership_text(ch.change())))
+            }
+            _ => None,
+        };
+        name_from_history(&mut v, member.as_ref().map(|(u, t)| (u.as_str(), *t)), known);
+    }
+    v
+}
+
+/// The pure part of item_json_named: `member` the membership row's subject
+/// without a name and the row's words.
+fn name_from_history(v: &mut Value, member: Option<(&str, &str)>, known: &HashMap<String, String>) {
+    let unnamed = v.get("sender_name").is_none_or(Value::is_null);
+    if unnamed {
+        if let Some(n) = v.get("sender").and_then(Value::as_str).and_then(|s| known.get(s)) {
+            v["sender_name"] = json!(n);
+        }
+    }
+    if let Some((user, text)) = member {
+        if let Some(n) = known.get(user) {
+            v["body"] = json!(format!("{n} {text}"));
+        }
+    }
+}
+
 fn membership_text(change: Option<MembershipChange>) -> &'static str {
     use MembershipChange::*;
     match change {
@@ -1925,6 +1987,27 @@ mod tests {
     }
 
     /// The timeline's membership lines, each change its own words.
+    /// A member who left or was banned keeps the name they had in the
+    /// history: their messages and the ban's row (0.9.4 F32). Planted-bug:
+    /// name_from_history without the sender's name, or overwriting a name
+    /// the item has.
+    #[test]
+    fn a_banned_member_keeps_their_name() {
+        let known: HashMap<String, String> = [("@dave:x".to_owned(), "dave".to_owned())].into();
+        let mut msg = json!({"sender": "@dave:x", "body": "hi"});
+        name_from_history(&mut msg, None, &known);
+        assert_eq!(msg["sender_name"], "dave");
+        let mut named = json!({"sender": "@dave:x", "sender_name": "Dave now", "body": "hi"});
+        name_from_history(&mut named, None, &known);
+        assert_eq!(named["sender_name"], "Dave now");
+        let mut ban = json!({"sender": "@mod:x", "sender_name": "Mod", "type": "membership", "body": "@dave:x was banned"});
+        name_from_history(&mut ban, Some(("@dave:x", "was banned")), &known);
+        assert_eq!((ban["body"].as_str(), ban["sender_name"].as_str()), (Some("dave was banned"), Some("Mod")));
+        let mut stranger = json!({"sender": "@eve:x", "body": "hi"});
+        name_from_history(&mut stranger, Some(("@eve:x", "left")), &known);
+        assert!(stranger.get("sender_name").is_none() && stranger["body"] == "hi");
+    }
+
     /// Planted-bug: swap "was removed" and "was banned".
     #[test]
     fn membership_texts() {
