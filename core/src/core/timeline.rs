@@ -793,16 +793,7 @@ impl Core {
         let rooms = self.room_pills(rooms).await;
         let content = message_content(body, markdown, kind == TextKind::Emote, emotes, mentions, &rooms);
         let content = if kind == TextKind::Notice { into_notice(content) } else { content };
-        match reply_to {
-            Some(reply) => {
-                let without: RoomMessageEventContentWithoutRelation = content.into();
-                tl.send_reply(without, EventId::parse(reply)?).await?;
-            }
-            None => {
-                tl.send(content.into()).await?;
-            }
-        }
-        Ok(())
+        send_or_reply(&tl, content, reply_to).await
     }
 
     /// A chat effect's message (/confetti and the like): its msgtype and
@@ -814,16 +805,7 @@ impl Core {
         let content = effect_content(msgtype, body)?;
         let room = self.room(room_id).await?;
         let tl = self.timeline_target(&room, None).await?;
-        match reply_to {
-            Some(reply) => {
-                let without: RoomMessageEventContentWithoutRelation = content.into();
-                tl.send_reply(without, EventId::parse(reply)?).await?;
-            }
-            None => {
-                tl.send(content.into()).await?;
-            }
-        }
-        Ok(())
+        send_or_reply(&tl, content, reply_to).await
     }
 
     /// A file; a picture carries its size and a thumbnail made by the UI,
@@ -2016,6 +1998,20 @@ pub(crate) fn effect_message(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent
         }
         _ => false,
     }
+}
+
+/// The message into the timeline, as a reply to `reply_to` when given.
+async fn send_or_reply(tl: &Timeline, content: RoomMessageEventContent, reply_to: Option<&str>) -> Result<()> {
+    match reply_to {
+        Some(reply) => {
+            let without: RoomMessageEventContentWithoutRelation = content.into();
+            tl.send_reply(without, EventId::parse(reply)?).await?;
+        }
+        None => {
+            tl.send(content.into()).await?;
+        }
+    }
+    Ok(())
 }
 
 /// A chat effect's message: `{msgtype, body}`, no formatted body, no
