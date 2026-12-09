@@ -1922,6 +1922,21 @@ static bool isTelephoneEvent(GstPad *pad)
     return yes;
 }
 
+// a far stream that is not played or shown: into a fakesink of its own,
+// so it neither stalls webrtcbin nor piles up
+static void dropPad(GstElement *pipe, GstPad *pad)
+{
+    GstElement *drop = gst_element_factory_make("fakesink", nullptr);
+    if (!drop)
+        return;
+    g_object_set(drop, "sync", FALSE, "async", FALSE, nullptr);
+    gst_bin_add(GST_BIN(pipe), drop);
+    gst_element_sync_state_with_parent(drop);
+    GstPad *sink = gst_element_get_static_pad(drop, "sink");
+    gst_pad_link(pad, sink);
+    gst_object_unref(sink);
+}
+
 void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
 {
     Voip *v = static_cast<Voip *>(self);
@@ -1959,15 +1974,7 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
                 return GST_PAD_PROBE_OK;
             }, v, nullptr);
         qInfo() << "voip: a further stream from the far end, not played";
-        GstElement *drop = gst_element_factory_make("fakesink", nullptr);
-        if (!drop)
-            return;
-        g_object_set(drop, "sync", FALSE, "async", FALSE, nullptr);
-        gst_bin_add(GST_BIN(v->m_pipe), drop);
-        gst_element_sync_state_with_parent(drop);
-        GstPad *dropPad = gst_element_get_static_pad(drop, "sink");
-        gst_pad_link(pad, dropPad);
-        gst_object_unref(dropPad);
+        dropPad(v->m_pipe, pad);
         return;
     }
     // at full volume: Sailfish's stream restore starts the "phone" role
@@ -2072,15 +2079,7 @@ void Voip::linkFarVideo(Voip *v, GstPad *pad, const GstCaps *caps)
     }
     if (!bin) {
         qInfo() << "voip: a video stream from the far end not shown," << (enc ? enc : "no caps");
-        GstElement *drop = gst_element_factory_make("fakesink", nullptr);
-        if (!drop)
-            return;
-        g_object_set(drop, "sync", FALSE, "async", FALSE, nullptr);
-        gst_bin_add(GST_BIN(v->m_pipe), drop);
-        gst_element_sync_state_with_parent(drop);
-        GstPad *dropPad = gst_element_get_static_pad(drop, "sink");
-        gst_pad_link(pad, dropPad);
-        gst_object_unref(dropPad);
+        dropPad(v->m_pipe, pad);
         return;
     }
     GstElement *depay = gst_bin_get_by_name(GST_BIN(bin), "depay");
