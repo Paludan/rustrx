@@ -104,14 +104,11 @@ struct State {
     thread: Option<threads::OpenThread>,
     /// the room's thread list while its page is open
     thread_list: Option<JoinHandle<()>>,
-    /// the room's media and files while their page is open (gallery.rs)
-    media: Option<gallery::OpenMedia>,
-    /// bumped by every open and close of the media page, as thread_seq
-    media_seq: u64,
-    /// the room's poll history while its page is open (polls.rs), and its
-    /// open and close count, as media's
-    polls: Option<polls::OpenPolls>,
-    polls_seq: u64,
+    /// the room's media and files while their page is open (gallery.rs),
+    /// and the room's poll history (polls.rs), each with its count of
+    /// opens and closes (history.rs)
+    media: history::HistorySlot,
+    polls: history::HistorySlot,
     /// bumped by every close and open of the thread and the thread list: an
     /// open whose build took long sees that a close came meanwhile
     thread_seq: u64,
@@ -166,12 +163,8 @@ impl State {
         if let Some(task) = self.thread_list.take() {
             tasks.push(task);
         }
-        if let Some(media) = self.media.take() {
-            tasks.push(media.task_handle());
-        }
-        if let Some(polls) = self.polls.take() {
-            tasks.push(polls.task_handle());
-        }
+        tasks.extend(self.media.take_task());
+        tasks.extend(self.polls.take_task());
         self.space_service = None;
         self.room_writes.clear();
         tasks.extend(self.space_lists.drain().map(|(_, task)| task));
@@ -277,6 +270,7 @@ mod chat_export;
 mod checks;
 mod commands;
 mod gallery;
+mod history;
 pub(crate) mod inbox;
 mod knock;
 mod link_preview;

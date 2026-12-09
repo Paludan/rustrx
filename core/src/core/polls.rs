@@ -3,6 +3,7 @@
 //! client reads and the SDK's timeline shows), and a room's poll history;
 //! voting is `poll_vote` in timeline.rs. (part of `impl Core`)
 
+use super::history::HistoryKind;
 use super::*;
 use crate::serialize::item_json;
 use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncMessageLikeEvent, AnySyncTimelineEvent};
@@ -14,7 +15,6 @@ use matrix_sdk::ruma::events::poll::unstable_start::{
 };
 use matrix_sdk::ruma::UInt;
 use matrix_sdk_ui::timeline::MsgLikeKind;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The most answers a poll may have (MSC3381; ruma refuses more).
 pub(crate) const POLL_MAX_ANSWERS: usize = 20;
@@ -100,29 +100,25 @@ fn poll_rows(items: &[Arc<TimelineItem>], own: &UserId) -> Vec<Value> {
         .collect()
 }
 
-/// The paging of the open poll history, shared with its stream task (as
-/// the gallery's).
-#[derive(Default)]
-pub(crate) struct PollPaging {
-    busy: AtomicBool,
-    /// the room's first event was reached, or POLLS_MAX_ITEMS
-    done: AtomicBool,
-    /// the list is sent again (the busy flag changed)
-    poke: tokio::sync::Notify,
+fn polls_event(items: &[Arc<TimelineItem>], own: &UserId) -> Value {
+    json!({"ev": "room_polls", "polls": poll_rows(items, own)})
 }
 
-pub(crate) struct OpenPolls {
-    pub(crate) room_id: OwnedRoomId,
-    timeline: Arc<Timeline>,
-    paging: Arc<PollPaging>,
-    task: JoinHandle<()>,
+fn poll_count(items: &[Arc<TimelineItem>]) -> usize {
+    items.iter().filter(|i| is_poll(i)).count()
 }
 
-impl OpenPolls {
-    pub(crate) fn task_handle(self) -> JoinHandle<()> {
-        self.task
-    }
-}
+/// The poll history: a filtered history (history.rs), as the gallery.
+static POLLS: HistoryKind = HistoryKind {
+    tag: "polls",
+    filter: poll_event,
+    event: polls_event,
+    count: poll_count,
+    page_batches: POLLS_PAGE_BATCHES,
+    page_items: POLLS_PAGE_ITEMS,
+    max_items: POLLS_MAX_ITEMS,
+    slot: |st| &mut st.polls,
+};
 
 /// The end event's text for clients without polls: the answers with the
 /// most votes, none when nobody voted.
@@ -221,101 +217,18 @@ impl Core {
     /// every change until close_polls; the first page of older ones is
     /// asked at once. It shares the room's event cache, as the gallery.
     pub(crate) async fn open_polls(&'static self, room_id: &str) -> Result<()> {
-        let room = self.room(room_id).await?;
-        let own = self.client().await?.user_id().context("no user id")?.to_owned();
-        self.close_polls().await;
-        let seq = self.state.lock().await.polls_seq;
-        self.note_timeline(room.room_id(), None);
-        let timeline = Arc::new(
-            room.timeline_builder()
-                .with_focus(TimelineFocus::Live { hide_threaded_events: false })
-                .event_filter(|ev, rules| matrix_sdk_ui::timeline::default_event_filter(ev, rules) && poll_event(ev))
-                .build()
-                .await?,
-        );
-        let paging = Arc::new(PollPaging::default());
-        let (tl, pg) = (timeline.clone(), paging.clone());
-        let rid = room.room_id().to_owned();
-        let task = self.rt.spawn(async move {
-            let (_, mut stream) = tl.subscribe().await;
-            loop {
-                let items: Vec<Arc<TimelineItem>> = tl.items().await.into_iter().collect();
-                self.emit(json!({"ev": "room_polls", "room_id": rid.as_str(), "polls": poll_rows(&items, &own),
-                                 "loading": pg.busy.load(Ordering::Acquire),
-                                 "more": !pg.done.load(Ordering::Acquire)}));
-                tokio::select! {
-                    next = stream.next() => if next.is_none() { break },
-                    _ = pg.poke.notified() => {}
-                }
-            }
-        });
-        let mut st = self.state.lock().await;
-        if st.polls_seq != seq {
-            task.abort();
-            return Ok(());
-        }
-        st.polls_seq += 1;
-        if let Some(old) = st.polls.replace(OpenPolls { room_id: room.room_id().to_owned(), timeline, paging, task }) {
-            old.task_handle().abort();
-        }
-        drop(st);
-        tracing::info!("polls: open");
-        self.polls_more(room_id).await
+        self.open_history(&POLLS, room_id).await
     }
 
     /// The next page of older polls: back pagination until POLLS_PAGE_ITEMS
     /// more came, the room's start, or POLLS_PAGE_BATCHES batches. One at a
     /// time; none after the start.
     pub(crate) async fn polls_more(&'static self, room_id: &str) -> Result<()> {
-        let open = {
-            let st = self.state.lock().await;
-            st.polls.as_ref().filter(|m| m.room_id.as_str() == room_id).map(|m| (m.timeline.clone(), m.paging.clone()))
-        };
-        let Some((tl, paging)) = open else { return Ok(()) };
-        if paging.done.load(Ordering::Acquire) || paging.busy.swap(true, Ordering::AcqRel) {
-            return Ok(());
-        }
-        paging.poke.notify_one();
-        let rid = room_id.to_owned();
-        let count = |items: Vec<Arc<TimelineItem>>| items.iter().filter(|i| is_poll(i)).count();
-        self.spawn_timeline_work(async move {
-            let before = count(tl.items().await.into_iter().collect());
-            let mut batches = 0;
-            for _ in 0..POLLS_PAGE_BATCHES {
-                batches += 1;
-                match tl.paginate_backwards(GALLERY_BATCH_EVENTS).await {
-                    Ok(true) => {
-                        paging.done.store(true, Ordering::Release);
-                        break;
-                    }
-                    Ok(false) => {}
-                    Err(e) => {
-                        tracing::info!(room = %rid, "polls: page: {e}");
-                        break;
-                    }
-                }
-                let now = count(tl.items().await.into_iter().collect());
-                if now >= POLLS_MAX_ITEMS {
-                    paging.done.store(true, Ordering::Release);
-                    break;
-                }
-                if now >= before + POLLS_PAGE_ITEMS {
-                    break;
-                }
-            }
-            tracing::debug!(room = %rid, batches, "polls: paged");
-            paging.busy.store(false, Ordering::Release);
-            paging.poke.notify_one();
-        });
-        Ok(())
+        self.history_more(&POLLS, room_id).await
     }
 
     pub(crate) async fn close_polls(&self) {
-        let mut st = self.state.lock().await;
-        st.polls_seq += 1;
-        if let Some(open) = st.polls.take() {
-            open.task.abort();
-        }
+        self.close_history(&POLLS).await
     }
 }
 

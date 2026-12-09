@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The room's media and files (the room page's "Media and files"): a
-//! timeline of the room that holds only pictures, videos and files (the
-//! SDK's event filter), sent as "room_media" on every change until
-//! close_media. Older ones come a page at a time at the UI's ask
-//! (media_more), each page bounded (GALLERY_PAGE_BATCHES), the whole list
-//! too (GALLERY_MAX_ITEMS). The timeline shares the room's event cache, so
-//! a page of history here is a page of history in the open room's chat as
-//! well. One room's at a time. (part of `impl Core`)
+//! filtered history (history.rs) of the room that holds only pictures,
+//! videos and files (the SDK's event filter), sent as "room_media" on
+//! every change until close_media. Older ones come a page at a time at the
+//! UI's ask (media_more), each page bounded (GALLERY_PAGE_BATCHES), the
+//! whole list too (GALLERY_MAX_ITEMS). (part of `impl Core`)
 
+use super::history::HistoryKind;
 use super::*;
 use crate::serialize::item_json;
 use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncMessageLikeEvent, AnySyncTimelineEvent};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Where an item goes in the gallery: the grid (pictures and videos), the
 /// list (files and audio files; voice messages are talk, not files), or
@@ -42,29 +40,6 @@ fn gallery_event(ev: &AnySyncTimelineEvent) -> bool {
             Some(AnyMessageLikeEventContent::RoomMessage(c)) if shelf_of(&c.msgtype).is_some()
         ),
         _ => false,
-    }
-}
-
-/// The paging of the open gallery, shared with its stream task.
-#[derive(Default)]
-pub(crate) struct Paging {
-    busy: AtomicBool,
-    /// the room's first event was reached, or GALLERY_MAX_ITEMS
-    done: AtomicBool,
-    /// the list is sent again (the busy flag changed)
-    poke: tokio::sync::Notify,
-}
-
-pub(crate) struct OpenMedia {
-    pub(crate) room_id: OwnedRoomId,
-    pub(crate) timeline: Arc<Timeline>,
-    paging: Arc<Paging>,
-    task: JoinHandle<()>,
-}
-
-impl OpenMedia {
-    pub(crate) fn task_handle(self) -> JoinHandle<()> {
-        self.task
     }
 }
 
@@ -99,112 +74,45 @@ fn shelved(items: &[Arc<TimelineItem>]) -> usize {
         .count()
 }
 
+fn media_event(items: &[Arc<TimelineItem>], own: &UserId) -> Value {
+    let (pictures, files) = shelves(items, own);
+    json!({"ev": "room_media", "pictures": pictures, "files": files})
+}
+
+static GALLERY: HistoryKind = HistoryKind {
+    tag: "gallery",
+    filter: gallery_event,
+    event: media_event,
+    count: shelved,
+    page_batches: GALLERY_PAGE_BATCHES,
+    page_items: GALLERY_PAGE_ITEMS,
+    max_items: GALLERY_MAX_ITEMS,
+    slot: |st| &mut st.media,
+};
+
 impl Core {
     /// The room's media timeline, "room_media" on every change; the first
     /// page of older ones is asked at once.
     pub(crate) async fn open_media(&'static self, room_id: &str) -> Result<()> {
-        let room = self.room(room_id).await?;
-        let own = self.client().await?.user_id().context("no user id")?.to_owned();
-        self.close_media().await;
-        let seq = self.state.lock().await.media_seq;
-        self.note_timeline(room.room_id(), None);
-        let timeline = Arc::new(
-            room.timeline_builder()
-                .with_focus(TimelineFocus::Live { hide_threaded_events: false })
-                .event_filter(|ev, rules| matrix_sdk_ui::timeline::default_event_filter(ev, rules) && gallery_event(ev))
-                .build()
-                .await?,
-        );
-        let paging = Arc::new(Paging::default());
-        let (tl, pg) = (timeline.clone(), paging.clone());
-        let rid = room.room_id().to_owned();
-        let task = self.rt.spawn(async move {
-            let (_, mut stream) = tl.subscribe().await;
-            loop {
-                let items: Vec<Arc<TimelineItem>> = tl.items().await.into_iter().collect();
-                let (pictures, files) = shelves(&items, &own);
-                self.emit(json!({"ev": "room_media", "room_id": rid.as_str(), "pictures": pictures, "files": files,
-                                 "loading": pg.busy.load(Ordering::Acquire),
-                                 "more": !pg.done.load(Ordering::Acquire)}));
-                tokio::select! {
-                    next = stream.next() => if next.is_none() { break },
-                    _ = pg.poke.notified() => {}
-                }
-            }
-        });
-        let mut st = self.state.lock().await;
-        if st.media_seq != seq {
-            task.abort();
-            return Ok(());
-        }
-        st.media_seq += 1;
-        if let Some(old) = st.media.replace(OpenMedia { room_id: room.room_id().to_owned(), timeline, paging, task }) {
-            old.task_handle().abort();
-        }
-        drop(st);
-        tracing::info!("gallery: open");
-        self.media_more(room_id).await
+        self.open_history(&GALLERY, room_id).await
     }
 
     /// The next page of older pictures and files: back pagination until
     /// GALLERY_PAGE_ITEMS more came, the room's start, or
     /// GALLERY_PAGE_BATCHES batches. One at a time; none after the start.
     pub(crate) async fn media_more(&'static self, room_id: &str) -> Result<()> {
-        let open = {
-            let st = self.state.lock().await;
-            st.media.as_ref().filter(|m| m.room_id.as_str() == room_id).map(|m| (m.timeline.clone(), m.paging.clone()))
-        };
-        let Some((tl, paging)) = open else { return Ok(()) };
-        if paging.done.load(Ordering::Acquire) || paging.busy.swap(true, Ordering::AcqRel) {
-            return Ok(());
-        }
-        paging.poke.notify_one();
-        let rid = room_id.to_owned();
-        self.spawn_timeline_work(async move {
-            let before = shelved(&tl.items().await.into_iter().collect::<Vec<_>>());
-            let mut batches = 0;
-            for _ in 0..GALLERY_PAGE_BATCHES {
-                batches += 1;
-                match tl.paginate_backwards(GALLERY_BATCH_EVENTS).await {
-                    Ok(true) => {
-                        paging.done.store(true, Ordering::Release);
-                        break;
-                    }
-                    Ok(false) => {}
-                    Err(e) => {
-                        tracing::info!(room = %rid, "gallery: page: {e}");
-                        break;
-                    }
-                }
-                let now = shelved(&tl.items().await.into_iter().collect::<Vec<_>>());
-                if now >= GALLERY_MAX_ITEMS {
-                    paging.done.store(true, Ordering::Release);
-                    break;
-                }
-                if now >= before + GALLERY_PAGE_ITEMS {
-                    break;
-                }
-            }
-            tracing::debug!(room = %rid, batches, "gallery: paged");
-            paging.busy.store(false, Ordering::Release);
-            paging.poke.notify_one();
-        });
-        Ok(())
+        self.history_more(&GALLERY, room_id).await
     }
 
     pub(crate) async fn close_media(&self) {
-        let mut st = self.state.lock().await;
-        st.media_seq += 1;
-        if let Some(open) = st.media.take() {
-            open.task.abort();
-        }
+        self.close_history(&GALLERY).await
     }
 
     /// The gallery's timeline when it is this room's: an event found there
     /// (a picture older than the chat's loaded history) can be fetched.
     pub(crate) async fn gallery_timeline(&self, room: &RoomId) -> Option<Arc<Timeline>> {
         let st = self.state.lock().await;
-        st.media.as_ref().filter(|m| m.room_id == room).map(|m| m.timeline.clone())
+        st.media.open.as_ref().filter(|m| m.room_id == room).map(|m| m.timeline.clone())
     }
 }
 
