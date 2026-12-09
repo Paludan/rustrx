@@ -43,21 +43,14 @@ ShortDialog {
     cancelText: qsTrId("rustrx-he-distributor-not-now")
 
     body: [
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeLarge
-            color: Theme.highlightColor
+        Note {
+            kind: "heading"
             //: %1 the new UnifiedPush distributor's name (Foghorn, say)
             //% "Use %1 for push?"
             text: qsTrId("rustrx-he-distributor-new").arg(dialog.shortName(dialog.offered))
         },
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            color: Theme.highlightColor
+        Note {
+            kind: "intro"
             //: %1 the new distributor, %2 the one push went through before
             //% "Push went through %2 until now. %1 is new on this phone."
             text: qsTrId("rustrx-la-distributor-new").arg(dialog.shortName(dialog.offered)).arg(dialog.shortName(dialog.before))

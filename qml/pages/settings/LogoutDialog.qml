@@ -23,52 +23,36 @@ import "../../components"
 // stood between a tap and that; found by the 0.8 audit). Accepting logs
 // out anyway; "Set up the recovery key" leaves with wantsRecovery, and the
 // settings open the Encryption page.
-Dialog {
+NoticeDialog {
     id: dialog
 
     // the account, named so the right one is logged out (several accounts)
     property string account
     property bool wantsRecovery
 
-    SilicaFlickable {
-        anchors.fill: parent
-        contentHeight: column.height + Theme.paddingLarge
+    DialogHeader {
+        //% "Log out anyway"
+        acceptText: qsTrId("rustrx-bt-log-out-anyway")
+    }
 
-        Column {
-            id: column
-            width: parent.width
-            spacing: Theme.paddingLarge
+    Note {
+        kind: "heading"
+        wrapMode: Text.WrapAnywhere
+        text: dialog.account
+    }
 
-            DialogHeader {
-                //% "Log out anyway"
-                acceptText: qsTrId("rustrx-bt-log-out-anyway")
-            }
+    Note {
+        kind: "intro"
+        //% "This phone has no recovery key for this account. After logging out, the messages in encrypted rooms cannot be read here again, and if no other device of yours stays logged in, they cannot be read anywhere."
+        text: qsTrId("rustrx-la-logout-no-recovery")
+    }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.highlightColor
-                text: dialog.account
-            }
-
-            Note {
-                kind: "intro"
-                //% "This phone has no recovery key for this account. After logging out, the messages in encrypted rooms cannot be read here again, and if no other device of yours stays logged in, they cannot be read anywhere."
-                text: qsTrId("rustrx-la-logout-no-recovery")
-            }
-
-            PageButton {
-                //% "Set up the recovery key"
-                text: qsTrId("rustrx-bt-logout-set-up-recovery")
-                onClicked: {
-                    dialog.wantsRecovery = true
-                    dialog.reject()
-                }
-            }
+    PageButton {
+        //% "Set up the recovery key"
+        text: qsTrId("rustrx-bt-logout-set-up-recovery")
+        onClicked: {
+            dialog.wantsRecovery = true
+            dialog.reject()
         }
-
-        VerticalScrollDecorator { }
     }
 }

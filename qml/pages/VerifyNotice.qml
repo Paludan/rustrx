@@ -41,37 +41,23 @@ ShortDialog {
     cancelText: qsTrId("rustrx-he-later")
 
     body: [
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeLarge
-            color: Theme.highlightColor
+        Note {
+            kind: "heading"
             //% "Verify this phone"
             text: qsTrId("rustrx-he-verify-phone")
         },
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            color: Theme.highlightColor
+        Note {
+            kind: "intro"
             //% "Logging in made this phone a new device of your account. Until it is verified, it cannot read your older encrypted messages, and your contacts see a device they cannot trust yet."
             text: qsTrId("rustrx-la-verify-phone-why")
         },
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            color: Theme.highlightColor
+        Note {
+            kind: "intro"
             //% "Confirm it on another device you are logged in on, or enter your recovery key."
             text: qsTrId("rustrx-la-verify-phone-how")
         },
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.secondaryHighlightColor
+        Note {
+            kind: "status"
             //% "Later: the line on top of the room list leads there too."
             text: qsTrId("rustrx-la-verify-phone-later")
         }

@@ -259,11 +259,8 @@ Column {
                            //% "Remove device"
                            : qsTrId("rustrx-he-remove-device")
                 }
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * x
-                    wrapMode: Text.Wrap
-                    color: Theme.highlightColor
+                Note {
+                    kind: "intro"
                     text: others
                           //: %n the devices that will be logged out
                           //% "The server asks for your password before %n devices are logged out. This phone stays logged in."
@@ -300,11 +297,8 @@ Column {
                     title: others ? qsTrId("rustrx-me-remove-other-devices")
                                   : qsTrId("rustrx-he-remove-device")
                 }
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * x
-                    wrapMode: Text.Wrap
-                    color: Theme.highlightColor
+                Note {
+                    kind: "intro"
                     text: others
                           //: %n the devices that will be logged out
                           //% "Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %n devices are logged out. This phone stays logged in."

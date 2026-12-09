@@ -24,7 +24,7 @@ import "../../components"
 // (the core's export_and_wipe). The passphrase is typed twice; the
 // settings add a five-second undo after the dialog. Laid out as
 // LogoutDialog.
-Dialog {
+NoticeDialog {
     id: dialog
 
     property string account
@@ -32,53 +32,37 @@ Dialog {
 
     canAccept: pass.text.length >= Tunables.minPassphrase && pass.text === again.text
 
-    SilicaFlickable {
-        anchors.fill: parent
-        contentHeight: column.height + Theme.paddingLarge
+    DialogHeader {
+        //: accept text of the dialog that exports the keys and logs out
+        //% "Export and log out"
+        acceptText: qsTrId("rustrx-bt-export-wipe-accept")
+    }
 
-        Column {
-            id: column
-            width: parent.width
-            spacing: Theme.paddingLarge
+    Note {
+        kind: "heading"
+        wrapMode: Text.WrapAnywhere
+        text: dialog.account
+    }
 
-            DialogHeader {
-                //: accept text of the dialog that exports the keys and logs out
-                //% "Export and log out"
-                acceptText: qsTrId("rustrx-bt-export-wipe-accept")
-            }
+    Note {
+        kind: "intro"
+        //: Export keys and log out: what happens
+        //% "The keys to your encrypted messages go into Documents as a file protected by this passphrase, with a note beside it that says how to use them in another app. Then this phone logs out and deletes everything of this account. Nothing is deleted if the file cannot be read back."
+        text: qsTrId("rustrx-la-export-wipe-intro")
+    }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.highlightColor
-                text: dialog.account
-            }
-
-            Note {
-                kind: "intro"
-                //: Export keys and log out: what happens
-                //% "The keys to your encrypted messages go into Documents as a file protected by this passphrase, with a note beside it that says how to use them in another app. Then this phone logs out and deletes everything of this account. Nothing is deleted if the file cannot be read back."
-                text: qsTrId("rustrx-la-export-wipe-intro")
-            }
-
-            PasswordField {
-                id: pass
-                width: parent.width
-                label: qsTrId("rustrx-la-passphrase")
-                placeholderText: label
-            }
-            PasswordField {
-                id: again
-                width: parent.width
-                //: Export keys and log out: the passphrase typed a second time
-                //% "Passphrase again"
-                label: qsTrId("rustrx-la-passphrase-again")
-                placeholderText: label
-            }
-        }
-
-        VerticalScrollDecorator { }
+    PasswordField {
+        id: pass
+        width: parent.width
+        label: qsTrId("rustrx-la-passphrase")
+        placeholderText: label
+    }
+    PasswordField {
+        id: again
+        width: parent.width
+        //: Export keys and log out: the passphrase typed a second time
+        //% "Passphrase again"
+        label: qsTrId("rustrx-la-passphrase-again")
+        placeholderText: label
     }
 }

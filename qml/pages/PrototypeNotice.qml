@@ -16,11 +16,12 @@
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../components"
 
 // Shown once, on the first start: Rustrx is a prototype until 1.0, and it
 // keeps a debug log. It goes only by Agree, which waits for "I have
 // understood the above"; the log can be switched off right here.
-Dialog {
+NoticeDialog {
     id: dialog
     objectName: "prototypeNotice"
 
@@ -28,66 +29,43 @@ Dialog {
     backNavigation: false
     canAccept: understood.checked
 
-    SilicaFlickable {
-        anchors.fill: parent
-        contentHeight: column.height + Theme.paddingLarge
+    DialogHeader {
+        //% "Agree"
+        acceptText: qsTrId("rustrx-he-agree")
+        cancelText: ""
+    }
 
-        Column {
-            id: column
-            width: parent.width
-            spacing: Theme.paddingLarge
+    Note {
+        kind: "heading"
+        //% "Thanks for testing Rustrx!"
+        text: qsTrId("rustrx-he-thanks-testing")
+    }
 
-            DialogHeader {
-                //% "Agree"
-                acceptText: qsTrId("rustrx-he-agree")
-                cancelText: ""
-            }
+    Note {
+        kind: "intro"
+        //% "Until version 1.0 Rustrx is a prototype: it is used every day, but things can still break or change, and some parts are unfinished."
+        text: qsTrId("rustrx-la-prototype")
+    }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.highlightColor
-                //% "Thanks for testing Rustrx!"
-                text: qsTrId("rustrx-he-thanks-testing")
-            }
+    Note {
+        kind: "intro"
+        //% "To fix problems without anyone having to make them happen again, Rustrx keeps a debug log: a small file on this phone that notes what the app does and its errors. It holds room and user IDs (also other people's) and server names, never message texts or passwords. It does not leave the phone unless you share it yourself (Settings, Debug log)."
+        text: qsTrId("rustrx-la-prototype-log")
+    }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.highlightColor
-                //% "Until version 1.0 Rustrx is a prototype: it is used every day, but things can still break or change, and some parts are unfinished."
-                text: qsTrId("rustrx-la-prototype")
-            }
+    TextSwitch {
+        //% "Keep the debug log"
+        text: qsTrId("rustrx-la-prototype-keep-log")
+        //% "Can be changed any time in Settings."
+        description: qsTrId("rustrx-la-prototype-keep-log-hint")
+        checked: rustrx.debugLog
+        automaticCheck: false
+        onClicked: rustrx.debugLog = !rustrx.debugLog
+    }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.highlightColor
-                //% "To fix problems without anyone having to make them happen again, Rustrx keeps a debug log: a small file on this phone that notes what the app does and its errors. It holds room and user IDs (also other people's) and server names, never message texts or passwords. It does not leave the phone unless you share it yourself (Settings, Debug log)."
-                text: qsTrId("rustrx-la-prototype-log")
-            }
-
-            TextSwitch {
-                //% "Keep the debug log"
-                text: qsTrId("rustrx-la-prototype-keep-log")
-                //% "Can be changed any time in Settings."
-                description: qsTrId("rustrx-la-prototype-keep-log-hint")
-                checked: rustrx.debugLog
-                automaticCheck: false
-                onClicked: rustrx.debugLog = !rustrx.debugLog
-            }
-
-            TextSwitch {
-                id: understood
-                //% "I have understood the above"
-                text: qsTrId("rustrx-la-understood")
-            }
-        }
-
-        VerticalScrollDecorator { }
+    TextSwitch {
+        id: understood
+        //% "I have understood the above"
+        text: qsTrId("rustrx-la-understood")
     }
 }

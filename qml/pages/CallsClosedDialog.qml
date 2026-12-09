@@ -16,6 +16,7 @@
  */
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../components"
 
 // An Element Call started where the room lets only moderators take part,
 // by someone who may change that ("calls_closed", call.rs): what it
@@ -24,7 +25,7 @@ import Sailfish.Silica 1.0
 // the call as it is, the permissions unchanged (the author, 12-07), where
 // we may take part ourselves; else it starts nothing. The room's
 // permissions page has the same choice ("Take part in calls").
-Dialog {
+NoticeDialog {
     id: dialog
 
     property string roomId
@@ -46,46 +47,26 @@ Dialog {
         }
     }
 
-    SilicaFlickable {
-        anchors.fill: parent
-        contentHeight: column.height + Theme.paddingLarge
+    DialogHeader {
+        //: accepting lets everyone in the room take part in calls, then starts the call
+        //% "Allow and call"
+        acceptText: qsTrId("rustrx-he-calls-closed-accept")
+        cancelText: dialog.ownBlocked ? defaultCancelText
+                    //: the dialog's back side: starts the call without changing the room's permissions
+                    //% "Call anyway"
+                    : qsTrId("rustrx-he-calls-closed-anyway")
+    }
 
-        Column {
-            id: column
-            width: parent.width
-            spacing: Theme.paddingLarge
+    Note {
+        kind: "heading"
+        //% "Calls are for moderators here"
+        text: qsTrId("rustrx-he-calls-closed")
+    }
 
-            DialogHeader {
-                //: accepting lets everyone in the room take part in calls, then starts the call
-                //% "Allow and call"
-                acceptText: qsTrId("rustrx-he-calls-closed-accept")
-                cancelText: dialog.ownBlocked ? defaultCancelText
-                            //: the dialog's back side: starts the call without changing the room's permissions
-                            //% "Call anyway"
-                            : qsTrId("rustrx-he-calls-closed-anyway")
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.highlightColor
-                //% "Calls are for moderators here"
-                text: qsTrId("rustrx-he-calls-closed")
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.highlightColor
-                //: the dialog before a call in a room whose permissions keep members out of calls
-                //% "Everyone who joins a call posts a note to the room that they are in it, and this room lets only moderators do that. The others could not join your call. Allow calls for everyone? This changes the room's permissions (Roles and permissions, Take part in calls)."
-                text: qsTrId("rustrx-la-calls-closed-why")
-            }
-        }
-
-        VerticalScrollDecorator { }
+    Note {
+        kind: "intro"
+        //: the dialog before a call in a room whose permissions keep members out of calls
+        //% "Everyone who joins a call posts a note to the room that they are in it, and this room lets only moderators do that. The others could not join your call. Allow calls for everyone? This changes the room's permissions (Roles and permissions, Take part in calls)."
+        text: qsTrId("rustrx-la-calls-closed-why")
     }
 }

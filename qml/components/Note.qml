@@ -20,6 +20,7 @@ import Sailfish.Silica 1.0
 // Text on a page in one of a few fixed kinds, so the same kind of text
 // looks the same everywhere (69 hand-made labels had 17 size and colour
 // combinations; 0.8 audit). At the page margins, wrapping, plain text.
+//   heading    a notice dialog's title line, large
 //   intro      what the page is for, at its top
 //   paragraph  running text
 //   status     how something stands now (a state, a result)
@@ -32,7 +33,8 @@ Label {
     width: parent ? parent.width - 2 * x : 0
     visible: text.length > 0
     wrapMode: Text.Wrap
-    font.pixelSize: kind === "intro" ? Theme.fontSizeMedium
+    font.pixelSize: kind === "heading" ? Theme.fontSizeLarge
+                  : kind === "intro" ? Theme.fontSizeMedium
                   : kind === "footnote" ? Theme.fontSizeExtraSmall
                   : Theme.fontSizeSmall
     color: kind === "error" ? Theme.errorColor

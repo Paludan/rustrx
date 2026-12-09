@@ -22,7 +22,7 @@ import "../../components"
 // copy only, gone with the settings, and nothing asked whether it was kept
 // (0.8 audit). Here it is the whole page, and the page closes only after
 // "I have saved it" (no back swipe before).
-Dialog {
+NoticeDialog {
     id: dialog
 
     property string key
@@ -30,53 +30,40 @@ Dialog {
     canAccept: saved.checked
     backNavigation: saved.checked
 
-    SilicaFlickable {
-        anchors.fill: parent
-        contentHeight: column.height + Theme.paddingLarge
+    DialogHeader {
+        //% "Your recovery key"
+        title: qsTrId("rustrx-he-recovery-key")
+        acceptText: qsTrId("rustrx-bt-done")
+    }
 
-        Column {
-            id: column
-            width: parent.width
-            spacing: Theme.paddingLarge
+    Note {
+        kind: "intro"
+        //% "With this key, any new device of yours reads your encrypted messages. It is shown only now: write it down or keep it in a password manager, somewhere other than this phone."
+        text: qsTrId("rustrx-la-recovery-key-intro")
+    }
 
-            DialogHeader {
-                //% "Your recovery key"
-                title: qsTrId("rustrx-he-recovery-key")
-                acceptText: qsTrId("rustrx-bt-done")
-            }
+    Label {
+        x: Theme.horizontalPageMargin
+        width: parent.width - 2 * x
+        wrapMode: Text.WrapAnywhere
+        font.family: "monospace"
+        font.pixelSize: Theme.fontSizeLarge
+        color: Theme.primaryColor
+        text: dialog.key
+    }
 
-            Note {
-                kind: "intro"
-                //% "With this key, any new device of yours reads your encrypted messages. It is shown only now: write it down or keep it in a password manager, somewhere other than this phone."
-                text: qsTrId("rustrx-la-recovery-key-intro")
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.WrapAnywhere
-                font.family: "monospace"
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.primaryColor
-                text: dialog.key
-            }
-
-            PageButton {
-                //% "Copy"
-                text: qsTrId("rustrx-bt-copy-key")
-                onClicked: {
-                    app.copySecret(dialog.key)
-                    Notices.show(qsTrId("rustrx-no-key-copied"))
-                }
-            }
-
-            TextSwitch {
-                id: saved
-                //% "I have saved it"
-                text: qsTrId("rustrx-la-recovery-key-saved")
-            }
+    PageButton {
+        //% "Copy"
+        text: qsTrId("rustrx-bt-copy-key")
+        onClicked: {
+            app.copySecret(dialog.key)
+            Notices.show(qsTrId("rustrx-no-key-copied"))
         }
+    }
 
-        VerticalScrollDecorator { }
+    TextSwitch {
+        id: saved
+        //% "I have saved it"
+        text: qsTrId("rustrx-la-recovery-key-saved")
     }
 }

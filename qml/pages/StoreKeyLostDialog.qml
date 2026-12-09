@@ -35,20 +35,13 @@ ShortDialog {
     cancelText: qsTrId("rustrx-he-store-key-not-now")
 
     body: [
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            font.pixelSize: Theme.fontSizeLarge
-            color: Theme.highlightColor
+        Note {
+            kind: "heading"
             //% "Store key missing"
             text: qsTrId("rustrx-he-store-key-missing")
         },
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            wrapMode: Text.Wrap
-            color: Theme.highlightColor
+        Note {
+            kind: "intro"
             //% "Sailfish Secrets no longer has the key to this phone's messages. Start over with a new store? The old one is kept aside, but cannot be read without its key."
             text: qsTrId("rustrx-la-store-key-missing")
         }

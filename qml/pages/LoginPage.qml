@@ -261,14 +261,10 @@ Page {
                 text: qsTrId("rustrx-la-password-note")
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
+            Note {
+                kind: "error"
                 visible: errorText.length > 0
                 text: errorText
-                wrapMode: Text.Wrap
-                color: Theme.errorColor
-                font.pixelSize: Theme.fontSizeSmall
             }
 
             // a login that fails: the log from right here, since Settings
@@ -303,13 +299,9 @@ Page {
                 title: qsTrId("rustrx-he-share-log")
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
+            Note {
+                kind: "footnote"
                 visible: server.probed
-                wrapMode: Text.Wrap
-                color: Theme.secondaryHighlightColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 text: {
                     var ways = []
                     //% "password"
@@ -365,12 +357,8 @@ Page {
                 visible: rustrx.loggingIn && page.ssoUrl.length > 0
                 width: parent.width
                 spacing: Theme.paddingMedium
-                Label {
-                    x: Theme.horizontalPageMargin
-                    width: parent.width - 2 * x
-                    wrapMode: Text.Wrap
-                    color: Theme.highlightColor
-                    font.pixelSize: Theme.fontSizeSmall
+                Note {
+                    kind: "paragraph"
                     //% "Waiting for the login in the browser. If the browser did not open, open the link again or copy it into the browser."
                     text: qsTrId("rustrx-la-sso-waiting")
                 }
