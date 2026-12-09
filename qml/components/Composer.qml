@@ -438,7 +438,7 @@ Column {
     // /jumptodate: the room page's jump (RoomInfoPage's "Jump to a date"),
     // its date picker when no date was given
     function jumpToDate(day) {
-        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === composer.roomId })
+        var r = app.roomPageOf(composer.roomId)
         if (!r) return
         if (day > 0) { r.dateJump = day; return }
         var obj = pageStack.animatorPush("Sailfish.Silica.DatePickerDialog",

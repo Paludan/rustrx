@@ -66,7 +66,7 @@ Page {
     }
 
     function roomPage() {
-        return pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+        return app.roomPageOf(page.roomId)
     }
     function open(eventId) {
         var r = roomPage()

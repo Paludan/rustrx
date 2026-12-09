@@ -67,7 +67,7 @@ Page {
             rustrx.command({ cmd: "poll_start", room_id: roomId, question: question, answers: list,
                              multiple: multipleSwitch.checked, disclosed: disclosedSwitch.checked })
         // back to the chat, where it comes in
-        var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+        var room = app.roomPageOf(page.roomId)
         if (room) pageStack.pop(room)
         else pageStack.pop()
     }

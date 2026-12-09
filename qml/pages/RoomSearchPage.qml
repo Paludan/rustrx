@@ -46,7 +46,7 @@ Page {
 
     // the room's page under the room's own page, for its pages and the jump
     function roomPage() {
-        return pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+        return app.roomPageOf(page.roomId)
     }
     readonly property bool atStart: { var r = roomPage(); return !!r && r.atStart }
 

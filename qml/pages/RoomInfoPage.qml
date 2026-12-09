@@ -301,7 +301,7 @@ Page {
                     //% "Jump to a date"
                     text: qsTrId("rustrx-bt-jump-to-date")
                     onClicked: {
-                        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
+                        var r = app.roomPageOf(page.roomId)
                         if (!r) return
                         var obj = pageStack.animatorPush("Sailfish.Silica.DatePickerDialog",
                                                          { date: new Date(), acceptDestination: r,

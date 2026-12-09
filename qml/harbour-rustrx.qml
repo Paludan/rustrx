@@ -204,6 +204,10 @@ ApplicationWindow {
     readonly property string favSparkleColour: monochrome ? String(Theme.secondaryHighlightColor) : Tunables.favSparkleColor
     // a person's colour wherever their name shows ("" without an ID: the
     // place's own colour stays)
+    // a room's page on the stack, if it is there
+    function roomPageOf(roomId) {
+        return pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+    }
     function personColour(userId) { return SenderColours.colourOf(userId, senderColours) }
     property alias showReadBy: cfg.showReadBy
     // Read by markers (MessageDelegate, read-markers.js): oneself as the
@@ -1936,7 +1940,7 @@ ApplicationWindow {
     function showRoom(roomId, held) {
         held = held === true
         if (rustrx.openRoomId === roomId) {
-            var open = held && pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            var open = held && app.roomPageOf(roomId)
             if (open) open.holdUntilTouch()
             return
         }
@@ -1971,7 +1975,7 @@ ApplicationWindow {
         property string term
         interval: Tunables.accountSwitchMs
         onTriggered: {
-            var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            var room = app.roomPageOf(roomId)
             if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
             pageStack.push(Qt.resolvedUrl("pages/RoomSearchPage.qml"), { roomId: roomId, roomName: room.roomName, typed: term })
         }
@@ -1985,7 +1989,7 @@ ApplicationWindow {
         property int minutes
         interval: Tunables.accountSwitchMs
         onTriggered: {
-            var room = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === roomId })
+            var room = app.roomPageOf(roomId)
             if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
             pageStack.push(Qt.resolvedUrl("pages/LiveLocationPage.qml"), { roomId: roomId })
             if (minutes > 0) app.liveShare.start(rustrx.accountKey, roomId, minutes * 60000)
