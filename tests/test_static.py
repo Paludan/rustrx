@@ -2446,3 +2446,14 @@ def test_a_new_chats_title_follows_its_name():
     room = code(ROOT / "qml/pages/RoomPage.qml")
     assert "onRoomInfoChanged: if (roomInfo && roomInfo.name && roomInfo.name !== roomName) roomName = roomInfo.name" in room
     assert room.count("onCountChanged: page.roomInfo = rustrx.roomInfo(page.roomId)") == 2
+
+
+def test_the_join_page_follows_an_answered_request():
+    """0.9.4 F21: the join page kept "Withdraw request" after the room let
+    the user in. Planted-bug: JoinPage without answered() on the list's
+    changes."""
+    join = code(ROOT / "qml/pages/JoinPage.qml")
+    assert "onDataChanged: page.answered()" in join and "onCountChanged: page.answered()" in join
+    ans = join[join.index("function answered()"):]
+    ans = ans[:ans.index("\n    }\n")]
+    assert '"invited"' in ans and "look()" in ans

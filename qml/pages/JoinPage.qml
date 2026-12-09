@@ -221,6 +221,22 @@ Page {
         waiting = true
         rustrx.command({ cmd: "knock_withdraw", room_id: knockRoom || preview.room_id })
     }
+    // let in while the page is open: the room's row turns into the
+    // invitation (or the room), and the page looks again, for "You are
+    // invited" and Open in place of the request (0.9.4 F21)
+    function answered() {
+        var id = knockRoom || preview.room_id || ""
+        if (!id.length || waiting || !(asked || state_ === "knocked")) return
+        var now = rustrx.roomInfo(id).state
+        if (now !== "invited" && now !== "joined") return
+        console.log("join page: the request was answered,", now)
+        look()
+    }
+    Connections {
+        target: rustrx.rooms
+        onDataChanged: page.answered()
+        onCountChanged: page.answered()
+    }
 
     Component.onCompleted: {
         if (address.length) { addressField.text = address; if (!lookFirst) look(); return }
