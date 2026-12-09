@@ -68,6 +68,10 @@ struct Account {
     bool ready = false;
     bool loggedIn = false;
     bool loggingIn = false;
+    // that login runs in the browser (single sign-on, the account service's
+    // page, a sign-up there): its end brings the app back to the front,
+    // where the browser stays on the loopback page (0.9.4 F2)
+    bool browserLogin = false;
     // logged in from the login page in this run (not a restored session)
     bool newLogin = false;
     // the classic /sync, not sliding sync (logged_in's sliding_sync)
@@ -1053,6 +1057,7 @@ private:
     void leaveIfNobodyLoggedIn();
     // asks the window to show that account (nothing in a process without one)
     void requestShow(int key);
+    void browserLoginEnded(Account *a);
     // a notification's action over D-Bus: from a process of this user
     // (always true for a call that is not over D-Bus); the action's own
     // check that its notification is up follows

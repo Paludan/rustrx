@@ -2406,3 +2406,20 @@ def test_add_to_space_offers_the_spaces_own_accounts_rooms():
     p = code(ROOT / "qml/pages/AddToSpacePage.qml")
     c = p[p.index("property var candidates"):]
     assert 'typeof r.account === "number" && r.account !== rustrx.accountKey) continue' in c
+
+
+def test_a_browser_login_brings_the_app_back():
+    """0.9.4 F2: after a browser login or sign-up the browser stayed in
+    front on the loopback page. Planted-bugs: the flag not set for the
+    account service's login, or its end not raising the window."""
+    cpp = code(ROOT / "src/Rustrx.cpp")
+    for f in ("void Rustrx::loginOauth(", "void Rustrx::loginSso("):
+        body = cpp[cpp.index(f):]
+        body = body[:body.index("\n}\n")]
+        assert "m_cur->browserLogin = true;" in body, f
+    acc = cpp[cpp.index("void Rustrx::handleAccountEvent("):]
+    assert acc.count("browserLoginEnded(a);") >= 2
+    end = cpp[cpp.index("void Rustrx::browserLoginEnded("):]
+    end = end[:end.index("\n}\n")]
+    assert "a->browserLogin = false;" in end and "emit activateRequested();" in end
+    assert end.index("standIn()") < end.index("emit activateRequested();")

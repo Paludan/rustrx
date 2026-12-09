@@ -1554,6 +1554,7 @@ void Rustrx::loginSso(const QString &user, const QString &homeserver, const QStr
     keyBeforeLogin();
     m_cur->loggingIn = true;
     emit stateChanged();
+    m_cur->browserLogin = true;
     QVariantMap cmd{{"cmd", "login_sso"}, {"user", user}, {"homeserver", homeserver}};
     if (!idp.isEmpty())
         cmd.insert("idp", idp);
@@ -1567,6 +1568,7 @@ void Rustrx::loginOauth(const QString &user, const QString &homeserver, bool sig
     keyBeforeLogin();
     m_cur->loggingIn = true;
     emit stateChanged();
+    m_cur->browserLogin = true;
     command({{"cmd", "login_oauth"}, {"user", user}, {"homeserver", homeserver}, {"signup", signup}});
 }
 
@@ -2549,6 +2551,7 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         // only a login started here makes a new device; a restore does not
         a->newLogin = a->loggingIn;
         a->loggingIn = false;
+        browserLoginEnded(a);
         a->userId = ev.value("user_id").toString();
         a->homeserver = ev.value("homeserver").toString();
         // silenced before its push registers at this login
@@ -2615,6 +2618,7 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
     } else if (type == QLatin1String("login_error")
                || (type == QLatin1String("error") && isLoginCommand(ev.value("cmd").toString()))) {
         a->loggingIn = false;
+        browserLoginEnded(a);
         if (shown) {
             emit stateChanged();
             emit loginError(ev.value("message").toString(), ev);
@@ -3081,6 +3085,21 @@ void Rustrx::addAccount()
     qInfo() << "accounts: a login for the new account" << key;
     startAccount(key, m_dataDir + QLatin1String("/accounts/") + QString::number(key));
     emit showAccountRequested(key);
+}
+
+void Rustrx::browserLoginEnded(Account *a)
+{
+    if (!a->browserLogin)
+        return;
+    a->browserLogin = false;
+    // the browser came back to the loopback and stays in front: the app
+    // comes back itself, logged in or with the login's error, as the login
+    // page promises ("brings you back here"; 0.9.4 F2). Not in the stand-in
+    // or a process woken for one push, which have no window
+    if (m_handover.standIn() || m_handover.pushWake())
+        return;
+    qInfo() << "accounts: the browser login ended, account" << a->key << "to the front";
+    emit activateRequested();
 }
 
 void Rustrx::requestShow(int key)
