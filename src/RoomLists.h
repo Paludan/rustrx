@@ -263,6 +263,8 @@ private:
     SortKey sortKey(const Row &r, const TabOrder &o) const;
     bool keyLess(const SortKey &a, const SortKey &b, const TabOrder &o) const;
     TabOrder tabOrder(const QString &kind) const;
+    bool tabFlag(const char *key, bool def) const;
+    void setTabFlag(const char *key, bool def, bool on);
     RoomModel *tabModel(int tab) const;
     // a new list in m_lastRooms / m_lastKeys, m_rows up to date: every tab
     // anew, or only the touched rows (old: each changed row as it was, an

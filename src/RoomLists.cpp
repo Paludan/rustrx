@@ -321,82 +321,32 @@ void RoomLists::setSortOrder(const QString &order)
         setTabValue(QLatin1String(Keys::kSortOrder), order);
 }
 
-bool RoomLists::favsOnTop() const
+// the shown tab's switches: each a key with its default
+bool RoomLists::tabFlag(const char *key, bool def) const
 {
-    return tabValue(m_currentTab, QLatin1String(Keys::kFavsOnTop), Keys::kFavsOnTopDefault).toBool();
+    return tabValue(m_currentTab, QLatin1String(key), def).toBool();
 }
 
-void RoomLists::setFavsOnTop(bool on)
+void RoomLists::setTabFlag(const char *key, bool def, bool on)
 {
-    if (on != favsOnTop())
-        setTabValue(QLatin1String(Keys::kFavsOnTop), on);
+    if (on != tabFlag(key, def))
+        setTabValue(QLatin1String(key), on);
 }
 
-bool RoomLists::hideMuted() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kHideMuted), Keys::kHideMutedDefault).toBool();
-}
-
-void RoomLists::setHideMuted(bool on)
-{
-    if (on != hideMuted())
-        setTabValue(QLatin1String(Keys::kHideMuted), on);
-}
-
-bool RoomLists::unreadOnly() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kUnreadOnly), Keys::kUnreadOnlyDefault).toBool();
-}
-
-void RoomLists::setUnreadOnly(bool on)
-{
-    if (on != unreadOnly())
-        setTabValue(QLatin1String(Keys::kUnreadOnly), on);
-}
-
-bool RoomLists::mentionsOnly() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kMentionsOnly), Keys::kMentionsOnlyDefault).toBool();
-}
-
-void RoomLists::setMentionsOnly(bool on)
-{
-    if (on != mentionsOnly())
-        setTabValue(QLatin1String(Keys::kMentionsOnly), on);
-}
-
-bool RoomLists::invitesOnly() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kInvitesOnly), Keys::kInvitesOnlyDefault).toBool();
-}
-
-void RoomLists::setInvitesOnly(bool on)
-{
-    if (on != invitesOnly())
-        setTabValue(QLatin1String(Keys::kInvitesOnly), on);
-}
-
-bool RoomLists::lowOnly() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kLowOnly), Keys::kLowOnlyDefault).toBool();
-}
-
-void RoomLists::setLowOnly(bool on)
-{
-    if (on != lowOnly())
-        setTabValue(QLatin1String(Keys::kLowOnly), on);
-}
-
-bool RoomLists::lowLast() const
-{
-    return tabValue(m_currentTab, QLatin1String(Keys::kLowLast), Keys::kLowLastDefault).toBool();
-}
-
-void RoomLists::setLowLast(bool on)
-{
-    if (on != lowLast())
-        setTabValue(QLatin1String(Keys::kLowLast), on);
-}
+bool RoomLists::favsOnTop() const { return tabFlag(Keys::kFavsOnTop, Keys::kFavsOnTopDefault); }
+void RoomLists::setFavsOnTop(bool on) { setTabFlag(Keys::kFavsOnTop, Keys::kFavsOnTopDefault, on); }
+bool RoomLists::hideMuted() const { return tabFlag(Keys::kHideMuted, Keys::kHideMutedDefault); }
+void RoomLists::setHideMuted(bool on) { setTabFlag(Keys::kHideMuted, Keys::kHideMutedDefault, on); }
+bool RoomLists::unreadOnly() const { return tabFlag(Keys::kUnreadOnly, Keys::kUnreadOnlyDefault); }
+void RoomLists::setUnreadOnly(bool on) { setTabFlag(Keys::kUnreadOnly, Keys::kUnreadOnlyDefault, on); }
+bool RoomLists::mentionsOnly() const { return tabFlag(Keys::kMentionsOnly, Keys::kMentionsOnlyDefault); }
+void RoomLists::setMentionsOnly(bool on) { setTabFlag(Keys::kMentionsOnly, Keys::kMentionsOnlyDefault, on); }
+bool RoomLists::invitesOnly() const { return tabFlag(Keys::kInvitesOnly, Keys::kInvitesOnlyDefault); }
+void RoomLists::setInvitesOnly(bool on) { setTabFlag(Keys::kInvitesOnly, Keys::kInvitesOnlyDefault, on); }
+bool RoomLists::lowOnly() const { return tabFlag(Keys::kLowOnly, Keys::kLowOnlyDefault); }
+void RoomLists::setLowOnly(bool on) { setTabFlag(Keys::kLowOnly, Keys::kLowOnlyDefault, on); }
+bool RoomLists::lowLast() const { return tabFlag(Keys::kLowLast, Keys::kLowLastDefault); }
+void RoomLists::setLowLast(bool on) { setTabFlag(Keys::kLowLast, Keys::kLowLastDefault, on); }
 
 RoomLists::TabOrder RoomLists::tabOrder(const QString &kind) const
 {
