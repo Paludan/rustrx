@@ -319,8 +319,9 @@ private slots:
     // still follows the one before by exactly 20 ms of RTP time (960 at
     // 48 kHz). With the frames stamped when they were pushed, the bursts
     // after each stall made the timestamps wobble: clicks at the far end.
-    // Planted-bug: the appsrc stamps at push time (do-timestamp=true,
-    // our timestamps dropped).
+    // Planted-bug: the appsrc stamps at push time (do-timestamp=true
+    // and our GST_BUFFER_PTS line in onMicSample dropped; do-timestamp
+    // alone changes nothing: it stamps only buffers without a time).
     void outgoingTimestampsAdvanceOneFrameAtATime()
     {
         Uplink up;   // outlives the pipeline's probes
@@ -340,10 +341,17 @@ private slots:
         QVERIFY2(up.rtp.size() > 120, qPrintable(QString::number(up.rtp.size())));
         // in the first second the queue before the encoder drops what
         // comes while the link is set up: whole 10 ms frames missing,
-        // honestly shown (480); from then on not one
+        // honestly shown (480); from then on not one. The encoder's very
+        // first packet, when the probe is in time to see it, is 20 ms
+        // less Opus's look-ahead (312 at 48 kHz, 6.5 ms: GstAudioEncoder
+        // takes it off the first frame), so the step after it is 648
+        // (seen whenever this test ran alone, 2026-12-11)
+        const quint32 kFirstStep = 960 - 312;
         QStringList off;
         for (int i = 1; i < up.rtp.size(); ++i) {
             const quint32 step = up.rtp.at(i) - up.rtp.at(i - 1);
+            if (i == 1 && step == kFirstStep)
+                continue;
             if (i < 50 ? step == 0 || step % 480 : step != 960)
                 off << QStringLiteral("%1:%2").arg(i).arg(qint32(step));
         }
