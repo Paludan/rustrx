@@ -366,7 +366,8 @@ private slots:
     // "aliencall"; Qt Multimedia's resource set would put them all in
     // "player"), and each play() from the file's start.
     // Planted-bug: no role on the stream. Planted-bug: a play() after
-    // the end plays nothing (no seek, no remake).
+    // the end plays nothing (no seek, no remake). Planted-bug: not paused
+    // at the end (the stream stays uncorked between cycles).
     void theRingbackPlaysAsCallSoundFromItsStart()
     {
         QTemporaryDir dir;
@@ -399,12 +400,24 @@ private slots:
             gst_object_unref(sink);
             QCOMPARE(GST_STATE(tone.pipeline()), GST_STATE_NULL);
         }
-        // played into a clocked fakesink: each play() ends in one end of
-        // stream, the second one too
+        // played into a fakesink: each play() plays the whole file (the
+        // buffers that reach the sink) and ends in one end of stream, the
+        // second one too
         CallTone::setTestSink("fakesink");
         CallTone tone;
         tone.setSource(QUrl::fromLocalFile(file));
+        QVERIFY(tone.prepare());
+        QAtomicInt bytes;
+        GstElement *fake = gst_bin_get_by_name(GST_BIN(tone.pipeline()), "sink");
+        GstPad *in = gst_element_get_static_pad(fake, "sink");
+        gst_pad_add_probe(in, GST_PAD_PROBE_TYPE_BUFFER, [](GstPad *, GstPadProbeInfo *info, gpointer counter) -> GstPadProbeReturn {
+            static_cast<QAtomicInt *>(counter)->fetchAndAddOrdered(int(gst_buffer_get_size(GST_PAD_PROBE_INFO_BUFFER(info))));
+            return GST_PAD_PROBE_OK;
+        }, &bytes, nullptr);
+        gst_object_unref(in);
+        gst_object_unref(fake);
         for (int round = 0; round < 2; ++round) {
+            bytes.store(0);
             tone.play();
             QVERIFY(tone.pipeline());
             GstBus *bus = gst_element_get_bus(tone.pipeline());
@@ -413,6 +426,9 @@ private slots:
             QVERIFY2(m && GST_MESSAGE_TYPE(m) == GST_MESSAGE_EOS, qPrintable(QStringLiteral("round %1").arg(round)));
             gst_message_unref(m);
             gst_object_unref(bus);
+            QVERIFY2(bytes.load() >= 3200, qPrintable(QStringLiteral("round %1: %2 bytes").arg(round).arg(bytes.load())));
+            // paused at the end (the stream corked), as the SoundEffect's
+            QTRY_COMPARE_WITH_TIMEOUT(GST_STATE(tone.pipeline()), GST_STATE_PAUSED, 2000);
         }
         CallTone::setTestSink(nullptr);
     }

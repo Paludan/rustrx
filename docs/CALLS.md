@@ -778,7 +778,8 @@ Learned there: Element X sends a *ring* only in a direct chat (marked
 since 0.9.4 by `CallTone` (src/CallTone.h), the file through GStreamer's
 pulsesink with `media.role=phone` and no volume of its own, made by a
 Loader only while it rings, each cycle from the start on the same open
-stream; through 0.9.3 a QML `SoundEffect` of category "phone", whose Qt
+stream, paused (corked) at the file's end until the next, as the
+SoundEffect's was; through 0.9.3 a QML `SoundEffect` of category "phone", whose Qt
 Multimedia resource set put the app's streams in the policy's "player"
 group (see "The earpiece", step 1). Not ngfd's tone generator
 (`indicator`, pattern `ring`): the audio policy mutes that tone stream

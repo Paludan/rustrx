@@ -31,6 +31,21 @@ void CallTone::setTestSink(const char *factory)
 CallTone::CallTone(QObject *parent)
     : QObject(parent)
 {
+    connect(this, &CallTone::ended, this, &CallTone::pauseAtEnd, Qt::QueuedConnection);
+}
+
+// the end reached: paused, so the stream is corked until the next cycle
+void CallTone::pauseAtEnd()
+{
+    if (m_pipe)
+        gst_element_set_state(m_pipe, GST_STATE_PAUSED);
+}
+
+static GstBusSyncReply onBus(GstBus *, GstMessage *m, gpointer self)
+{
+    if (GST_MESSAGE_TYPE(m) == GST_MESSAGE_EOS)
+        emit static_cast<CallTone *>(self)->ended();
+    return GST_BUS_PASS;
 }
 
 CallTone::~CallTone()
@@ -52,6 +67,9 @@ void CallTone::drop()
     if (!m_pipe)
         return;
     gst_element_set_state(m_pipe, GST_STATE_NULL);
+    GstBus *bus = gst_element_get_bus(m_pipe);
+    gst_bus_set_sync_handler(bus, nullptr, nullptr, nullptr);
+    gst_object_unref(bus);
     gst_object_unref(m_pipe);
     m_pipe = nullptr;
 }
@@ -91,6 +109,9 @@ bool CallTone::make()
         return false;
     }
     m_pipe = GST_ELEMENT(gst_object_ref_sink(pipe));
+    GstBus *bus = gst_element_get_bus(m_pipe);
+    gst_bus_set_sync_handler(bus, &onBus, this, nullptr);
+    gst_object_unref(bus);
     return true;
 }
 
@@ -112,16 +133,17 @@ void CallTone::play()
             gst_message_unref(m);
         }
         gst_object_unref(bus);
-        // from the start again (after its end, or still playing)
+        // from the start again (paused at its end, or still playing; one
+        // made and not played yet starts from the start anyway)
         GstState state = GST_STATE_NULL;
         gst_element_get_state(m_pipe, &state, nullptr, 0);
         if (state >= GST_STATE_PAUSED
-                && gst_element_seek_simple(m_pipe, GST_FORMAT_TIME,
-                                           GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), 0))
-            return;
-        drop();
-        if (!make())
-            return;
+                && !gst_element_seek_simple(m_pipe, GST_FORMAT_TIME,
+                                            GstSeekFlags(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), 0)) {
+            drop();
+            if (!make())
+                return;
+        }
     }
     if (gst_element_set_state(m_pipe, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         qWarning() << "calltone: cannot play" << m_source;

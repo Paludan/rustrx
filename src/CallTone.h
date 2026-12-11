@@ -35,8 +35,9 @@ typedef struct _GstElement GstElement;
 // a resource set goes by the xpolicy rule: role phone, "aliencall".
 //
 // Made only while it rings (a Loader): each play() plays the file once
-// from its start on the same stream, which stays open, paused, in
-// between; the stream ends with the object.
+// from its start on the same stream, which stays open and is paused
+// (corked) at the file's end until the next play(), as the SoundEffect's
+// was; the stream ends with the object.
 class CallTone : public QObject
 {
     Q_OBJECT
@@ -59,8 +60,11 @@ public:
 
 signals:
     void sourceChanged();
+    // from GStreamer's thread: the file's end reached
+    void ended();
 
 private:
+    void pauseAtEnd();
     bool make();
     void drop();
 
