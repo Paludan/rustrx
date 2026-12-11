@@ -140,6 +140,21 @@ def test_the_footer_height_is_written_not_bound():
     assert "onFooterLineChanged: feedDeficit()" in room
 
 
+def test_the_thread_list_feeds_its_deficit_while_the_field_has_focus():
+    """While a text field has focus, Silica's VerticalAutoScroll replaces
+    the flickable's own onHeightChanged (a PropertyChanges in its active
+    state): the keyboard's opening fed the thread page no deficit, the list
+    slid by the keyboard's height and a short thread's field ended at the
+    top, its messages out of sight (0.9.4 F16, C2 with the on-screen
+    keyboard). The height reaches feedDeficit through a Connections.
+    Planted-bug: the list's own onHeightChanged instead."""
+    thread = read("pages/ThreadPage.qml")
+    lst = block(thread, "SilicaListView {")
+    assert "Connections { target: list; onHeightChanged: page.feedDeficit() }" in lst
+    own = [l for l in lst.splitlines() if l.startswith("        onHeightChanged:")]
+    assert not own, own
+
+
 def test_the_banner_label_does_not_switch_its_elide():
     """Silica's Label under TruncationMode.Fade switches its elide by its
     line count, which the elide changes: a binding loop on _elideText. A

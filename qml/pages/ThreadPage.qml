@@ -150,8 +150,13 @@ Page {
         model: rustrx.thread
         currentIndex: -1
         onContentHeightChanged: page.feedDeficit()
-        onHeightChanged: page.feedDeficit()
         Component.onCompleted: page.feedDeficit()
+        // the height through a Connections, not the list's onHeightChanged:
+        // while the field has focus Silica's VerticalAutoScroll replaces
+        // that handler (a PropertyChanges in its active state), so the
+        // keyboard's opening fed no deficit, the list slid by the
+        // keyboard's height and the field ended at the top (0.9.4 F16)
+        Connections { target: list; onHeightChanged: page.feedDeficit() }
 
         PushUpMenu {
             id: pushUp
