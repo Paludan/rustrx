@@ -159,17 +159,35 @@ works, as Android App Support does it:
    into the group `aliencall`.
    PulseAudio reads it only when it starts, so the RPM restarts it once
    when the rule is new or changed. The rule holds only until the app
-   plays a sound through Qt Multimedia: its SoundEffect (the ringback) and
-   its players take a resource set of the class "player", and the policy
-   then puts every stream of the app, a call's too, in "player", for as
-   long as the app runs (the app's id wins over the stream rules:
-   pulseaudio-policy-enforcement, classify.c). Seen 2026-12-06 on the C2:
-   called right after a start, aliencall; after one call placed (the
-   ringback), player, calls received included; a renamed pacat with role
-   phone, aliencall. Both groups are routed to the media output; "player"
-   is corked by the policy where "aliencall" is not, and with Bluetooth
-   hands-free on it is parked on the null sink (step 3 pulls it back).
-   CallRoute moves the streams in either group, so the route is the same.
+   makes a Qt Multimedia sound object (a SoundEffect, an Audio, a
+   MediaPlayer or a Video; made is enough, played or not): Qt's
+   resourcepolicy plugin keeps one resource set of the class "player" for
+   the whole process until it quits, ohmd registers the app's id for it
+   with a catch-all match, and that id wins over the stream rules
+   (pulseaudio-policy-enforcement, classify.c `find_group_for_client`;
+   the id is libpulse's `policy.application.id`, the process's start
+   time), so every stream of the app, a call's too, plays in "player".
+   Seen 2026-12-06 on the C2: called right after a start, aliencall;
+   after one call placed (the ringback, a SoundEffect through 0.9.3),
+   player, calls received included; a renamed pacat with role phone,
+   aliencall. What "player" does to a call, 2026-12-11 on the C2 (0.9.3-9404,
+   pactl every 0.4 s, in "aliencall" after a fresh start and the Jolla
+   Phone calling, in "player" after the C2 placed the call): a resource
+   set of the class "alarm" or "ringtone" held for 6 s by another app (a
+   clock alarm, a cellular call's ringing) muted the far end's stream for
+   the whole hold in "player" (12 of 22 samples each; once moved to the
+   media output, CallRoute moved it back) and never in "aliencall"; the
+   microphone was muted in neither; another app's Qt Multimedia player
+   and a pacat in the media role corked or muted nothing in either. So
+   the ringback is no longer a SoundEffect (0.9.4: `CallTone`, below,
+   "What the call page says"), and a call placed or received stays in
+   "aliencall" as long as no voice message was played, no video and no
+   ringtone picker opened before in that run of the app; those still turn
+   it to "player" (Qt Multimedia, left as it is; the camera's own resource set,
+   class "camera", was not checked). Both groups are routed
+   to the media output; with Bluetooth hands-free on the call is parked
+   on the null sink (step 3 pulls it back). CallRoute moves the streams
+   in either group, so the route is the same.
 2. During the call (`src/CallRoute.cpp`, libpulse): the card with a
    `communication` profile (`droid_card.primary`) switches to it. Each
    pass (`CallRoute::decide`) reads the cards, the phone's output and
@@ -756,8 +774,13 @@ Learned there: Element X sends a *ring* only in a direct chat (marked
 **What the call page says** (2026-12-05, after calls over a hotspot):
 "Calling…" with a ringback tone while it rings at the other end
 (classic calls too): `qml/sounds/ringback.wav`, 425 Hz for 1 s every 5 s
-(the European ringing tone), a QML `SoundEffect` of category "phone", so
-it is call sound on the call's route. Not ngfd's tone generator
+(the European ringing tone), played as call sound on the call's route:
+since 0.9.4 by `CallTone` (src/CallTone.h), the file through GStreamer's
+pulsesink with `media.role=phone` and no volume of its own, made by a
+Loader only while it rings, each cycle from the start on the same open
+stream; through 0.9.3 a QML `SoundEffect` of category "phone", whose Qt
+Multimedia resource set put the app's streams in the policy's "player"
+group (see "The earpiece", step 1). Not ngfd's tone generator
 (`indicator`, pattern `ring`): the audio policy mutes that tone stream
 ("indtone", group cstone), seen with Do not disturb on (2026-12-05); "Connecting…" from the answer
 until the handshake is done, their voice reaching us

@@ -17,7 +17,6 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
-import QtMultimedia 5.6
 import "pages"
 import "call-gate.js" as CallGate
 import "app-lock.js" as AppLockRules
@@ -614,15 +613,16 @@ ApplicationWindow {
     // call's route (earpiece or loudspeaker), 425 Hz for 1 s every 5 s (the
     // European ringing tone). Not ngfd's tone generator: the profile and Do
     // not disturb mute its indicator tones, a notification's sound, which
-    // this is not
+    // this is not. Not a SoundEffect either: Qt Multimedia's first sound
+    // puts all the app's streams, the calls' too, in the policy's "player"
+    // group for as long as the app runs (src/CallTone.h)
     // made only while it rings: an open "phone" stream stays in the call
     // group, paused, as long as the sound exists
     Loader {
         id: ringback
         active: app.ringingOut
-        sourceComponent: SoundEffect {
-            source: "sounds/ringback.wav"
-            category: "phone"
+        sourceComponent: CallTone {
+            source: Qt.resolvedUrl("sounds/ringback.wav")
         }
     }
     readonly property bool ringingOut: app.call.state === "outgoing"

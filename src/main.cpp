@@ -56,6 +56,7 @@
 #include "Perf.h"
 #include "AvatarProvider.h"
 #include "BlurProvider.h"
+#include "CallTone.h"
 #include "ComposerKeys.h"
 #include "KeyboardSlide.h"
 #include "Twemoji.h"
@@ -173,6 +174,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<PrivateSettings>("Rustrx", 1, 0, "PrivateSettings");
     qmlRegisterType<AppLock>("Rustrx", 1, 0, "AppLock");
     qmlRegisterType<ComposerKeys>("Rustrx", 1, 0, "ComposerKeys");
+    qmlRegisterType<CallTone>("Rustrx", 1, 0, "CallTone");
     // the tuned numbers (import Rustrx 1.0): one registration serves the
     // window's engine and Service.qml's
     qmlRegisterSingletonType(QUrl::fromLocalFile(SailfishApp::pathTo(QStringLiteral("qml/singletons/Tunables.qml")).toLocalFile()),

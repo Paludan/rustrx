@@ -39,6 +39,7 @@ SOURCES += src/main.cpp \
     src/Voip.cpp \
     src/VideoFrames.cpp \
     src/CallRoute.cpp \
+    src/CallTone.cpp \
     src/PrivateSettings.cpp \
     src/AppLock.cpp
 
@@ -71,6 +72,7 @@ HEADERS += src/Rustrx.h \
     src/AecFrames.h \
     src/CallKeepAlive.h \
     src/CallRoute.h \
+    src/CallTone.h \
     src/CallRoutePlan.h \
     src/LocalOnly.h \
     src/Exif.h \

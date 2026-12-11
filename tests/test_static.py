@@ -2507,3 +2507,23 @@ def test_call_player_in_media_role_with_mark():
     rule = read("rpm/harbour-rustrx-xpolicy.conf")
     assert f'property        = {mark}@equals:"far"\ngroup           = aliencall' in rule
     assert 'property        = media.role@equals:"phone"\ngroup           = aliencall' in rule
+
+
+QT_MULTIMEDIA_SOUND = re.compile(r"\b(SoundEffect|Audio|MediaPlayer|Video)\s*\{")
+
+
+def test_no_qt_multimedia_sound_on_the_call_path():
+    """The app's first Qt Multimedia sound object (a SoundEffect, Audio,
+    MediaPlayer or Video, made even if never played) puts every stream of
+    the app, the calls' too, in the audio policy's "player" group until it
+    quits, where an alarm or a ringtone mutes the far end (src/CallTone.h,
+    docs/CALLS.md). The main window, the service and the call pages make
+    none: the ringback is a CallTone.
+
+    Planted-bug: the ringback as a SoundEffect again."""
+    call_files = [ROOT / "qml/harbour-rustrx.qml", ROOT / "qml/Service.qml"]
+    call_files += [p for p in QML if re.search(r"Call|Voip", p.name)]
+    found = [f"{p.relative_to(ROOT)}: {m.group(1)}" for p in call_files
+             for m in QT_MULTIMEDIA_SOUND.finditer(code(p))]
+    assert not found, found
+    assert re.search(r"\bCallTone\s*\{", code(ROOT / "qml/harbour-rustrx.qml"))

@@ -11,6 +11,7 @@
 // Each test names the bug it exists to catch ("Planted-bug:"); it was
 // trusted only after failing against that bug planted on purpose.
 
+#include "CallTone.h"
 #include "Voip.h"
 #include "AecFrames.h"
 #include "VideoFrames.h"
@@ -357,6 +358,63 @@ private slots:
         }
         QVERIFY2(off.isEmpty(), qPrintable(QStringLiteral("%1 of %2 steps off: ").arg(off.size()).arg(up.rtp.size())
                                            + QStringList(off.mid(0, 12)).join(QLatin1Char(' '))));
+    }
+
+    // The ringback plays as call sound without Qt Multimedia: through
+    // GStreamer, its stream in the role "phone" with no volume of its own
+    // (so the xpolicy rule puts it, and the app's call streams, in
+    // "aliencall"; Qt Multimedia's resource set would put them all in
+    // "player"), and each play() from the file's start.
+    // Planted-bug: no role on the stream. Planted-bug: a play() after
+    // the end plays nothing (no seek, no remake).
+    void theRingbackPlaysAsCallSoundFromItsStart()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("tone.wav"));
+        {
+            // 0.2 s of 16-bit mono silence at 8 kHz
+            const quint32 frames = 1600, bytes = frames * 2;
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QDataStream d(&f);
+            d.setByteOrder(QDataStream::LittleEndian);
+            d.writeRawData("RIFF", 4); d << quint32(36 + bytes); d.writeRawData("WAVEfmt ", 8);
+            d << quint32(16) << quint16(1) << quint16(1) << quint32(8000) << quint32(16000) << quint16(2) << quint16(16);
+            d.writeRawData("data", 4); d << bytes;
+            f.write(QByteArray(int(bytes), '\0'));
+        }
+        {
+            CallTone tone;
+            tone.setSource(QUrl::fromLocalFile(file));
+            QVERIFY(tone.prepare());
+            GstElement *sink = gst_bin_get_by_name(GST_BIN(tone.pipeline()), "sink");
+            QVERIFY(sink);
+            QCOMPARE(QByteArray(GST_OBJECT_NAME(gst_element_get_factory(sink))), QByteArray("pulsesink"));
+            GstStructure *props = nullptr;
+            g_object_get(sink, "stream-properties", &props, nullptr);
+            QVERIFY(props);
+            QCOMPARE(QByteArray(gst_structure_get_string(props, "media.role")), QByteArray("phone"));
+            QVERIFY(!gst_structure_has_field(props, "volume"));
+            gst_structure_free(props);
+            gst_object_unref(sink);
+            QCOMPARE(GST_STATE(tone.pipeline()), GST_STATE_NULL);
+        }
+        // played into a clocked fakesink: each play() ends in one end of
+        // stream, the second one too
+        CallTone::setTestSink("fakesink");
+        CallTone tone;
+        tone.setSource(QUrl::fromLocalFile(file));
+        for (int round = 0; round < 2; ++round) {
+            tone.play();
+            QVERIFY(tone.pipeline());
+            GstBus *bus = gst_element_get_bus(tone.pipeline());
+            GstMessage *m = gst_bus_timed_pop_filtered(bus, 3 * GST_SECOND,
+                                                       GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+            QVERIFY2(m && GST_MESSAGE_TYPE(m) == GST_MESSAGE_EOS, qPrintable(QStringLiteral("round %1").arg(round)));
+            gst_message_unref(m);
+            gst_object_unref(bus);
+        }
+        CallTone::setTestSink(nullptr);
     }
 
     // The CPU is held from calling or ringing to the end, whichever way

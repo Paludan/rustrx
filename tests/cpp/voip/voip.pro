@@ -6,5 +6,5 @@ CONFIG += link_pkgconfig
 !packagesExist(gstreamer-webrtc-1.0 gstreamer-app-1.0 speexdsp): error("tst_voip needs gstreamer-webrtc-1.0, gstreamer-app-1.0 and speexdsp development files")
 QT += multimedia
 PKGCONFIG += gstreamer-1.0 gstreamer-sdp-1.0 gstreamer-webrtc-1.0 gstreamer-app-1.0 gstreamer-video-1.0 speexdsp
-SOURCES += tst_voip.cpp $$ROOT/src/Voip.cpp $$ROOT/src/VideoFrames.cpp
-HEADERS += $$ROOT/src/Voip.h $$ROOT/src/VideoFrames.h $$ROOT/src/AecFrames.h $$ROOT/src/CallKeepAlive.h
+SOURCES += tst_voip.cpp $$ROOT/src/Voip.cpp $$ROOT/src/VideoFrames.cpp $$ROOT/src/CallTone.cpp
+HEADERS += $$ROOT/src/Voip.h $$ROOT/src/CallTone.h $$ROOT/src/VideoFrames.h $$ROOT/src/AecFrames.h $$ROOT/src/CallKeepAlive.h
