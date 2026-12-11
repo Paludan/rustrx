@@ -175,8 +175,9 @@ works, as Android App Support does it:
    Phone calling, in "player" after the C2 placed the call): a resource
    set of the class "alarm" or "ringtone" held for 6 s by another app (a
    clock alarm, a cellular call's ringing) muted the far end's stream for
-   the whole hold in "player" (12 of 22 samples each; once moved to the
-   media output, CallRoute moved it back) and never in "aliencall"; the
+   the whole hold in "player" (12 of 22 samples each) and never in
+   "aliencall" (the ringtone hold moved the stream to the media output
+   for one sample in both groups, CallRoute moved it back); the
    microphone was muted in neither; another app's Qt Multimedia player
    and a pacat in the media role corked or muted nothing in either. So
    the ringback is no longer a SoundEffect (0.9.4: `CallTone`, below,

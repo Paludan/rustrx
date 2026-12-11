@@ -404,10 +404,10 @@ private slots:
         // buffers that reach the sink) and ends in one end of stream, the
         // second one too
         CallTone::setTestSink("fakesink");
+        QAtomicInt bytes;   // outlives the pipeline's probe
         CallTone tone;
         tone.setSource(QUrl::fromLocalFile(file));
         QVERIFY(tone.prepare());
-        QAtomicInt bytes;
         GstElement *fake = gst_bin_get_by_name(GST_BIN(tone.pipeline()), "sink");
         GstPad *in = gst_element_get_static_pad(fake, "sink");
         gst_pad_add_probe(in, GST_PAD_PROBE_TYPE_BUFFER, [](GstPad *, GstPadProbeInfo *info, gpointer counter) -> GstPadProbeReturn {
