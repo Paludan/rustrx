@@ -1185,7 +1185,7 @@ ApplicationWindow {
         //% "Searching"
         case "search": return qsTrId("rustrx-la-act-search")
         //% "Loading older messages"
-        case "paginate_back": return qsTrId("rustrx-la-act-older")
+        case "paginate_back": case "search_back": return qsTrId("rustrx-la-act-older")
         //: what was tried, in an error's lead-in (a chat shown at a date)
         //% "Loading newer messages"
         case "paginate_forward": return qsTrId("rustrx-la-act-newer")
@@ -1608,6 +1608,7 @@ ApplicationWindow {
                 app.showRoom(request.room_id)
                 devRoomSearch.roomId = request.room_id
                 devRoomSearch.term = request.term || ""
+                devRoomSearch.until = request.until || 0
                 devRoomSearch.restart()
             } else if (request.ui === "show_event") {
                 // TEST ONLY: what a tap on an inbox mention does (app.showEvent),
@@ -2035,11 +2036,14 @@ ApplicationWindow {
         id: devRoomSearch
         property string roomId
         property string term
+        // a day's start (ms): searched back to it, as a picked date is
+        property real until
         interval: Tunables.accountSwitchMs
         onTriggered: {
             var room = app.roomPageOf(roomId)
             if (!room || pageStack.busy || pageStack.currentPage !== room) { restart(); return }
-            pageStack.push(Qt.resolvedUrl("pages/RoomSearchPage.qml"), { roomId: roomId, roomName: room.roomName, typed: term })
+            var search = pageStack.push(Qt.resolvedUrl("pages/RoomSearchPage.qml"), { roomId: roomId, roomName: room.roomName, typed: term })
+            if (until > 0) search.searchBack(until)
         }
     }
 

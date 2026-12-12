@@ -100,6 +100,11 @@ impl Core {
             PaginateBack { room_id, count } => self.paginate_back(&room_id, count).await,
             PaginateForward { room_id, count } => self.paginate_forward(&room_id, count).await,
             EventAtTime { room_id, ts } => self.event_at_time(&room_id, ts).await,
+            SearchBack { room_id, until, ask } => self.search_back(&room_id, until, ask).await,
+            SearchBackStop { ask } => {
+                self.search_back_stop(ask);
+                Ok(())
+            }
             TimelineResync { room_id, thread_root } => self.timeline_resync(&room_id, given(&thread_root)).await,
             SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms, effect, notice } => {
                 match given(&effect) {

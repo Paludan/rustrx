@@ -27,6 +27,11 @@ import "../search-all.js" as SearchAll
 // follow as they come. A tap goes back to the chat at that message, the
 // same jump as a reply's quote. "Only mentions of you" (nheko's filter)
 // keeps the messages that mention you, all of them while nothing is typed.
+// The line under the field says how far back the search reaches: the
+// loaded messages, or a date picked there (0.9.4, the author's spec); the
+// core then pages the room back to that day (search_back) and the results
+// follow as the older messages come. Leaving the page stops it; what came
+// stays loaded. The date is this page's alone.
 Page {
     id: page
 
@@ -43,6 +48,12 @@ Page {
     // paging back: on, and the pages loaded in this run
     property bool running
     property int pagesDone
+    // the picked day's start (local ms), 0: the loaded messages only
+    property real until: 0
+    // the core paging back to it (search_back): its run's number
+    property real ask: 0
+    property bool fetching
+    readonly property string untilText: until > 0 ? Format.formatDate(new Date(until), Formatter.DateLong) : ""
 
     // the room's page under the room's own page, for its pages and the jump
     function roomPage() {
@@ -86,7 +97,47 @@ Page {
         }
         onErrorOccurred: if (cmd === "paginate_back") page.running = false
     }
-    Component.onDestruction: running = false
+    Component.onDestruction: {
+        running = false
+        if (fetching) rustrx.command({ cmd: "search_back_stop", ask: ask })
+    }
+
+    // the day picked: the room paged back to its start
+    function searchBack(dayStart) {
+        if (fetching) rustrx.command({ cmd: "search_back_stop", ask: ask })
+        running = false
+        until = dayStart
+        ask = Date.now() % 1000000000
+        fetching = true
+        rustrx.command({ cmd: "search_back", room_id: roomId, until: dayStart, ask: ask })
+    }
+    // Silica's date picker; a day after today cannot be accepted
+    function pickDate() {
+        var obj = pageStack.animatorPush("Sailfish.Silica.DatePickerDialog",
+                                         { date: until > 0 ? new Date(until) : new Date() })
+        obj.pageCompleted.connect(function (dialog) {
+            dialog.canAccept = Qt.binding(function () {
+                var d = dialog.selectedDate
+                return !isNaN(d.getTime()) && d.getTime() <= Date.now()
+            })
+            dialog.accepted.connect(function () {
+                var now = new Date()
+                var day = Math.min(new Date(dialog.year, dialog.month - 1, dialog.day).getTime(),
+                                   new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
+                page.searchBack(day)
+            })
+        })
+    }
+    Connections {
+        target: rustrx
+        onSearchBack: {
+            if (ev.ask != page.ask || !page.fetching) return
+            // the last page's rows follow the end by a moment (the
+            // timeline's coalescing): the search runs once more after them
+            if (ev.done) { page.fetching = false; debounce.restart() }
+        }
+        onErrorOccurred: if (cmd === "search_back") page.fetching = false
+    }
 
     function open(eventId) {
         var r = roomPage()
@@ -123,6 +174,18 @@ Page {
             EnterKey.iconSource: "image://theme/icon-m-enter-close"
             EnterKey.onClicked: focus = false
         }
+        // how far back the search reaches; a tap picks a date
+        LinkRow {
+            secondary: true
+            text: page.until > 0
+                  //: room search, under the field: %1 the picked date, long form in the phone's language (3 December 2026)
+                  //% "Searching back to %1"
+                  ? qsTrId("rustrx-la-room-search-back-to").arg(page.untilText)
+                  //: room search, under the field: only the loaded messages are searched; a tap asks for a date
+                  //% "Only loaded messages. Tap to search further back"
+                  : qsTrId("rustrx-la-room-search-loaded-only")
+            onClicked: page.pickDate()
+        }
         TextSwitch {
             //: room search switch: lists only the messages that mention you
             //% "Only mentions of you"
@@ -155,8 +218,36 @@ Page {
             bodyText: SearchAll.shown(row.m.body || "", page.litWords, Tunables.messageSearchLead, Theme.highlightColor)
         }
 
+        // while the room pages back to the picked date: where the results
+        // come, above them as they come
+        header: Column {
+            width: list.width
+            visible: page.fetching
+            height: visible ? implicitHeight : 0
+            topPadding: Theme.paddingLarge
+            bottomPadding: Theme.paddingLarge
+            spacing: Theme.paddingMedium
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Medium
+                running: page.fetching
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                //: room search, while older messages load: %1 the picked date, long form in the phone's language (3 December 2026)
+                //% "Retrieving old messages up to %1"
+                text: qsTrId("rustrx-la-room-search-fetching").arg(page.untilText)
+            }
+        }
+
         // older messages: a button, then a stop while they come; nothing
-        // more once the room's start is in
+        // more once the room's start is in; none while the room pages
+        // back to a date
         footer: Column {
             width: list.width
             visible: page.asking
@@ -167,7 +258,7 @@ Page {
                 visible: running
             }
             PageButton {
-                visible: !page.atStart
+                visible: !page.atStart && !page.fetching
                 text: page.running
                       //: room search: stops loading older messages
                       //% "Stop"
@@ -194,7 +285,7 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: page.asking && page.results.length === 0 && !debounce.running && !page.running
+            enabled: page.asking && page.results.length === 0 && !debounce.running && !page.running && !page.fetching
             //: room search: nothing matches what was typed
             //% "No messages found"
             text: qsTrId("rustrx-la-room-search-none")

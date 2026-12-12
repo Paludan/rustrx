@@ -2571,6 +2571,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit chatExportDone(ev);
     } else if (type == QLatin1String("chat_export_progress")) {
         emit chatExportProgress(ev);
+    } else if (type == QLatin1String("search_back")) {
+        emit searchBack(ev);
     } else if (type == QLatin1String("session_exported")) {
         // Export keys and log out: the logout follows, and the login page
         // says where the keys are (logoutReason "session_exported")

@@ -1251,7 +1251,10 @@ def test_no_search_field_in_a_list_header():
                 bad.append(p.name)
     assert not bad
     room = code(ROOT / "qml/pages/RoomSearchPage.qml")
-    assert "header: Column" not in room and room.index("SearchField {") < room.index("SilicaListView {")
+    # since 0.9.4 the list's header holds the busy status of a search back
+    # to a date, never the field
+    assert not any("SearchField" in h for h in _blocks(room, "header:"))
+    assert room.index("SearchField {") < room.index("SilicaListView {")
 
 
 def test_undisclosed_poll_hides_its_counts_until_it_ends():

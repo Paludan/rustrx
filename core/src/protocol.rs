@@ -90,6 +90,23 @@ pub(crate) enum Command {
         #[serde(deserialize_with = "whole_number")]
         ts: u64,
     },
+    /// Search in the room back to a date: the open room paged back until a
+    /// message older than `until` (ms, the chosen day's local start) is
+    /// loaded, or the room's start (search_back.rs); "search_back" after
+    /// each page and at the end. `ask` names the run: a newer one or
+    /// SearchBackStop ends it.
+    SearchBack {
+        room_id: String,
+        #[serde(deserialize_with = "whole_number")]
+        until: u64,
+        #[serde(deserialize_with = "whole_number")]
+        ask: u64,
+    },
+    /// Ends the run `ask` before its next page (the search page left).
+    SearchBackStop {
+        #[serde(deserialize_with = "whole_number")]
+        ask: u64,
+    },
     /// The UI lost track of the open room's timeline (or of the open
     /// thread's, with `thread_root`): the next `timeline` (`thread_timeline`)
     /// carries every item, `full`.
@@ -772,7 +789,7 @@ mod tests {
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel",
         "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "logout",
-        "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
+        "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "search_back", "search_back_stop", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "open_media", "media_more", "close_media", "open_polls", "polls_more", "close_polls",
@@ -808,7 +825,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 298;
+    const REQUIRED_FIELDS: usize = 302;
 
 
     /// The names serde knows, from its own error for an unknown tag

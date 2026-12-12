@@ -254,6 +254,9 @@ pub(crate) struct Core {
     search_ask: std::sync::atomic::AtomicU64,
     /// the running whole-chat export (chat_export.rs): another number stops it
     chat_export_ask: std::sync::atomic::AtomicU64,
+    /// the running search in a room back to a date (search_back.rs): another
+    /// number stops it
+    search_back_ask: std::sync::atomic::AtomicU64,
     /// the live location shares this process started, per room (location.rs)
     live_shares: std::sync::Mutex<HashMap<OwnedRoomId, location::OwnShare>>,
     /// a registration between its steps, a password reset waiting for its
@@ -288,6 +291,7 @@ mod register;
 pub(crate) mod rooms;
 mod rtc;
 mod rtc_audio;
+mod search_back;
 mod search_index;
 mod session;
 mod session_file;
@@ -324,7 +328,7 @@ impl Core {
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),
-               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0), chat_export_ask: std::sync::atomic::AtomicU64::new(0),
+               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0), chat_export_ask: std::sync::atomic::AtomicU64::new(0), search_back_ask: std::sync::atomic::AtomicU64::new(0),
                live_shares: std::sync::Mutex::new(HashMap::new()),
                registration: Mutex::new(None), reset: Mutex::new(None) }
     }

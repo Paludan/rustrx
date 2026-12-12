@@ -4478,6 +4478,21 @@
             <extracomment>room search, under No messages found</extracomment>
             <translation>Nur die bisher geladenen Nachrichten werden durchsucht.</translation>
         </message>
+        <message id="rustrx-la-room-search-loaded-only">
+            <source>Only loaded messages. Tap to search further back</source>
+            <extracomment>room search, under the field: only the loaded messages are searched; a tap asks for a date</extracomment>
+            <translation>Nur geladene Nachrichten. Tippen, um weiter zurück zu suchen</translation>
+        </message>
+        <message id="rustrx-la-room-search-back-to">
+            <source>Searching back to %1</source>
+            <extracomment>room search, under the field: %1 the picked date, long form in the phone's language (3 December 2026)</extracomment>
+            <translation>Durchsucht bis zum %1</translation>
+        </message>
+        <message id="rustrx-la-room-search-fetching">
+            <source>Retrieving old messages up to %1</source>
+            <extracomment>room search, while older messages load: %1 the picked date, long form in the phone's language (3 December 2026)</extracomment>
+            <translation>Lade alte Nachrichten bis zum %1</translation>
+        </message>
         <message id="rustrx-me-message-search">
             <source>Search</source>
             <extracomment>main page pulley: searches the messages of all rooms</extracomment>

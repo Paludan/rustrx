@@ -961,6 +961,10 @@ signals:
     // end ("chat_exported" or "chat_export_stopped", the event as it came)
     void chatExportProgress(const QVariantMap &ev);
     void chatExportDone(const QVariantMap &ev);
+    // the search in a room back to a date (search_back): after each page
+    // ("done" false, "pages", "oldest") and at the end ("done" true, "end":
+    // date, start, limit, stopped or closed), the event as it came
+    void searchBack(const QVariantMap &ev);
     // sizes in bytes: store, media_files, and the SDK's per-store sizes
     void storageInfo(const QVariantMap &info);
     // a notification was tapped: show this room

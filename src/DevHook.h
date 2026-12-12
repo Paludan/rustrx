@@ -22,7 +22,8 @@
 //   {"ui": activate|open_room|settings|back|verify_notice|show_account|add_account|message_search,
 //    "room_id", "tab", "account", "token", "term" and "open" (message_search: TEST ONLY, the search
 //    across rooms with that term, the result at row "open" opened once every answer is in;
-//    room_search: TEST ONLY, the room "room_id" opened and its own search with "term";
+//    room_search: TEST ONLY, the room "room_id" opened and its own search with "term" (and
+//    with "until", a day's start in ms, searching back to that day as a picked date does);
 //    show_event: TEST ONLY, the inbox tap's landing (app.showEvent) on the result at row "open" of
 //    the search across rooms on the stack; join_page: TEST ONLY, the join page searching "term" (blank:
 //    looking through the directories), in the directory of "server" if given; room_info: the room's settings page; room_tags: TEST ONLY, the
@@ -70,7 +71,7 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account", "message_search",
                   "room_search", "show_event", "join_page", "room_info", "room_tags", "tag_filter", "live_location", "live_stop",
                   "crypto_page", "export_chat" },
-          { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes", "page", "file", "key", "props" } },
+          { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes", "page", "file", "key", "props", "until" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "hold", "status" },
           { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern", "wave", "play_ms", "queue_ms", "fast" } },
