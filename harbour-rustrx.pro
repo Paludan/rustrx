@@ -160,4 +160,5 @@ SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 
 # qsTrId() with //% engineering English: the id based build keeps the
 # unfinished entries, so the default .qm carries that English.
-TRANSLATIONS += translations/harbour-rustrx.ts
+TRANSLATIONS += translations/harbour-rustrx.ts \
+    translations/harbour-rustrx-de.ts
