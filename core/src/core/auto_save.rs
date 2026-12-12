@@ -17,7 +17,7 @@
 //! (part of `impl Core`)
 
 use super::*;
-use super::timeline::{export_extension, export_names, export_new_file, mime_of};
+use super::timeline::{export_extension, export_names, export_new_file, mime_of, place_same_or_new_file};
 use matrix_sdk::event_cache::RedecryptorReport;
 use matrix_sdk::ruma::events::room::message::Relation;
 use matrix_sdk::ruma::serde::Raw;
@@ -365,9 +365,12 @@ impl Core {
     }
 
     /// "place_saved": a staged file into the folder the UI picked for it, a
-    /// new file under its name or, taken, with the event id before it, as
-    /// an export is made (export_new_file); the staged copy goes either way.
-    /// Answered by "media_placed".
+    /// new file under its name or, taken, with the event id before it, then
+    /// that name numbered (place_names); a name that holds these very bytes
+    /// already (a tap again, Save after a tap) is kept and answered instead
+    /// of a new copy (place_same_or_new_file, the guards of
+    /// export_new_file); the staged copy goes either way. Answered by
+    /// "media_placed".
     pub(crate) async fn place_saved(&self, path: &str, dest_dir: &str, event_id: &str, auto: bool) -> Result<()> {
         let staging = self.auto_save_config().map(|c| c.staging_dir).context("no staging folder yet")?;
         let path = PathBuf::from(path);
@@ -375,13 +378,12 @@ impl Core {
             bail!("not a staged file");
         }
         let name = path.file_name().and_then(|n| n.to_str()).context("no file name")?.to_owned();
-        let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        let second = format!("{safe}-{name}");
+        let names = place_names(&name, event_id);
         let dest = PathBuf::from(dest_dir);
         let staged = path.clone();
         let placed = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
             let bytes = std::fs::read(&staged)?;
-            export_new_file(&dest, &[&name, &second], &bytes)
+            place_same_or_new_file(&dest, &names, &bytes)
         })
         .await
         .map_err(|e| anyhow!("place: {e}"));
@@ -459,6 +461,19 @@ impl Core {
 
 /// The event id into the saved ones, the oldest dropped past
 /// AUTO_SAVED_KEPT; false when it was there.
+/// The names a saved copy may take, in order: its own, with the event id's
+/// letters and digits before it, then that one as `-2`, `-3` ... before
+/// the extension (account::numbered_names), PLACE_NAMES in all.
+fn place_names(name: &str, event_id: &str) -> Vec<String> {
+    let safe: String = event_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let mut names = vec![name.to_owned()];
+    names.extend(super::account::numbered_names(&format!("{safe}-{name}"), PLACE_NAMES - 1));
+    names
+}
+
+/// How many names a saved copy may try before place_saved gives up.
+const PLACE_NAMES: usize = 100;
+
 fn note_saved(saved: &mut std::collections::VecDeque<String>, event_id: &str) -> bool {
     if saved.iter().any(|s| s == event_id) {
         return false;
@@ -574,6 +589,84 @@ mod tests {
         assert!(!staged_in(s, std::path::Path::new("/cache/saving/../x1/a.jpg")));
         assert!(!staged_in(s, std::path::Path::new("/cache/saving/x1/../../etc")));
         assert!(!staged_in(s, std::path::Path::new("/home/x1/a.jpg")));
+    }
+
+    /// A file saved again (a tap again, Save after a tap) is the one saved
+    /// before: no error, no second copy, the same path. The jp26's log, tap
+    /// twice, gave a "<event id>-" copy, then "entity already exists".
+    /// Planted-bug: place with export_new_file again, or compare only the
+    /// size (a different file of the same size taken as this one).
+    #[test]
+    fn the_same_file_again_is_the_one_saved() {
+        let dir = crate::testutil::test_path("place-same").join("Rustrx");
+        let names = place_names("log.txt", "$ev1:x");
+        let first = place_same_or_new_file(&dir, &names, b"the log").unwrap();
+        assert_eq!(first, dir.join("log.txt"));
+        for _ in 0..3 {
+            assert_eq!(place_same_or_new_file(&dir, &names, b"the log").unwrap(), first);
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        // same size, other bytes: another file, under the next name
+        let other = place_same_or_new_file(&dir, &names, b"the lag").unwrap();
+        assert_eq!(other, dir.join("ev1x-log.txt"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"the log");
+        // and that one, again, is itself
+        assert_eq!(place_same_or_new_file(&dir, &names, b"the lag").unwrap(), other);
+        std::fs::remove_dir_all(dir.parent().unwrap()).ok();
+    }
+
+    /// A different file under the name gets the next free one: with the
+    /// event id before it, then numbered before the extension; never
+    /// "entity already exists" while a name is free, and past the last name
+    /// an error that says so. Planted-bug: only the two names of before
+    /// (the third different file fails with AlreadyExists), or a number
+    /// after the extension.
+    #[test]
+    fn a_different_file_gets_a_free_name() {
+        let base = crate::testutil::test_path("place-other");
+        let dir = base.join("Rustrx");
+        let names = place_names("log.txt", "$ev1:x");
+        assert_eq!(names.len(), PLACE_NAMES);
+        assert_eq!(&names[..3], &["log.txt", "ev1x-log.txt", "ev1x-log-2.txt"]);
+        assert_eq!(names[PLACE_NAMES - 1], format!("ev1x-log-{PLACE_NAMES}.txt"));
+        for i in 0..PLACE_NAMES {
+            let p = place_same_or_new_file(&dir, &names, format!("file {i}").as_bytes()).unwrap();
+            assert_eq!(p, dir.join(&names[i]));
+        }
+        let full = place_same_or_new_file(&dir, &names, b"one more").unwrap_err().to_string();
+        assert!(full.contains("no free name"), "{full}");
+        assert!(!full.contains("already exists"), "{full}");
+        // every one of them is still itself
+        assert_eq!(place_same_or_new_file(&dir, &names, b"file 57").unwrap(), dir.join(&names[57]));
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// A name that is a link (even to these very bytes), a FIFO or a
+    /// folder is not the file saved before: never followed, never waited
+    /// on, the next name taken; the folder itself a link is refused.
+    /// Planted-bug: open the name without O_NOFOLLOW (the link to the same
+    /// bytes is answered), or without O_NONBLOCK (the FIFO hangs the test).
+    #[test]
+    fn a_link_or_fifo_is_not_the_file() {
+        let base = crate::testutil::test_path("place-link");
+        let (dir, private) = (base.join("Rustrx"), base.join("private"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&private).unwrap();
+        std::fs::write(private.join("secret"), b"the log").unwrap();
+        std::os::unix::fs::symlink(private.join("secret"), dir.join("log.txt")).unwrap();
+        let fifo = std::ffi::CString::new(dir.join("ev1x-log.txt").to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+        std::fs::create_dir(dir.join("ev1x-log-2.txt")).unwrap();
+        let names = place_names("log.txt", "$ev1:x");
+        let p = place_same_or_new_file(&dir, &names, b"the log").unwrap();
+        assert_eq!(p, dir.join("ev1x-log-3.txt"));
+        assert_eq!(std::fs::read(&p).unwrap(), b"the log");
+        // the folder swapped for a link to the private one
+        let linked = base.join("Linked");
+        std::os::unix::fs::symlink(&private, &linked).unwrap();
+        assert!(place_same_or_new_file(&linked, &names, b"x").is_err());
+        assert!(!private.join("log.txt").exists());
+        std::fs::remove_dir_all(&base).ok();
     }
 
     /// Two accounts' cores in one process save an event once; given back

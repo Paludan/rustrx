@@ -1533,7 +1533,8 @@ ApplicationWindow {
     // belongs to; its name came from the sender, so the path is encoded
     // piece by piece (a "#" or "?" in it opened another file). Only the
     // kinds whose name and bytes agree are opened (rustrx.mayOpen, audit
-    // UC5); any other stays in Downloads
+    // UC5); any other stays in Downloads. When no app takes it, where it
+    // was saved is said instead of nothing
     function openSavedFile(path) {
         if (!rustrx.mayOpen(path)) {
             //: %1 where the file was saved
@@ -1541,7 +1542,8 @@ ApplicationWindow {
             Notices.show(qsTrId("rustrx-no-saved-not-opened").arg(path))
             return
         }
-        Qt.openUrlExternally("file://" + path.split("/").map(encodeURIComponent).join("/"))
+        if (!Qt.openUrlExternally("file://" + path.split("/").map(encodeURIComponent).join("/")))
+            Notices.show(qsTrId("rustrx-no-saved").arg(path))
     }
 
     function openExternal(url) {

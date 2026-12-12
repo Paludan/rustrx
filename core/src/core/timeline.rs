@@ -1737,6 +1737,84 @@ pub(crate) fn export_new_file_mode(dir: &std::path::Path, names: &[&str], bytes:
     Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists).into())
 }
 
+/// export_new_file for a saved copy (place_saved): under the first of
+/// `names` that is free or already holds these very bytes, a file saved
+/// before (a second tap, or Save after the tap), which is then kept and
+/// named instead of a new copy. The same guards as export_new_file: the
+/// folder opened once without following a link, a new file made new only
+/// and never through a link; a name looked at is opened without following
+/// a link and without waiting (a FIFO) and counts only as a regular file
+/// of the same size and bytes. One placing at a time, so a tap and a Save
+/// at once do not see each other's half-written file as another one.
+pub(crate) fn place_same_or_new_file(dir: &std::path::Path, names: &[String], bytes: &[u8]) -> Result<PathBuf> {
+    use std::io::Write;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::fs::OpenOptionsExt;
+    static PLACING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = PLACING.lock().unwrap_or_else(|e| e.into_inner());
+    std::fs::create_dir_all(dir)?;
+    let folder = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(dir)
+        .map_err(|e| anyhow!("{}: not a folder ({e})", dir.display()))?;
+    for name in names {
+        let c_name = std::ffi::CString::new(name.as_str()).map_err(|_| anyhow!("a file name with a NUL"))?;
+        let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+        let fd = unsafe { libc::openat(folder.as_raw_fd(), c_name.as_ptr(), flags, 0o666 as libc::c_uint) };
+        if fd < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(err.into());
+            }
+            if holds_these_bytes(&folder, &c_name, bytes) {
+                return Ok(dir.join(name));
+            }
+            continue;
+        }
+        let mut f = unsafe { std::fs::File::from_raw_fd(fd) };
+        if let Err(e) = f.write_all(bytes) {
+            // no half file left under the name
+            unsafe { libc::unlinkat(folder.as_raw_fd(), c_name.as_ptr(), 0) };
+            return Err(e.into());
+        }
+        return Ok(dir.join(name));
+    }
+    bail!("{}: no free name left for the file", dir.display())
+}
+
+/// Whether `name` in `folder` is a regular file with exactly `bytes`;
+/// opened without following a link and without waiting, never written.
+fn holds_these_bytes(folder: &std::fs::File, name: &std::ffi::CStr, bytes: &[u8]) -> bool {
+    use std::io::Read;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+    let fd = unsafe { libc::openat(folder.as_raw_fd(), name.as_ptr(), flags) };
+    if fd < 0 {
+        return false;
+    }
+    let mut f = unsafe { std::fs::File::from_raw_fd(fd) };
+    match f.metadata() {
+        Ok(m) if m.file_type().is_file() && m.len() == bytes.len() as u64 => {}
+        _ => return false,
+    }
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut at = 0usize;
+    loop {
+        let n = match f.read(&mut buf) {
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        if n == 0 {
+            return at == bytes.len();
+        }
+        if at + n > bytes.len() || buf[..n] != bytes[at..at + n] {
+            return false;
+        }
+        at += n;
+    }
+}
+
 /// Every extension sniff_extension gives.
 const MEDIA_EXTENSIONS: [&str; 7] = ["png", "jpg", "gif", "webp", "mp4", "webm", "ogg"];
 /// The ones picture_extension gives.
