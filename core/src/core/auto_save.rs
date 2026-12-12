@@ -628,7 +628,7 @@ mod tests {
         let names = place_names("log.txt", "$ev1:x");
         assert_eq!(names.len(), PLACE_NAMES);
         assert_eq!(&names[..3], &["log.txt", "ev1x-log.txt", "ev1x-log-2.txt"]);
-        assert_eq!(names[PLACE_NAMES - 1], format!("ev1x-log-{PLACE_NAMES}.txt"));
+        assert_eq!(names[PLACE_NAMES - 1], format!("ev1x-log-{}.txt", PLACE_NAMES - 1));
         for i in 0..PLACE_NAMES {
             let p = place_same_or_new_file(&dir, &names, format!("file {i}").as_bytes()).unwrap();
             assert_eq!(p, dir.join(&names[i]));
