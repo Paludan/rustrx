@@ -117,8 +117,10 @@ Page {
                                          { date: until > 0 ? new Date(until) : new Date() })
         obj.pageCompleted.connect(function (dialog) {
             dialog.canAccept = Qt.binding(function () {
+                // the picker's days are at noon: the day's start is compared,
+                // so today counts before midday too
                 var d = dialog.selectedDate
-                return !isNaN(d.getTime()) && d.getTime() <= Date.now()
+                return !isNaN(d.getTime()) && new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() <= Date.now()
             })
             dialog.accepted.connect(function () {
                 var now = new Date()

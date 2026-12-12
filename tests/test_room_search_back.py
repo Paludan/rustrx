@@ -4,7 +4,7 @@ side (RoomSearchPage.qml); the paging itself is tested in the core
 (core/src/core/search_back.rs).
 
 Planted-bugs: drop the stop in Component.onDestruction (leaving the page
-would load on); accept any date in the picker; show "No messages found"
+would load on); accept any date in the picker, or compare the picker's noon to now; show "No messages found"
 while the room still pages back; let an older run's end clear a newer one's
 busy state."""
 
@@ -40,7 +40,9 @@ def test_a_new_date_stops_the_run_before():
 
 def test_no_day_after_today():
     pick = block("function pickDate()")
-    assert re.search(r"dialog\.canAccept = Qt\.binding\(function \(\) \{[^}]*d\.getTime\(\) <= Date\.now\(\)", pick, re.S)
+    # the day's start against now: Silica's picker gives noon, which refused
+    # today before midday (found on the C2)
+    assert re.search(r"dialog\.canAccept = Qt\.binding\(function \(\) \{[^}]*new Date\(d\.getFullYear\(\), d\.getMonth\(\), d\.getDate\(\)\)\.getTime\(\) <= Date\.now\(\)", pick, re.S)
     # and clamped to today should one come through
     assert "Math.min(new Date(dialog.year, dialog.month - 1, dialog.day).getTime()" in pick
 
