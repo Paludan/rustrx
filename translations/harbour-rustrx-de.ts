@@ -68,7 +68,7 @@
         </message>
         <message id="rustrx-re-removing">
             <source>Removing</source>
-            <translation>Entferne</translation>
+            <translation>Wird entfernt</translation>
         </message>
         <message id="rustrx-re-clearing-log">
             <source>Deleting the debug log</source>
@@ -361,11 +361,11 @@
         </message>
         <message id="rustrx-la-security-ok">
             <source>Everything that protects your messages is active.</source>
-            <translation>Alles Schutzmassnahmen sind aktiv.</translation>
+            <translation>Alle Schutzmaßnahmen sind aktiv.</translation>
         </message>
         <message id="rustrx-la-security-gaps">
             <source>Not everything that protects your messages is active.</source>
-            <translation>Nicht alle Schutzmassnahmen sind aktiv.</translation>
+            <translation>Nicht alle Schutzmaßnahmen sind aktiv.</translation>
         </message>
         <message id="rustrx-la-security-checking">
             <source>Checking…</source>
@@ -1510,7 +1510,7 @@
         </message>
         <message id="rustrx-la-act-send">
             <source>Sending</source>
-            <translation>Sende</translation>
+            <translation>Senden</translation>
         </message>
         <message id="rustrx-la-act-react">
             <source>Reacting</source>
