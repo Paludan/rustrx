@@ -667,6 +667,138 @@ mod tests {
         });
     }
 
+    /// A homeserver of a few answers for the send queue's tests: /sync
+    /// gives one joined room without encryption, an upload is refused as
+    /// tchncs.de refused a file of 35 bytes (500, "Body too small or not
+    /// provided"), a message send is taken; each sent body is noted.
+    async fn refusing_server() -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let sent: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
+        let noted = sent.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let noted = noted.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let head_end = loop {
+                        let Ok(n) = sock.read(&mut chunk).await else { return };
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break i + 4;
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+                    let length = head
+                        .lines()
+                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                        .unwrap_or(0);
+                    while buf.len() < head_end + length {
+                        let Ok(n) = sock.read(&mut chunk).await else { return };
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    let line = head.lines().next().unwrap_or_default().to_owned();
+                    let path = line.split_whitespace().nth(1).unwrap_or_default().to_owned();
+                    let (status, body) = if path.starts_with("/_matrix/client/versions") {
+                        ("200 OK", json!({"versions": ["v1.11"]}))
+                    } else if path.contains("/sync") {
+                        let ev = |kind: &str, key: &str, content: Value, id: &str| {
+                            json!({"type": kind, "state_key": key, "sender": "@me:x", "content": content, "event_id": id, "origin_server_ts": 1})
+                        };
+                        ("200 OK", json!({"next_batch": "s1", "rooms": {"join": {"!r:x": {
+                            "state": {"events": [
+                                ev("m.room.create", "", json!({"creator": "@me:x", "room_version": "10"}), "$c"),
+                                ev("m.room.member", "@me:x", json!({"membership": "join"}), "$m"),
+                            ]},
+                            "timeline": {"events": [], "limited": false}}}}}))
+                    } else if path.contains("/media/config") || path.contains("/media/v3/config") {
+                        ("200 OK", json!({"m.upload.size": 50_000_000}))
+                    } else if path.contains("/upload") && !path.contains("/keys/") {
+                        ("500 Internal Server Error", json!({"errcode": "M_UNKNOWN", "error": "Body too small or not provided"}))
+                    } else if path.contains("/send/") {
+                        noted.lock().unwrap().push(String::from_utf8_lossy(&buf[head_end..]).to_string());
+                        ("200 OK", json!({"event_id": format!("$sent{}", noted.lock().unwrap().len())}))
+                    } else if path.contains("/keys/upload") {
+                        ("200 OK", json!({"one_time_key_counts": {}}))
+                    } else {
+                        ("404 Not Found", json!({"errcode": "M_NOT_FOUND", "error": "not here"}))
+                    };
+                    let body = body.to_string();
+                    let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    sock.write_all(reply.as_bytes()).await.ok();
+                    sock.shutdown().await.ok();
+                });
+            }
+        });
+        (url, sent)
+    }
+
+    /// A file the server refuses holds back nothing sent after it: the
+    /// text goes out, the file stays as not sent (its echo, the SDK's
+    /// failure) for Send again or Discard. The room's queue keeps its
+    /// order (it looks at its head only), so the file goes behind.
+    /// Planted-bug: send_queue_watch without move_failed_media_back (the
+    /// 0.9.3 queue, re-enabled every 30 s): the text never goes.
+    #[test]
+    fn a_refused_file_holds_back_nothing() {
+        use matrix_sdk::authentication::matrix::MatrixSession;
+        use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+        use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
+        use matrix_sdk::{SessionMeta, SessionTokens};
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let (core, _) = test_core_on(&rt);
+        rt.block_on(async {
+            let (url, sent) = refusing_server().await;
+            let client = matrix_sdk::Client::builder().homeserver_url(&url).build().await.unwrap();
+            let session = MatrixSession {
+                meta: SessionMeta { user_id: "@me:x".try_into().unwrap(), device_id: "DEV".into() },
+                tokens: SessionTokens { access_token: "t".to_owned(), refresh_token: None },
+            };
+            client.restore_session(session).await.unwrap();
+            client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
+            let room = client.get_room(matrix_sdk::ruma::room_id!("!r:x")).expect("joined");
+            let mut updates = room.send_queue().subscribe().await.unwrap().1;
+            tokio::spawn(core.send_queue_watch(client.clone()));
+            room.send_queue()
+                .send_attachment("tiny.txt", mime::TEXT_PLAIN, b"thirty-five bytes of a small file..".to_vec(),
+                                 matrix_sdk::attachment::AttachmentConfig::new())
+                .await
+                .unwrap();
+            room.send_queue().send(RoomMessageEventContent::text_plain("after the file").into()).await.unwrap();
+            // the text goes out; then the file fails again, behind it
+            let (mut text_sent, mut file_failed) = (false, false);
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(40);
+            while !(text_sent && file_failed) {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(RoomSendQueueUpdate::SentEvent { .. })) => text_sent = true,
+                    Ok(Ok(RoomSendQueueUpdate::SendError { .. })) if text_sent => file_failed = true,
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => panic!("updates: {e}"),
+                    Err(_) => panic!("text sent {text_sent}, file failed after it {file_failed}"),
+                }
+            }
+            assert_eq!(sent.lock().unwrap().len(), 1);
+            assert!(sent.lock().unwrap()[0].contains("after the file"));
+            // the file is still there, as not sent, to send again or discard
+            let echoes = client.send_queue().local_echoes().await.unwrap();
+            let left = echoes.get(room.room_id()).expect("the file's echo");
+            assert_eq!(left.len(), 1);
+            let LocalEchoContent::Event { serialized_event, .. } = &left[0].content else { panic!("not an event") };
+            let content = crate::serialize::raw_value(serialized_event.raw().0);
+            assert_eq!(content["msgtype"], "m.file");
+            assert_eq!(content["body"], "tiny.txt");
+        });
+    }
+
     fn wait_for_event(sink: &Sink) -> Vec<Value> {
         let deadline = Instant::now() + Duration::from_secs(5);
         while sink.lock().unwrap().is_empty() && Instant::now() < deadline {

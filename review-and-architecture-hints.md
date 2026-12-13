@@ -63,7 +63,7 @@ For a security review, start with [security-review-guide.md](security-review-gui
 ## Read these first
 
 1. `core/src/lib.rs` and `src/Rustrx.cpp`: the thread hop. Nothing may touch Qt state from a tokio thread.
-2. `core/src/core.rs` and `timeline.rs`: the state lock (the audit found it held across a network wait) and the send queue, including how a refused event is dropped at start, and how a send whose key requests got no answer is told (`send_error_encryption` in `serialize.rs`, by the failing request's URL path; a logged-in client waits `REQUEST_TIMEOUT`, 60 s, for a request without its own config, because the SDK sets none per key request).
+2. `core/src/core.rs` and `timeline.rs`: the state lock (the audit found it held across a network wait) and the send queue, including how a refused event is dropped at start, how a picture or file the server answered with an error is queued anew behind what waits after it (`move_failed_media_back`: the SDK's queue looks at its head only, so it held back every later message of its room; a network error keeps the 30 s retries), and how a send whose key requests got no answer is told (`send_error_encryption` in `serialize.rs`, by the failing request's URL path; a logged-in client waits `REQUEST_TIMEOUT`, 60 s, for a request without its own config, because the SDK sets none per key request).
 3. `src/main.cpp`, `Handover.cpp` and the systemd units (two services, two path units): the three processes and who opens the store when.
 4. `session.rs`, `session_file.rs` and `SecretStore.cpp`: the session file (sealed with the store key) and the store key.
 5. `src/TimelineModel.cpp`: the HTML rewriting of message bodies, which comes from other people's servers.

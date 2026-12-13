@@ -38,25 +38,23 @@ impl Core {
         self.drop_refused(&client).await;
         let mut asleep: HashMap<OwnedRoomId, tokio::time::Instant> = HashMap::new();
         let mut told: std::collections::HashSet<OwnedRoomId> = std::collections::HashSet::new();
+        // rooms whose queue stops at a picture or file the server answered
+        // with an error, and that echo's transaction id (stuck_media)
+        let mut stuck: HashMap<OwnedRoomId, matrix_sdk::ruma::OwnedTransactionId> = Self::stuck_at_start(&client).await;
+        for room_id in stuck.keys().cloned().collect::<Vec<_>>() {
+            if Self::move_failed_media_back(&client, &room_id, &stuck[&room_id]).await {
+                stuck.remove(&room_id);
+            }
+        }
         loop {
             let next = asleep.values().min().copied();
             tokio::select! {
-                u = updates.recv(), if !told.is_empty() => match u {
-                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::SentEvent { .. } }) => {
-                        told.remove(&room_id);
-                    }
-                    Ok(_) => {}
-                    Err(RecvError::Lagged(_)) => told.clear(),
-                    Err(RecvError::Closed) => break,
-                },
+                // the SDK tells an error before its update: taken in that order
+                biased;
                 e = errors.recv() => match e {
                     // a network error, so recoverable: asleep as below
                     Ok(e) if e.is_recoverable && crate::serialize::send_error_encryption(&e.error) => {
                         tracing::info!(room_id = %e.room_id, "send queue: no answer at the encryption step, on again later: {}", e.error);
-                        if told.is_empty() {
-                            // only what is sent from now on clears it
-                            updates = updates.resubscribe();
-                        }
                         if told.insert(e.room_id.clone()) {
                             self.emit(json!({"ev": "error", "cmd": "send_encryption", "room_id": e.room_id.as_str(),
                                              "message": e.error.to_string()}));
@@ -64,25 +62,67 @@ impl Core {
                         asleep.entry(e.room_id).or_insert_with(|| tokio::time::Instant::now() + SEND_RETRY_DELAY);
                     }
                     // refused for good (413: a file larger than the server
-                    // takes): the message stays marked as not sent, and the
-                    // room's queue, which the SDK switched off, goes on at
-                    // once; it stayed off, and nothing after the refused
-                    // video went out (the author's Prawn, tchncs.de)
+                    // takes): the message is dropped and told (drop_refused);
+                    // any other refused message stays, shown as not sent,
+                    // and the SDK holds back what was sent after it (the
+                    // queue looks at its head only); a picture or file there
+                    // goes behind the rest (the update's SendError above)
                     Ok(e) if !e.is_recoverable => {
                         self.drop_refused(&client).await;
-                        tracing::info!(room_id = %e.room_id, "send queue: one message refused, the rest goes on");
+                        tracing::info!(room_id = %e.room_id, "send queue: one message refused");
                         if let Some(room) = client.get_room(&e.room_id) {
                             room.send_queue().set_enabled(true);
                         }
                     }
                     Ok(e) => {
-                        tracing::info!(room_id = %e.room_id, "send queue: off after a network error, on again later");
+                        tracing::info!(room_id = %e.room_id, "send queue: off after an error, on again later");
+                        // (not for a picture or file the server answered:
+                        // retried there for ever, it held back every later
+                        // message; the update's SendError above takes it.
+                        // The error comes first, so the update removes it.)
                         asleep.entry(e.room_id).or_insert_with(|| tokio::time::Instant::now() + SEND_RETRY_DELAY);
                     }
                     Err(RecvError::Lagged(_)) => {
                         self.drop_refused(&client).await;
                         client.send_queue().set_enabled(true).await;
                     }
+                    Err(RecvError::Closed) => break,
+                },
+                u = updates.recv() => match u {
+                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::SentEvent { transaction_id, .. } }) => {
+                        told.remove(&room_id);
+                        if stuck.get(&room_id) == Some(&transaction_id) {
+                            stuck.remove(&room_id);
+                        }
+                    }
+                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::CancelledLocalEvent { transaction_id } })
+                    | Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::RetryEvent { transaction_id } }) => {
+                        if stuck.get(&room_id) == Some(&transaction_id) {
+                            stuck.remove(&room_id);
+                        }
+                    }
+                    // something new waits behind a picture or file the
+                    // server did not take: that one goes behind it
+                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::NewLocalEvent(_) }) => {
+                        if let Some(txn) = stuck.remove(&room_id) {
+                            if !Self::move_failed_media_back(&client, &room_id, &txn).await {
+                                stuck.insert(room_id, txn);
+                            }
+                        }
+                    }
+                    Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::SendError { transaction_id, error, .. } }) => {
+                        if crate::serialize::send_error_answered(&error)
+                            && Self::is_media_echo(&client, &room_id, &transaction_id).await
+                        {
+                            tracing::info!(%room_id, "send queue: a picture or file the server did not take, kept as not sent: {error}");
+                            asleep.remove(&room_id);
+                            if !Self::move_failed_media_back(&client, &room_id, &transaction_id).await {
+                                stuck.insert(room_id, transaction_id);
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(RecvError::Lagged(_)) => told.clear(),
                     Err(RecvError::Closed) => break,
                 },
                 _ = tokio::time::sleep_until(next.unwrap_or_else(tokio::time::Instant::now)), if next.is_some() => {
@@ -99,6 +139,104 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// The pictures and files a room's queue stops at after a restart: the
+    /// SDK keeps a refused one (wedged) at the head across restarts and
+    /// tells nothing again.
+    async fn stuck_at_start(client: &Client) -> HashMap<OwnedRoomId, matrix_sdk::ruma::OwnedTransactionId> {
+        let mut out = HashMap::new();
+        let Ok(echoes) = client.send_queue().local_echoes().await else { return out };
+        for (room_id, list) in echoes {
+            for echo in list {
+                if let LocalEchoContent::Event { serialized_event, send_error: Some(_), .. } = &echo.content {
+                    if media_echo(serialized_event) {
+                        out.insert(room_id.clone(), echo.transaction_id.clone());
+                        break;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    async fn is_media_echo(client: &Client, room_id: &RoomId, txn: &matrix_sdk::ruma::TransactionId) -> bool {
+        let Ok(echoes) = client.send_queue().local_echoes().await else { return false };
+        echoes.get(room_id).and_then(|list| list.iter().find(|e| e.transaction_id == *txn)).is_some_and(|e| {
+            matches!(&e.content, LocalEchoContent::Event { serialized_event, .. } if media_echo(serialized_event))
+        })
+    }
+
+    /// A picture or file the server answered with an error (tchncs.de: 500
+    /// "Body too small or not provided" to a file of 35 bytes) stays at the
+    /// head of its room's queue, and the SDK holds back everything sent
+    /// after it to keep the order: one such file held back every message of
+    /// the chat until it was discarded by hand. While something waits
+    /// behind it, it is queued anew behind the rest (same file, caption,
+    /// reply and thread, from the SDK's own copy), so the rest goes out; it
+    /// is tried once more after them, and then shows as not sent again,
+    /// with its Send again and Discard. True when it was moved back (or is
+    /// gone); false when nothing waits behind it, or it could not be read.
+    async fn move_failed_media_back(client: &Client, room_id: &RoomId, txn: &matrix_sdk::ruma::TransactionId) -> bool {
+        use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
+        let Some(room) = client.get_room(room_id) else { return true };
+        let echoes = match client.send_queue().local_echoes().await {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::warn!("send queue: no local echoes: {e}");
+                return false;
+            }
+        };
+        let list = echoes.get(room_id).map(Vec::as_slice).unwrap_or_default();
+        let Some(echo) = list.iter().find(|e| e.transaction_id == *txn) else { return true };
+        if list.len() < 2 {
+            return false;
+        }
+        let LocalEchoContent::Event { serialized_event, send_handle, .. } = &echo.content else { return true };
+        let Some(again) = media_resend(&raw_value(serialized_event.raw().0)) else { return true };
+        let fetch = |uri: String| async move {
+            let request = MediaRequestParameters { source: MediaSource::Plain(OwnedMxcUri::from(uri)), format: MediaFormat::File };
+            client.media().get_media_content(&request, true).await
+        };
+        let data = match fetch(again.file.clone()).await {
+            Ok(d) => d,
+            Err(e) => {
+                tracing::warn!(%room_id, "send queue: the file not taken is not in the cache, left as it is: {e}");
+                return false;
+            }
+        };
+        let thumbnail = match &again.thumb {
+            Some(t) => match fetch(t.uri.clone()).await {
+                Ok(bytes) => Some(matrix_sdk::attachment::Thumbnail {
+                    size: UInt::try_from(bytes.len()).unwrap_or_default(),
+                    data: bytes,
+                    content_type: t.mime.clone(),
+                    height: t.height,
+                    width: t.width,
+                }),
+                Err(_) => None,
+            },
+            None => None,
+        };
+        match send_handle.abort().await {
+            Ok(true) => {}
+            other => {
+                tracing::info!(%room_id, ?other, "send queue: the file not taken could not be taken off the queue");
+                return false;
+            }
+        }
+        let mut config = matrix_sdk::attachment::AttachmentConfig::new();
+        config.info = Some(again.info);
+        config.thumbnail = thumbnail;
+        config.caption = again.caption;
+        config.extra_content = Some(again.extra);
+        let queue = room.send_queue();
+        match queue.send_attachment(again.filename, again.mime, data, config).await {
+            Ok(_) => tracing::info!(%room_id, "send queue: the file not taken goes behind the rest"),
+            Err(e) => tracing::warn!(%room_id, "send queue: the file not taken could not be queued again: {e}"),
+        }
+        queue.set_enabled(true);
+        true
     }
 
     /// A message the server did not take, sent again as it was (its reply,
@@ -2653,6 +2791,58 @@ mod tests {
         assert_eq!(gallery_items(slots), vec!["a", "c"]);
     }
 
+    /// A picture or file not taken is queued again as it was: the SDK's
+    /// local copies (file and thumbnail), name, type and size, the caption
+    /// with its formatting, and the reply and thread as extra content
+    /// without the local sources; a gallery, a sent file (a remote mxc)
+    /// or a text is none of it. Planted-bugs: the caption lost (the file
+    /// name as body); the local thumbnail_url left in the extra content.
+    #[test]
+    fn a_file_not_taken_is_sent_again_as_it_was() {
+        use matrix_sdk::attachment::AttachmentInfo;
+        let local = "mxc://send-queue.localhost/";
+        let picture = json!({
+            "msgtype": "m.image", "body": "look *here*", "filename": "p.jpg", "url": format!("{local}f1"),
+            "format": "org.matrix.custom.html", "formatted_body": "look <em>here</em>",
+            "info": {"mimetype": "image/jpeg", "size": 1234, "w": 40, "h": 30,
+                     "thumbnail_url": format!("{local}t1"), "thumbnail_info": {"mimetype": "image/jpeg", "w": 20, "h": 15, "size": 99}},
+            "m.relates_to": {"rel_type": "m.thread", "event_id": "$root", "is_falling_back": true, "m.in_reply_to": {"event_id": "$root"}},
+            "m.mentions": {},
+        });
+        let r = media_resend(&picture).expect("a picture");
+        assert_eq!(r.file, format!("{local}f1"));
+        assert_eq!(r.filename, "p.jpg");
+        assert_eq!(r.mime, mime::IMAGE_JPEG);
+        let caption = r.caption.expect("the caption");
+        assert_eq!(caption.body, "look *here*");
+        assert_eq!(caption.formatted.expect("formatted").body, "look <em>here</em>");
+        let AttachmentInfo::Image(i) = r.info else { panic!("an image's info") };
+        assert_eq!((i.width, i.height, i.size), (Some(40u32.into()), Some(30u32.into()), Some(1234u32.into())));
+        let t = r.thumb.expect("the thumbnail");
+        assert_eq!((t.uri.as_str(), t.width, t.height), (format!("{local}t1").as_str(), 20u32.into(), 15u32.into()));
+        assert_eq!(r.extra["m.relates_to"]["event_id"], "$root");
+        assert!(r.extra.get("url").is_none() && r.extra.get("body").is_none() && r.extra.get("filename").is_none());
+        assert!(r.extra["info"].get("thumbnail_url").is_none() && r.extra["info"].get("thumbnail_info").is_none());
+        // a file without a caption: its name as the body, no caption
+        let file = json!({"msgtype": "m.file", "body": "tiny.txt", "url": format!("{local}f2"), "info": {"mimetype": "text/plain", "size": 35}});
+        let r = media_resend(&file).expect("a file");
+        assert!(r.caption.is_none());
+        assert_eq!((r.filename.as_str(), r.mime.essence_str()), ("tiny.txt", "text/plain"));
+        // a picture sent as a file stays a file
+        let as_file = json!({"msgtype": "m.file", "body": "p.png", "url": format!("{local}f3"), "info": {"mimetype": "image/png"}});
+        assert_eq!(media_resend(&as_file).expect("a file").mime, mime::APPLICATION_OCTET_STREAM);
+        // a voice message keeps its marks (extra content)
+        let voice = json!({"msgtype": "m.audio", "body": "v.ogg", "url": format!("{local}f4"), "info": {"mimetype": "audio/ogg", "duration": 2000},
+                           "org.matrix.msc3245.voice": {}, "org.matrix.msc1767.audio": {"duration": 2000, "waveform": [1, 2]}});
+        let r = media_resend(&voice).expect("a voice message");
+        assert!(matches!(r.info, AttachmentInfo::Voice(_)));
+        assert!(r.extra.contains_key("org.matrix.msc1767.audio"));
+        // none of these
+        assert!(media_resend(&json!({"msgtype": "m.file", "body": "x", "url": "mxc://example.org/sent"})).is_none());
+        assert!(media_resend(&json!({"msgtype": "m.text", "body": "hi"})).is_none());
+        assert!(media_resend(&json!({"msgtype": "dm.filament.gallery", "body": "g", "itemtypes": []})).is_none());
+    }
+
     /// What the date jump tells the user when the server finds nothing.
     /// Planted-bug: call M_NOT_FOUND "unsupported" (a room with no
     /// messages after the date would blame the server), or take every 404
@@ -3541,4 +3731,122 @@ fn gallery_complete<T>(slots: Option<&std::collections::BTreeMap<usize, Option<T
         Some(n) => slots.map_or(0, |s| s.len()) >= n,
         None => true,
     }
+}
+
+/// A local echo of a picture, video, sound or file (one, not a gallery):
+/// its file is still the SDK's local copy, not yet on the server.
+fn media_echo(event: &matrix_sdk_base::store::SerializableEventContent) -> bool {
+    let (raw, kind) = event.raw();
+    kind == "m.room.message" && media_resend(&raw_value(raw)).is_some()
+}
+
+/// The thumbnail of a picture or file not taken, from the SDK's copy.
+struct ResendThumb {
+    uri: String,
+    mime: mime::Mime,
+    width: UInt,
+    height: UInt,
+}
+
+/// What it takes to queue a picture or file again as it was sent: the
+/// SDK's local copy of the file (and thumbnail) by their local mxc, its
+/// name and type, what the event said of it, the caption, and everything
+/// else of the event (reply and thread, mentions, a voice message's
+/// marks) as extra content, which the SDK adds where its own event has
+/// no such field.
+struct MediaResend {
+    file: String,
+    thumb: Option<ResendThumb>,
+    filename: String,
+    mime: mime::Mime,
+    info: matrix_sdk::attachment::AttachmentInfo,
+    caption: Option<TextMessageEventContent>,
+    extra: serde_json::Map<String, Value>,
+}
+
+/// The local echo's content as a new send (move_failed_media_back); none
+/// for anything but one picture, video, sound or file whose file is the
+/// SDK's local copy.
+fn media_resend(content: &Value) -> Option<MediaResend> {
+    use matrix_sdk::attachment::{AttachmentInfo, BaseAudioInfo, BaseImageInfo, BaseVideoInfo};
+    let msgtype = content.get("msgtype")?.as_str()?;
+    let local = |v: Option<&Value>| v.and_then(Value::as_str).filter(|u| u.starts_with("mxc://send-queue.localhost/")).map(str::to_owned);
+    let file = local(content.get("url")).or_else(|| local(content.pointer("/file/url")))?;
+    let info = content.get("info").cloned().unwrap_or(Value::Null);
+    let uint = |k: &str| info.get(k).and_then(Value::as_u64).and_then(|n| UInt::try_from(n).ok());
+    let duration = info.get("duration").and_then(Value::as_u64).map(std::time::Duration::from_millis);
+    let typed: Option<mime::Mime> = info.get("mimetype").and_then(Value::as_str).and_then(|m| m.parse().ok());
+    // the SDK makes the message's type from the file's: one that would
+    // come out as another type is sent as a file
+    let family = match msgtype {
+        "m.image" => mime::IMAGE,
+        "m.video" => mime::VIDEO,
+        "m.audio" => mime::AUDIO,
+        "m.file" => mime::APPLICATION,
+        _ => return None,
+    };
+    let mime = match typed {
+        Some(m) if m.type_() == family => m,
+        Some(m) if msgtype == "m.file" && ![mime::IMAGE, mime::VIDEO, mime::AUDIO].contains(&m.type_()) => m,
+        _ if msgtype == "m.file" => mime::APPLICATION_OCTET_STREAM,
+        _ => return None,
+    };
+    let body = content.get("body").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let named = content.get("filename").and_then(Value::as_str).filter(|f| !f.is_empty());
+    let (filename, caption) = match named {
+        Some(f) if f != body => {
+            let mut caption = TextMessageEventContent::plain(body.clone());
+            if content.get("format").and_then(Value::as_str) == Some("org.matrix.custom.html") {
+                if let Some(html) = content.get("formatted_body").and_then(Value::as_str) {
+                    caption.formatted = Some(matrix_sdk::ruma::events::room::message::FormattedBody::html(html));
+                }
+            }
+            (f.to_owned(), Some(caption))
+        }
+        Some(f) => (f.to_owned(), None),
+        None => (body.clone(), None),
+    };
+    let info_typed = match msgtype {
+        "m.image" => AttachmentInfo::Image(BaseImageInfo {
+            height: uint("h"),
+            width: uint("w"),
+            size: uint("size"),
+            blurhash: info.get("xyz.amorgan.blurhash").and_then(Value::as_str).map(str::to_owned),
+            is_animated: info.get("is_animated").and_then(Value::as_bool),
+        }),
+        "m.video" => AttachmentInfo::Video(BaseVideoInfo {
+            duration,
+            height: uint("h"),
+            width: uint("w"),
+            size: uint("size"),
+            blurhash: info.get("xyz.amorgan.blurhash").and_then(Value::as_str).map(str::to_owned),
+            ..Default::default()
+        }),
+        "m.audio" if content.get("org.matrix.msc3245.voice").is_some() => {
+            AttachmentInfo::Voice(BaseAudioInfo { duration, size: uint("size"), waveform: None })
+        }
+        "m.audio" => AttachmentInfo::Audio(BaseAudioInfo { duration, size: uint("size"), waveform: None }),
+        _ => AttachmentInfo::File(BaseFileInfo { size: uint("size") }),
+    };
+    let thumb = local(info.get("thumbnail_url")).or_else(|| local(info.pointer("/thumbnail_file/url"))).and_then(|uri| {
+        let t = info.get("thumbnail_info")?;
+        let n = |k: &str| t.get(k).and_then(Value::as_u64).and_then(|n| UInt::try_from(n).ok());
+        Some(ResendThumb {
+            uri,
+            mime: t.get("mimetype").and_then(Value::as_str).and_then(|m| m.parse().ok()).unwrap_or(mime::IMAGE_JPEG),
+            width: n("w")?,
+            height: n("h")?,
+        })
+    });
+    // the rest as it was; the SDK's own fields come first where both have one
+    let mut extra = content.as_object().cloned().unwrap_or_default();
+    for k in ["msgtype", "body", "url", "file", "filename", "format", "formatted_body"] {
+        extra.remove(k);
+    }
+    if let Some(Value::Object(i)) = extra.get_mut("info") {
+        for k in ["thumbnail_url", "thumbnail_file", "thumbnail_info", "mimetype"] {
+            i.remove(k);
+        }
+    }
+    Some(MediaResend { file, thumb, filename, mime, info: info_typed, caption, extra })
 }

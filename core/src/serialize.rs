@@ -2123,6 +2123,13 @@ pub(crate) fn send_error_too_large(error: &str) -> bool {
         || error.contains("Payload Too Large")
 }
 
+/// A send the server itself answered with an error (any status, after
+/// the SDK's own retries), not one that got no answer: a network error
+/// keeps its retries, an answer is not taken back by trying again soon.
+pub(crate) fn send_error_answered(error: &matrix_sdk::Error) -> bool {
+    matches!(error, matrix_sdk::Error::Http(http) if matches!(http.as_ref(), matrix_sdk::HttpError::Api(_)))
+}
+
 /// A send that failed at the encryption step: the request that got no
 /// answer (a timeout, a dropped connection) was one of the key requests
 /// before the event goes out, never the event or an upload itself. The SDK
