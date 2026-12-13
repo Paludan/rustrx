@@ -56,7 +56,12 @@ offered when a distributor is installed).
    or the stand-in runs already, it takes the push itself.
 5. **Notify.** The woken core fetches and decrypts the event and shows
    the notification as now, following the privacy settings (text or "New
-   message") and the account's push rules (muted stays quiet).
+   message") and the account's push rules (muted stays quiet). The
+   rules decide on the decrypted event, on servers without sliding sync
+   too: there the short classic sync brings the keys, and `push_handle`
+   shows the event only when the actions the SDK computed after
+   decryption (`Room::event`) notify (`push_verdict`), with a sound only
+   where they set one, as the notification client does with sliding sync.
    A fetch that takes longer than 1.5 s (the room key missing: the SDK's
    encryption sync then waits for its own key queries, 10-18 s on the
    jp26 for an account in large federated rooms) posts the room's line at

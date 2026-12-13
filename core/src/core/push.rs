@@ -43,6 +43,18 @@ fn provisional_wanted(mode: Option<RoomNotificationMode>) -> bool {
     matches!(mode, None | Some(RoomNotificationMode::AllMessages))
 }
 
+/// What the push rules say of a fetched event (its actions, computed by
+/// the SDK after decryption, `Room::event`): None when it notifies not,
+/// else whether it sounds. No actions known (no push context for the
+/// room) notifies with sound, as the SDK's notification client keeps it.
+fn push_verdict(event: &matrix_sdk::deserialized_responses::TimelineEvent) -> Option<bool> {
+    match event.push_actions() {
+        None => Some(true),
+        Some(actions) if actions.iter().any(|a| a.should_notify()) => Some(actions.iter().any(|a| a.sound().is_some())),
+        Some(_) => None,
+    }
+}
+
 impl Core {
     /// The homeserver pushes to this gateway for this endpoint (the push
     /// address, a secret: never logged); a changed endpoint replaces the
@@ -233,6 +245,14 @@ impl Core {
             if matches!(room.notification_mode().await, Some(RoomNotificationMode::Mute)) {
                 return Ok(());
             }
+            // the account's push rules on the decrypted event, as the
+            // notification client applies them in the sliding branch: an
+            // encrypted message showed as "1 new message" where the rules
+            // keep it quiet once decrypted (mentions only, a keyword rule)
+            let Some(noisy) = push_verdict(&event) else {
+                tracing::info!(ms = t.elapsed().as_millis() as u64, "push: nothing to show (filtered out)");
+                return Ok(());
+            };
             let parsed: Option<AnySyncTimelineEvent> = event.raw().deserialize().ok();
             let sender = parsed.as_ref().map(|e| e.sender().to_owned());
             let sender_name = match &sender {
@@ -243,7 +263,7 @@ impl Core {
                 None => String::new(),
             };
             let name = room_name(&room);
-            (name, sender_name, parsed.as_ref().and_then(body_of), room.is_direct().await.unwrap_or(false), true)
+            (name, sender_name, parsed.as_ref().and_then(body_of), room.is_direct().await.unwrap_or(false), noisy)
         };
         tracing::info!(ms = t.elapsed().as_millis() as u64, sliding, provisional, "push: message fetched");
         self.emit(json!({
@@ -329,5 +349,33 @@ mod tests {
         assert!(provisional_wanted(Some(RoomNotificationMode::AllMessages)));
         assert!(!provisional_wanted(Some(RoomNotificationMode::Mute)));
         assert!(!provisional_wanted(Some(RoomNotificationMode::MentionsAndKeywordsOnly)));
+    }
+
+    /// The classic branch of a pushed event follows the rules on the
+    /// decrypted event: none that notifies, nothing shown; a notify with
+    /// a sound is noisy, without one quiet; no actions known notifies.
+    /// Planted-bug: push_verdict always Some(true) (the 0.9.3 branch,
+    /// which showed every pushed event as "1 new message").
+    #[test]
+    fn the_rules_decide_a_pushed_event() {
+        use matrix_sdk::deserialized_responses::TimelineEvent;
+        use matrix_sdk::ruma::push::{Action, Tweak};
+        let event = |actions: Option<Vec<Action>>| {
+            let raw: matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent> = serde_json::from_value(json!({
+                "type": "m.room.message", "event_id": "$e", "sender": "@a:x", "origin_server_ts": 1,
+                "content": {"msgtype": "m.text", "body": "hello"},
+            }))
+            .unwrap();
+            let mut ev = TimelineEvent::from_plaintext(raw);
+            if let Some(a) = actions {
+                ev.set_push_actions(a);
+            }
+            ev
+        };
+        assert_eq!(push_verdict(&event(Some(vec![]))), None);
+        assert_eq!(push_verdict(&event(Some(vec![Action::SetTweak(Tweak::Highlight(false.into()))]))), None);
+        assert_eq!(push_verdict(&event(Some(vec![Action::Notify]))), Some(false));
+        assert_eq!(push_verdict(&event(Some(vec![Action::Notify, Action::SetTweak(Tweak::Sound("default".into()))]))), Some(true));
+        assert_eq!(push_verdict(&event(None)), Some(true));
     }
 }
