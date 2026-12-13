@@ -38,6 +38,7 @@ Page {
         if (kind === "people") return qsTrId("rustrx-he-people")
         //% "Spaces"
         if (kind === "spaces") return qsTrId("rustrx-he-spaces")
+        //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
         //% "Favs"
         return qsTrId("rustrx-he-favs")
     }
@@ -843,7 +844,7 @@ Page {
                         }
                         Repeater {
                             model: page.shownMenu === "sort" && !page.searching ? [
-                                //: room list option, with any order
+                                //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it). room list option, with any order
                                 //% "Favs on top"
                                 { key: "favsOnTop", text: qsTrId("rustrx-me-sort-favs-on-top") },
                                 //% "Low priority at the bottom"
@@ -1217,6 +1218,7 @@ Page {
                               //% "Join or create a room with Add room or contact in the pulley menu."
                               ? qsTrId("rustrx-la-empty-rooms-hint")
                               : isFavs
+                              //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
                               //% "Long press a room or a person and choose Add to Favs."
                               ? qsTrId("rustrx-la-empty-favs-hint")
                               : isSpaces

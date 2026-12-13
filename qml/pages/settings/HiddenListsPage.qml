@@ -113,6 +113,7 @@ Page {
             Item { width: 1; height: Theme.paddingLarge }
             Note {
                 kind: "footnote"
+                //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
                 //% "Hidden here means out of Rooms, People, Favs and All on this phone. Filtering by the space or tag shows its rooms, invitations always show, and their unread messages still count."
                 text: qsTrId("rustrx-la-hidden-lists-hint")
             }

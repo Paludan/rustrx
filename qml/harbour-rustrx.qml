@@ -1134,146 +1134,185 @@ ApplicationWindow {
     // the core's command, as the user knows the action; "" for the rare ones
     function actionLabel(cmd) {
         switch (cmd) {
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Sending"
         case "send_text": case "send_file": case "send_gallery": case "send_sticker": case "retry_send": return qsTrId("rustrx-la-act-send")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Changing your name"
         case "set_display_name": case "set_own_room_name": return qsTrId("rustrx-la-act-name")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Reacting"
         case "react": return qsTrId("rustrx-la-act-react")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Removing the message"
         case "redact": return qsTrId("rustrx-la-act-redact")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Editing"
         case "edit": return qsTrId("rustrx-la-act-edit")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Joining the room"
         case "join_by_id_or_alias": case "join_room": return qsTrId("rustrx-la-act-join")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Starting the chat"
         case "create_dm": return qsTrId("rustrx-la-act-dm")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Creating the room"
         case "create_room": return qsTrId("rustrx-la-act-create-room")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Leaving the room"
         case "leave_room": return qsTrId("rustrx-la-act-leave")
-        //: what was tried, in an error's lead-in: Decline and block on an invitation
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in: Decline and block on an invitation
         //% "Declining the invitation"
         case "decline_and_block": return qsTrId("rustrx-la-act-decline-block")
-        //: what was tried, in an error's lead-in
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in
         //% "Changing the password"
         case "change_password": return qsTrId("rustrx-la-act-password")
-        //: what was tried, in an error's lead-in
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in
         //% "Deactivating the account"
         case "deactivate_account": return qsTrId("rustrx-la-act-deactivate")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Inviting"
         case "invite": return qsTrId("rustrx-la-act-invite")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Changing the room"
         case "set_room_name": case "set_room_topic": return qsTrId("rustrx-la-act-room")
-        //: Favs is the app's one name for favourite rooms (the tab's name)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it). Favs is the app's one name for favourite rooms (the tab's name)
         //% "Changing Favs"
         case "set_favourite": case "set_low_priority": return qsTrId("rustrx-la-act-fav")
-        //: a room's own tags (Room settings > Tags) being put on or taken off
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." a room's own tags (Room settings > Tags) being put on or taken off
         //% "Changing tags"
         case "set_room_tag": return qsTrId("rustrx-la-act-tags")
         case "set_notification_mode": case "set_default_notification_mode": case "set_push_rule": case "add_keyword":
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Changing notifications"
         case "remove_keyword": return qsTrId("rustrx-la-act-notify")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Voting"
         case "poll_vote": return qsTrId("rustrx-la-act-vote")
-        //: what was tried, in an error's lead-in: starting a live location share
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in: starting a live location share
         //% "Sharing your live location"
         case "live_location_start": return qsTrId("rustrx-la-act-live-start")
-        //: what was tried, in an error's lead-in: ending a live location share
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in: ending a live location share
         //% "Stopping your live location"
         case "live_location_stop": return qsTrId("rustrx-la-act-live-stop")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Searching"
         case "search": return qsTrId("rustrx-la-act-search")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Loading older messages"
         case "paginate_back": case "search_back": return qsTrId("rustrx-la-act-older")
-        //: what was tried, in an error's lead-in (a chat shown at a date)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (a chat shown at a date)
         //% "Loading newer messages"
         case "paginate_forward": return qsTrId("rustrx-la-act-newer")
-        //: what was tried, in an error's lead-in (Jump to a date)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Jump to a date)
         //% "Looking up the date"
         case "event_at_time": return qsTrId("rustrx-la-act-date")
-        //: what was tried, in an error's lead-in (Settings, Left rooms)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Settings, Left rooms)
         //% "Loading the left rooms"
         case "left_rooms": return qsTrId("rustrx-la-act-left-rooms")
-        //: what was tried, in an error's lead-in (a left room's Forget)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (a left room's Forget)
         //% "Forgetting the room"
         case "forget_room": return qsTrId("rustrx-la-act-forget")
-        //: what was tried, in an error's lead-in (Left rooms, Forget all)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Left rooms, Forget all)
         //% "Forgetting the rooms"
         case "forget_rooms": return qsTrId("rustrx-la-act-forget-all")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Loading the picture"
         case "get_media": case "export_media": case "place_saved": return qsTrId("rustrx-la-act-media")
         // the pages that show their errors in place, through friendlyError
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Loading the message source"
         case "event_source": return qsTrId("rustrx-la-act-source")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Loading the edit history"
         case "edit_history": return qsTrId("rustrx-la-act-edit-history")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Exporting the chat"
         case "export_chat": case "export_chat_full": return qsTrId("rustrx-la-act-export-chat")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Asking to join"
         case "knock": return qsTrId("rustrx-la-act-knock")
-        //: what was tried, in an error's lead-in (the join page's Withdraw request)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (the join page's Withdraw request)
         //% "Withdrawing the request"
         case "knock_withdraw": return qsTrId("rustrx-la-act-knock-withdraw")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Looking up the room"
         case "room_preview": return qsTrId("rustrx-la-act-preview")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Searching for rooms"
         case "search_rooms": return qsTrId("rustrx-la-act-search-rooms")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Saving the keys"
         case "export_keys": case "export_and_wipe": return qsTrId("rustrx-la-act-export-keys")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Reading the keys"
         case "import_keys": return qsTrId("rustrx-la-act-import-keys")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Restoring with the recovery key"
         case "recovery_recover": return qsTrId("rustrx-la-act-recover")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Turning on the backup"
         case "recovery_enable": return qsTrId("rustrx-la-act-recovery-on")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Making a new recovery key"
         case "recovery_reset": case "identity_reset": return qsTrId("rustrx-la-act-recovery-reset")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Loading the devices"
         case "devices": return qsTrId("rustrx-la-act-devices")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Renaming the device"
         case "rename_device": return qsTrId("rustrx-la-act-rename-device")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Removing the device"
         case "delete_device": return qsTrId("rustrx-la-act-remove-device")
-        //: what was tried, in an error's lead-in (Devices, Remove all other devices)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Devices, Remove all other devices)
         //% "Removing the other devices"
         case "delete_other_devices": return qsTrId("rustrx-la-act-remove-other-devices")
-        //: what was tried, in an error's lead-in (a person's page, a device's Verify)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (a person's page, a device's Verify)
         //% "Verifying the device"
         case "verify_device": return qsTrId("rustrx-la-act-verify-device")
-        //: what was tried, in an error's lead-in (Room info, New room key)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Room info, New room key)
         //% "Making a new room key"
         case "discard_room_key": return qsTrId("rustrx-la-act-discard-room-key")
-        //: what was tried, in an error's lead-in (a person's device, Block or Unblock)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (a person's device, Block or Unblock)
         //% "Changing the device's trust"
         case "set_device_blocked": return qsTrId("rustrx-la-act-block-device")
-        //: what was tried, in an error's lead-in (Settings, Share my time zone)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Settings, Share my time zone)
         //% "Sharing your time zone"
         case "set_time_zone": return qsTrId("rustrx-la-act-time-zone")
-        //: what was tried, in an error's lead-in (your own QR code)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (your own QR code)
         //% "Making your QR code"
         case "own_qr": return qsTrId("rustrx-la-act-own-qr")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Marking as unread"
         case "mark_unread": return qsTrId("rustrx-la-act-mark-unread")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Checking the server"
         case "probe_server": return qsTrId("rustrx-la-act-probe")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Reporting"
         case "report": case "report_room": case "report_user": return qsTrId("rustrx-la-act-report")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Pinning"
         case "pin": return qsTrId("rustrx-la-act-pin")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Changing the picture"
         case "set_room_avatar": case "set_own_avatar": case "set_own_room_avatar": return qsTrId("rustrx-la-act-avatar")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Removing them"
         case "kick": return qsTrId("rustrx-la-act-kick")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Banning"
         case "ban": case "space_ban": return qsTrId("rustrx-la-act-ban")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Lifting the ban"
         case "unban": return qsTrId("rustrx-la-act-unban")
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work."
         //% "Changing the room's settings"
         case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption": case "set_auto_delete": case "set_auto_save":
         case "set_directory_visibility": case "set_user_level": case "set_level": case "set_server_acl":
         case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": case "set_is_direct": return qsTrId("rustrx-la-act-settings")
-        //: what was tried, in an error's lead-in (Settings > Privacy, Block all invitations)
+        //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in (Settings > Privacy, Block all invitations)
         //% "Changing the invitation rule"
         case "set_invite_rules": return qsTrId("rustrx-la-act-invite-rules")
         default: return ""
@@ -1316,10 +1355,10 @@ ApplicationWindow {
         if (cmd === "post_log") {
             joining = /^joining: /.test(m)
             m = m.replace(/^(joining|upload): /, "")
-            //: what was tried, in an error's lead-in: the join before the debug log is posted
+            //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in: the join before the debug log is posted
             //% "Joining the Rustrx testing room"
             what = joining ? qsTrId("rustrx-la-act-join-testing")
-            //: what was tried, in an error's lead-in
+            //: Inserted into rustrx-no-err-lead ("%1 did not work."), e.g. "Sending did not work." what was tried, in an error's lead-in
             //% "Posting the debug log"
                            : qsTrId("rustrx-la-act-post-log")
         }

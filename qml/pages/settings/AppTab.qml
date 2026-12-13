@@ -606,6 +606,7 @@ SilicaFlickable {
         TextSwitch {
             objectName: "highlight-favs"
             // one name for them, Favs (the author: the tab bar's width; 0.8 audit)
+            //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
             //% "Highlight Favs with new messages"
             text: qsTrId("rustrx-la-highlight-favs")
             //% "A Fav with something unread glows calmly in the lists, its star with it."
@@ -628,8 +629,10 @@ SilicaFlickable {
 
         TextSwitch {
             objectName: "separate-favs"
+            //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
             //% "Favs tab"
             text: qsTrId("rustrx-la-separate-favs")
+            //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
             //% "The Favs as a tab of their own. When off, “Favs on top” in the filter menu keeps them at hand."
             description: qsTrId("rustrx-la-separate-favs-hint")
             checked: app.separateFavs

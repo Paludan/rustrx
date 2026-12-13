@@ -649,8 +649,10 @@ ListItem {
             }
             MenuItem {
                 visible: !invited && !model.is_space
+                //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
                 //% "Remove from Favs"
                 text: model.is_fav ? qsTrId("rustrx-me-unfavourite")
+                //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
                 //% "Add to Favs"
                                    : qsTrId("rustrx-me-favourite")
                 onClicked: item.send({ cmd: "set_favourite", room_id: model.room_id, value: !model.is_fav })

@@ -97,10 +97,12 @@
     </message>
     <message id="rustrx-me-unfavourite">
         <source>Remove from Favs</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-favourite">
         <source>Add to Favs</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-mark-read">
@@ -278,6 +280,7 @@
     </message>
     <message id="rustrx-he-favs">
         <source>Favs</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-mark-all-read">
@@ -303,6 +306,7 @@
     </message>
     <message id="rustrx-la-empty-favs-hint">
         <source>Long press a room or a person and choose Add to Favs.</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-empty-people-hint">
@@ -862,6 +866,7 @@
     </message>
     <message id="rustrx-sw-favourite">
         <source>In Favs</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-sw-low-priority">
@@ -1510,66 +1515,82 @@
     </message>
     <message id="rustrx-la-act-send">
         <source>Sending</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-react">
         <source>Reacting</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-redact">
         <source>Removing the message</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-edit">
         <source>Editing</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-join">
         <source>Joining the room</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-dm">
         <source>Starting the chat</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-create-room">
         <source>Creating the room</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-leave">
         <source>Leaving the room</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-invite">
         <source>Inviting</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-room">
         <source>Changing the room</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-fav">
         <source>Changing Favs</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it). Favs is the app&apos;s one name for favourite rooms (the tab&apos;s name)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-notify">
         <source>Changing notifications</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-vote">
         <source>Voting</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-search">
         <source>Searching</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-older">
         <source>Loading older messages</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-media">
         <source>Loading the picture</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-rule-invite">
@@ -1835,7 +1856,7 @@
     </message>
     <message id="rustrx-me-sort-favs-on-top">
         <source>Favs on top</source>
-        <extracomment>room list option, with any order</extracomment>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it). room list option, with any order</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-sort-low-last">
@@ -2181,6 +2202,7 @@
     </message>
     <message id="rustrx-la-highlight-favs">
         <source>Highlight Favs with new messages</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-highlight-favs-hint">
@@ -2206,10 +2228,12 @@
     </message>
     <message id="rustrx-la-separate-favs">
         <source>Favs tab</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-separate-favs-hint">
         <source>The Favs as a tab of their own. When off, “Favs on top” in the filter menu keeps them at hand.</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-separate-spaces">
@@ -2338,12 +2362,12 @@
     </message>
     <message id="rustrx-la-act-join-testing">
         <source>Joining the Rustrx testing room</source>
-        <extracomment>what was tried, in an error&apos;s lead-in: the join before the debug log is posted</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in: the join before the debug log is posted</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-post-log">
         <source>Posting the debug log</source>
-        <extracomment>what was tried, in an error&apos;s lead-in</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-no-log-posted">
@@ -3764,100 +3788,122 @@
     </message>
     <message id="rustrx-la-act-avatar">
         <source>Changing the picture</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-ban">
         <source>Banning</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-devices">
         <source>Loading the devices</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-rename-device">
         <source>Renaming the device</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-remove-device">
         <source>Removing the device</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-mark-unread">
         <source>Marking as unread</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-export-keys">
         <source>Saving the keys</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-import-keys">
         <source>Reading the keys</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-kick">
         <source>Removing them</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-knock">
         <source>Asking to join</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-knock-withdraw">
         <source>Withdrawing the request</source>
-        <extracomment>what was tried, in an error's lead-in (the join page's Withdraw request)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (the join page&apos;s Withdraw request)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-invite-rules">
         <source>Changing the invitation rule</source>
-        <extracomment>what was tried, in an error's lead-in (Settings &gt; Privacy, Block all invitations)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Settings &gt; Privacy, Block all invitations)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-name">
         <source>Changing your name</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-pin">
         <source>Pinning</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-preview">
         <source>Looking up the room</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-probe">
         <source>Checking the server</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-recover">
         <source>Restoring with the recovery key</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-recovery-on">
         <source>Turning on the backup</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-recovery-reset">
         <source>Making a new recovery key</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-report">
         <source>Reporting</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-search-rooms">
         <source>Searching for rooms</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-settings">
         <source>Changing the room&apos;s settings</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-source">
         <source>Loading the message source</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-unban">
         <source>Lifting the ban</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-call-return">
@@ -4733,10 +4779,12 @@
     </message>
     <message id="rustrx-la-act-edit-history">
         <source>Loading the edit history</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-export-chat">
         <source>Exporting the chat</source>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot;</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-export-chat">
@@ -4781,17 +4829,17 @@
     </message>
     <message id="rustrx-la-act-decline-block">
         <source>Declining the invitation</source>
-        <extracomment>what was tried, in an error's lead-in: Decline and block on an invitation</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in: Decline and block on an invitation</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-password">
         <source>Changing the password</source>
-        <extracomment>what was tried, in an error's lead-in</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-deactivate">
         <source>Deactivating the account</source>
-        <extracomment>what was tried, in an error's lead-in</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-decline-block">
@@ -5549,27 +5597,27 @@
     </message>
     <message id="rustrx-la-act-newer">
         <source>Loading newer messages</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (a chat shown at a date)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (a chat shown at a date)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-date">
         <source>Looking up the date</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (Jump to a date)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Jump to a date)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-left-rooms">
         <source>Loading the left rooms</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (Settings, Left rooms)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Settings, Left rooms)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-forget">
         <source>Forgetting the room</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (a left room&apos;s Forget)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (a left room&apos;s Forget)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-forget-all">
         <source>Forgetting the rooms</source>
-        <extracomment>what was tried, in an error's lead-in (Left rooms, Forget all)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Left rooms, Forget all)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-own-pack">
@@ -5891,12 +5939,12 @@
     </message>
     <message id="rustrx-la-act-live-start">
         <source>Sharing your live location</source>
-        <extracomment>what was tried, in an error&apos;s lead-in: starting a live location share</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in: starting a live location share</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-live-stop">
         <source>Stopping your live location</source>
-        <extracomment>what was tried, in an error&apos;s lead-in: ending a live location share</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in: ending a live location share</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-no-err-live-not-allowed">
@@ -5964,7 +6012,7 @@
     </message>
     <message id="rustrx-la-act-tags">
         <source>Changing tags</source>
-        <extracomment>a room&apos;s own tags (Room settings &gt; Tags) being put on or taken off</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; a room&apos;s own tags (Room settings &gt; Tags) being put on or taken off</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-other-directories">
@@ -6028,22 +6076,22 @@
     </message>
     <message id="rustrx-la-act-remove-other-devices">
         <source>Removing the other devices</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (Devices, Remove all other devices)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Devices, Remove all other devices)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-verify-device">
         <source>Verifying the device</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (a person&apos;s page, a device&apos;s Verify)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (a person&apos;s page, a device&apos;s Verify)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-discard-room-key">
         <source>Making a new room key</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (Room info, New room key)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Room info, New room key)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-own-qr">
         <source>Making your QR code</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (your own QR code)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (your own QR code)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-remove-other-devices">
@@ -6212,12 +6260,12 @@
     </message>
     <message id="rustrx-la-act-block-device">
         <source>Changing the device&apos;s trust</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (a person&apos;s device, Block or Unblock)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (a person&apos;s device, Block or Unblock)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-time-zone">
         <source>Sharing your time zone</source>
-        <extracomment>what was tried, in an error&apos;s lead-in (Settings, Share my time zone)</extracomment>
+        <extracomment>Inserted into rustrx-no-err-lead (&quot;%1 did not work.&quot;), e.g. &quot;Sending did not work.&quot; what was tried, in an error&apos;s lead-in (Settings, Share my time zone)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-their-local-time">
@@ -6680,6 +6728,7 @@
     </message>
     <message id="rustrx-la-hidden-lists-hint">
         <source>Hidden here means out of Rooms, People, Favs and All on this phone. Filtering by the space or tag shows its rooms, invitations always show, and their unread messages still count.</source>
+        <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar&apos;s width depends on it).</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-hidden-lists-row">

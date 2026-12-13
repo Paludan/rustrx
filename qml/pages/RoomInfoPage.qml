@@ -701,6 +701,7 @@ Page {
             TextSwitch {
                 visible: !page.isSpace
                 // Favs, the one name (decision 1, 0.8 audit)
+                //: Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).
                 //% "In Favs"
                 text: qsTrId("rustrx-sw-favourite")
                 checked: info.is_fav === true
