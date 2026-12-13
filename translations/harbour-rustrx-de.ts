@@ -2454,10 +2454,6 @@
             <source>Add to this space</source>
             <translation>Zu diesem Space hinzufügen</translation>
         </message>
-        <message id="rustrx-he-space-add">
-            <source>Add to this space</source>
-            <translation>Zu diesem Space hinzufügen</translation>
-        </message>
         <message id="rustrx-me-space-add">
             <source>Add an existing room</source>
             <translation>Vorhandenen Raum hinzufügen</translation>
@@ -2818,10 +2814,6 @@
             <source>Lift</source>
             <translation>Aufheben</translation>
         </message>
-        <message id="rustrx-bt-members">
-            <source>Members (%n)</source>
-            <translation>Mitglieder (%n)</translation>
-        </message>
         <message id="rustrx-bt-permissions">
             <source>Roles and permissions</source>
             <translation>Rollen und Berechtigungen</translation>
@@ -2945,10 +2937,6 @@
             <source>They are removed and cannot come back until the ban is lifted.</source>
             <translation>Die Person wird entfernt und kann nicht zurückkommen, bis der Bann aufgehoben ist.</translation>
         </message>
-        <message id="rustrx-la-banner-knocks">
-            <source>%n requests to join. Tap to answer.</source>
-            <translation>%n Beitrittsanfragen. Zum Antworten tippen.</translation>
-        </message>
         <message id="rustrx-la-directory">
             <source>Listed in the room directory</source>
             <translation>Im Raumverzeichnis gelistet</translation>
@@ -3000,14 +2988,6 @@
         <message id="rustrx-la-muted-hint">
             <source>They can read, but not write here.</source>
             <translation>Die Person kann lesen, aber hier nicht schreiben.</translation>
-        </message>
-        <message id="rustrx-la-n-files">
-            <source>%n files</source>
-            <translation>%n Dateien</translation>
-        </message>
-        <message id="rustrx-la-n-members">
-            <source>%n members</source>
-            <translation>%n Mitglieder</translation>
         </message>
         <message id="rustrx-la-new-alias">
             <source>Name, like the-room (on %1)</source>
@@ -3114,10 +3094,6 @@
             <source>The admins of your own server get the report, not the room's moderators.</source>
             <translation>Die Admins deines eigenen Servers erhalten die Meldung, nicht die Moderatoren des Raums.</translation>
         </message>
-        <message id="rustrx-la-risk-devices">
-            <source>%n of your other devices are not verified. Anyone holding one could read along.</source>
-            <translation>%n deiner anderen Geräte sind nicht verifiziert. Wer eines davon hat, könnte mitlesen.</translation>
-        </message>
         <message id="rustrx-la-role">
             <source>Role</source>
             <translation>Rolle</translation>
@@ -3150,17 +3126,9 @@
             <source>Version %1</source>
             <translation>Version %1</translation>
         </message>
-        <message id="rustrx-la-space-rooms">
-            <source>%n rooms</source>
-            <translation>%n Räume</translation>
-        </message>
         <message id="rustrx-la-staff-hint">
             <source>A role is given on the person's page: tap a member in the member list.</source>
             <translation>Eine Rolle wird auf der Seite der Person vergeben: tippe in der Mitgliederliste auf ein Mitglied.</translation>
-        </message>
-        <message id="rustrx-la-thread-replies">
-            <source>%n replies</source>
-            <translation>%n Antworten</translation>
         </message>
         <message id="rustrx-la-upgrade-note">
             <source>An upgrade makes a new room with the same name, settings and roles. This room ends and points to the new one: members are asked to follow, bridges and bots must be invited again. It cannot be undone.</source>
@@ -3222,10 +3190,6 @@
             <source>Unpin</source>
             <translation>Nicht mehr anheften</translation>
         </message>
-        <message id="rustrx-no-new-messages">
-            <source>%n new messages</source>
-            <translation>%n neue Nachrichten</translation>
-        </message>
         <message id="rustrx-no-reported">
             <source>Reported to your server's admins</source>
             <translation>An die Admins deines Servers gemeldet</translation>
@@ -3249,10 +3213,6 @@
         <message id="rustrx-re-self-demote">
             <source>Lowering your own role: no one below you can give it back</source>
             <translation>Eigene Rolle wird gesenkt: niemand unter dir kann sie zurückgeben</translation>
-        </message>
-        <message id="rustrx-se-members">
-            <source>%n members</source>
-            <translation>%n Mitglieder</translation>
         </message>
         <message id="rustrx-se-members-banned">
             <source>Banned</source>

@@ -2454,10 +2454,6 @@
         <source>Add to this space</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-he-space-add">
-        <source>Add to this space</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-me-space-add">
         <source>Add an existing room</source>
         <translation type="unfinished"></translation>
@@ -2818,10 +2814,6 @@
         <source>Lift</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-bt-members">
-        <source>Members (%n)</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-bt-permissions">
         <source>Roles and permissions</source>
         <translation type="unfinished"></translation>
@@ -2945,10 +2937,6 @@
         <source>They are removed and cannot come back until the ban is lifted.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-banner-knocks">
-        <source>%n requests to join. Tap to answer.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-la-directory">
         <source>Listed in the room directory</source>
         <translation type="unfinished"></translation>
@@ -2999,14 +2987,6 @@
     </message>
     <message id="rustrx-la-muted-hint">
         <source>They can read, but not write here.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-la-n-files">
-        <source>%n files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-la-n-members">
-        <source>%n members</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-new-alias">
@@ -3114,10 +3094,6 @@
         <source>The admins of your own server get the report, not the room's moderators.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-risk-devices">
-        <source>%n of your other devices are not verified. Anyone holding one could read along.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-la-role">
         <source>Role</source>
         <translation type="unfinished"></translation>
@@ -3150,16 +3126,8 @@
         <source>Version %1</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-space-rooms">
-        <source>%n rooms</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-la-staff-hint">
         <source>A role is given on the person's page: tap a member in the member list.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-la-thread-replies">
-        <source>%n replies</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-upgrade-note">
@@ -3222,10 +3190,6 @@
         <source>Unpin</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-no-new-messages">
-        <source>%n new messages</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-no-reported">
         <source>Reported to your server's admins</source>
         <translation type="unfinished"></translation>
@@ -3248,10 +3212,6 @@
     </message>
     <message id="rustrx-re-self-demote">
         <source>Lowering your own role: no one below you can give it back</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message id="rustrx-se-members">
-        <source>%n members</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-se-members-banned">
