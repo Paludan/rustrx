@@ -41,8 +41,12 @@ impl Core {
         // rooms whose queue stops at a picture or file the server answered
         // with an error, and that echo's transaction id (stuck_media)
         let mut stuck: HashMap<OwnedRoomId, matrix_sdk::ruma::OwnedTransactionId> = Self::stuck_at_start(&client).await;
+        // the files queued anew behind the rest: they do not count as
+        // waiting behind another one (two refused files would else take
+        // turns at the head, an upload each, for ever)
+        let mut parked: std::collections::HashSet<matrix_sdk::ruma::OwnedTransactionId> = Default::default();
         for room_id in stuck.keys().cloned().collect::<Vec<_>>() {
-            if Self::move_failed_media_back(&client, &room_id, &stuck[&room_id]).await {
+            if Self::move_failed_media_back(&client, &room_id, &stuck[&room_id], &mut parked).await {
                 stuck.remove(&room_id);
             }
         }
@@ -91,12 +95,14 @@ impl Core {
                 u = updates.recv() => match u {
                     Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::SentEvent { transaction_id, .. } }) => {
                         told.remove(&room_id);
+                        parked.remove(&transaction_id);
                         if stuck.get(&room_id) == Some(&transaction_id) {
                             stuck.remove(&room_id);
                         }
                     }
                     Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::CancelledLocalEvent { transaction_id } })
                     | Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::RetryEvent { transaction_id } }) => {
+                        parked.remove(&transaction_id);
                         if stuck.get(&room_id) == Some(&transaction_id) {
                             stuck.remove(&room_id);
                         }
@@ -105,7 +111,7 @@ impl Core {
                     // server did not take: that one goes behind it
                     Ok(SendQueueUpdate { room_id, update: RoomSendQueueUpdate::NewLocalEvent(_) }) => {
                         if let Some(txn) = stuck.remove(&room_id) {
-                            if !Self::move_failed_media_back(&client, &room_id, &txn).await {
+                            if !Self::move_failed_media_back(&client, &room_id, &txn, &mut parked).await {
                                 stuck.insert(room_id, txn);
                             }
                         }
@@ -116,7 +122,7 @@ impl Core {
                         {
                             tracing::info!(%room_id, "send queue: a picture or file the server did not take, kept as not sent: {error}");
                             asleep.remove(&room_id);
-                            if !Self::move_failed_media_back(&client, &room_id, &transaction_id).await {
+                            if !Self::move_failed_media_back(&client, &room_id, &transaction_id, &mut parked).await {
                                 stuck.insert(room_id, transaction_id);
                             }
                         }
@@ -175,9 +181,17 @@ impl Core {
     /// behind it, it is queued anew behind the rest (same file, caption,
     /// reply and thread, from the SDK's own copy), so the rest goes out; it
     /// is tried once more after them, and then shows as not sent again,
-    /// with its Send again and Discard. True when it was moved back (or is
-    /// gone); false when nothing waits behind it, or it could not be read.
-    async fn move_failed_media_back(client: &Client, room_id: &RoomId, txn: &matrix_sdk::ruma::TransactionId) -> bool {
+    /// with its Send again and Discard. Another file moved back this way
+    /// does not count as waiting (two refused files took turns at the
+    /// head, an upload each, without end). True when it was moved back (or
+    /// is gone); false when nothing new waits behind it, or it could not be
+    /// read.
+    async fn move_failed_media_back(
+        client: &Client,
+        room_id: &RoomId,
+        txn: &matrix_sdk::ruma::TransactionId,
+        parked: &mut std::collections::HashSet<matrix_sdk::ruma::OwnedTransactionId>,
+    ) -> bool {
         use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
         let Some(room) = client.get_room(room_id) else { return true };
         let echoes = match client.send_queue().local_echoes().await {
@@ -189,7 +203,8 @@ impl Core {
         };
         let list = echoes.get(room_id).map(Vec::as_slice).unwrap_or_default();
         let Some(echo) = list.iter().find(|e| e.transaction_id == *txn) else { return true };
-        if list.len() < 2 {
+        // only for something new waiting: not for another file moved back
+        if !list.iter().any(|e| e.transaction_id != *txn && !parked.contains(&e.transaction_id)) {
             return false;
         }
         let LocalEchoContent::Event { serialized_event, send_handle, .. } = &echo.content else { return true };
@@ -231,8 +246,12 @@ impl Core {
         config.caption = again.caption;
         config.extra_content = Some(again.extra);
         let queue = room.send_queue();
+        parked.remove(txn);
         match queue.send_attachment(again.filename, again.mime, data, config).await {
-            Ok(_) => tracing::info!(%room_id, "send queue: the file not taken goes behind the rest"),
+            Ok(handle) => {
+                parked.insert(handle.transaction_id().to_owned());
+                tracing::info!(%room_id, "send queue: the file not taken goes behind the rest");
+            }
             Err(e) => tracing::warn!(%room_id, "send queue: the file not taken could not be queued again: {e}"),
         }
         queue.set_enabled(true);

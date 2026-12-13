@@ -671,16 +671,19 @@ mod tests {
     /// gives one joined room without encryption, an upload is refused as
     /// tchncs.de refused a file of 35 bytes (500, "Body too small or not
     /// provided"), a message send is taken; each sent body is noted.
-    async fn refusing_server() -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
+    async fn refusing_server() -> (String, std::sync::Arc<Mutex<Vec<String>>>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let sent: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
         let noted = sent.clone();
+        let uploads: std::sync::Arc<std::sync::atomic::AtomicUsize> = Default::default();
+        let counted = uploads.clone();
         tokio::spawn(async move {
             loop {
                 let Ok((mut sock, _)) = listener.accept().await else { break };
                 let noted = noted.clone();
+                let counted = counted.clone();
                 tokio::spawn(async move {
                     let mut buf = Vec::new();
                     let mut chunk = [0u8; 4096];
@@ -723,6 +726,7 @@ mod tests {
                     } else if path.contains("/media/config") || path.contains("/media/v3/config") {
                         ("200 OK", json!({"m.upload.size": 50_000_000}))
                     } else if path.contains("/upload") && !path.contains("/keys/") {
+                        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         ("500 Internal Server Error", json!({"errcode": "M_UNKNOWN", "error": "Body too small or not provided"}))
                     } else if path.contains("/send/") {
                         noted.lock().unwrap().push(String::from_utf8_lossy(&buf[head_end..]).to_string());
@@ -739,7 +743,22 @@ mod tests {
                 });
             }
         });
-        (url, sent)
+        (url, sent, uploads)
+    }
+
+    /// A logged-in client of the refusing server, in its one joined room.
+    async fn refused_room(url: &str) -> (matrix_sdk::Client, matrix_sdk::Room) {
+        use matrix_sdk::authentication::matrix::MatrixSession;
+        use matrix_sdk::{SessionMeta, SessionTokens};
+        let client = matrix_sdk::Client::builder().homeserver_url(url).build().await.unwrap();
+        let session = MatrixSession {
+            meta: SessionMeta { user_id: "@me:x".try_into().unwrap(), device_id: "DEV".into() },
+            tokens: SessionTokens { access_token: "t".to_owned(), refresh_token: None },
+        };
+        client.restore_session(session).await.unwrap();
+        client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
+        let room = client.get_room(matrix_sdk::ruma::room_id!("!r:x")).expect("joined");
+        (client, room)
     }
 
     /// A file the server refuses holds back nothing sent after it: the
@@ -750,22 +769,13 @@ mod tests {
     /// 0.9.3 queue, re-enabled every 30 s): the text never goes.
     #[test]
     fn a_refused_file_holds_back_nothing() {
-        use matrix_sdk::authentication::matrix::MatrixSession;
         use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
         use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
-        use matrix_sdk::{SessionMeta, SessionTokens};
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let (core, _) = test_core_on(&rt);
         rt.block_on(async {
-            let (url, sent) = refusing_server().await;
-            let client = matrix_sdk::Client::builder().homeserver_url(&url).build().await.unwrap();
-            let session = MatrixSession {
-                meta: SessionMeta { user_id: "@me:x".try_into().unwrap(), device_id: "DEV".into() },
-                tokens: SessionTokens { access_token: "t".to_owned(), refresh_token: None },
-            };
-            client.restore_session(session).await.unwrap();
-            client.sync_once(matrix_sdk::config::SyncSettings::default()).await.unwrap();
-            let room = client.get_room(matrix_sdk::ruma::room_id!("!r:x")).expect("joined");
+            let (url, sent, _) = refusing_server().await;
+            let (client, room) = refused_room(&url).await;
             let mut updates = room.send_queue().subscribe().await.unwrap().1;
             tokio::spawn(core.send_queue_watch(client.clone()));
             room.send_queue()
@@ -796,6 +806,72 @@ mod tests {
             let content = crate::serialize::raw_value(serialized_event.raw().0);
             assert_eq!(content["msgtype"], "m.file");
             assert_eq!(content["body"], "tiny.txt");
+        });
+    }
+
+    /// Two refused files take no turns at the head: each is moved behind
+    /// what waits once, and a file moved back does not count as waiting,
+    /// so the uploads stop with both shown as not sent (the picture with
+    /// its thumbnail); a text sent then still goes out.
+    /// Planted-bug: move_failed_media_back moving whenever another echo
+    /// is there (the two files swapped places, an upload each, for ever).
+    #[test]
+    fn two_refused_files_take_no_turns() {
+        use matrix_sdk::attachment::{AttachmentConfig, Thumbnail};
+        use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+        use matrix_sdk::send_queue::{LocalEchoContent, RoomSendQueueUpdate};
+        use std::sync::atomic::Ordering;
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let (core, _) = test_core_on(&rt);
+        rt.block_on(async {
+            let (url, sent, uploads) = refusing_server().await;
+            let (client, room) = refused_room(&url).await;
+            let mut updates = room.send_queue().subscribe().await.unwrap().1;
+            tokio::spawn(core.send_queue_watch(client.clone()));
+            let mut picture = AttachmentConfig::new();
+            picture.thumbnail = Some(Thumbnail {
+                data: b"a thumbnail".to_vec(),
+                content_type: mime::IMAGE_JPEG,
+                height: 1u32.into(),
+                width: 1u32.into(),
+                size: 11u32.into(),
+            });
+            room.send_queue().send_attachment("p.png", mime::IMAGE_PNG, b"a picture".to_vec(), picture).await.unwrap();
+            room.send_queue()
+                .send_attachment("tiny.txt", mime::TEXT_PLAIN, b"a small file".to_vec(), AttachmentConfig::new())
+                .await
+                .unwrap();
+            // both tried and refused; then no more uploads
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            let settled = uploads.load(Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_secs(6)).await;
+            assert_eq!(uploads.load(Ordering::SeqCst), settled, "the files kept taking turns");
+            assert!(settled > 0);
+            let echoes = client.send_queue().local_echoes().await.unwrap();
+            let left = echoes.get(room.room_id()).expect("the files' echoes");
+            assert_eq!(left.len(), 2);
+            let contents: Vec<Value> = left
+                .iter()
+                .map(|e| match &e.content {
+                    LocalEchoContent::Event { serialized_event, .. } => crate::serialize::raw_value(serialized_event.raw().0),
+                    _ => panic!("not an event"),
+                })
+                .collect();
+            let shown = contents.iter().find(|c| c["msgtype"] == "m.image").expect("the picture");
+            assert!(shown["info"]["thumbnail_url"].as_str().is_some_and(|u| u.starts_with("mxc://send-queue.localhost/")), "{shown}");
+            assert!(contents.iter().any(|c| c["msgtype"] == "m.file"));
+            // a text now still goes out
+            room.send_queue().send(RoomMessageEventContent::text_plain("after both").into()).await.unwrap();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                match tokio::time::timeout_at(deadline, updates.recv()).await {
+                    Ok(Ok(RoomSendQueueUpdate::SentEvent { .. })) => break,
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => panic!("updates: {e}"),
+                    Err(_) => panic!("the text after both files was not sent"),
+                }
+            }
+            assert!(sent.lock().unwrap().iter().any(|b| b.contains("after both")));
         });
     }
 
