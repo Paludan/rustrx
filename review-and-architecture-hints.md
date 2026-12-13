@@ -103,7 +103,18 @@ Rustrx ships in English only until a native reader has checked a
 translation. No machine- or LLM-drafted `.ts` translation ships unread
 (the author's rule, the same as for AsteroidOS). New texts go into
 `translations/harbour-rustrx.ts` as source strings with
-`type="unfinished"`.
+`type="unfinished"`. `translations/harbour-rustrx-de.ts` is German, read
+by the author (0.9.4).
+
+Both files are kept by hand, one entry per id. A text with `%n` is
+called as `qsTrId(id, count)` and is `numerus="yes"` in both files with
+two forms; the English file carries the English singular and plural
+too, because the default `.qm` is built from it and an empty form would
+read "1 members". The `//:` note of every `rustrx-la-act-*` text says it
+is the `%1` of `rustrx-no-err-lead`, and every text with "Favs" says it
+is a name to keep untranslated; each `.ts` carries the note of the code
+as its `<extracomment>`. `tests/test_translations.py` checks all of it,
+and one English text per id.
 
 ## Timing markers
 
