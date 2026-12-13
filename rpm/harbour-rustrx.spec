@@ -25,6 +25,9 @@ Requires:   gstreamer1.0-tools
 Requires:   nemo-qml-plugin-configuration-qt5
 # Nemo.Policy: the volume keys silence a ring (VoipPage), as in the phone app
 Requires:   nemo-qml-plugin-policy-qt5
+# the background stand-in and the push-woken process run without a window
+# (QT_QPA_PLATFORM=minimal, src/main.cpp): not on every image (shrike, 12-13)
+Requires:   qt5-plugin-platform-minimal
 # the inbox's bell (qml/components/inbox-bell.svg)
 Requires:   qt5-qtsvg-plugin-imageformat-svg
 Requires:   sailfish-components-webview-qt5
