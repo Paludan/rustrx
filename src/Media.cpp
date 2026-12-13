@@ -733,10 +733,21 @@ void Media::sendVoice(const QString &roomId, const QString &path, qint64 duratio
 
 void Media::getMedia(const QString &roomId, const QString &eventId, bool thumb, int index)
 {
+    // a message still on its way has no event id yet: nothing to fetch
+    // ("leading sigil is incorrect or missing" from the core otherwise)
+    if (!isEventId(eventId)) {
+        qWarning() << "media: no event id yet, nothing fetched";
+        return;
+    }
     QVariantMap cmd{{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", thumb}};
     if (index >= 0)
         cmd.insert("index", index);
     emit command(cmd);
+}
+
+bool Media::isEventId(const QString &eventId)
+{
+    return eventId.startsWith(QLatin1Char('$'));
 }
 
 QString Media::stagingRoot()
@@ -746,6 +757,10 @@ QString Media::stagingRoot()
 
 void Media::exportMedia(const QString &roomId, const QString &eventId, int index)
 {
+    if (!isEventId(eventId)) {
+        qWarning() << "media: no event id yet, nothing saved";
+        return;
+    }
     // a folder of its own: two saves of one name never meet there
     const QString dir = ShareCopy::freshDir(stagingRoot());
     if (dir.isEmpty()) {

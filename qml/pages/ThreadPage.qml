@@ -54,6 +54,7 @@ Page {
     // may be gone (MessageActionsPage; the row's own Save shows its spinner)
     function messageAction(key, info) {
         if (key === "save") {
+            if (!info.eventId) return
             savingId = info.eventId
             rustrx.exportMedia(info.roomId, info.eventId)
             return

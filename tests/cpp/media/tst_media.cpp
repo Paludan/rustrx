@@ -126,6 +126,31 @@ private slots:
         QVERIFY(!OutgoingGate::unclean(2, "video/mp4", true));
         QVERIFY(!OutgoingGate::unclean(2, "application/pdf", true));
     }
+
+    // a file still on its way has no event id: a tap or Save on it asks
+    // the core for nothing ("leading sigil is incorrect or missing", 0.9.4)
+    // Planted-bug: getMedia/exportMedia without the isEventId guard.
+    void noFetchWithoutEventId()
+    {
+        QSettings settings(m_tmp.path() + "/settings.ini", QSettings::IniFormat);
+        Media media(&settings);
+        QList<QVariantMap> sent;
+        QStringList errors;
+        connect(&media, &Media::command, [&sent](const QVariantMap &c) { sent << c; });
+        connect(&media, &Media::errorOccurred, [&errors](const QString &cmd, const QString &) { errors << cmd; });
+        for (const QString &id : { QString(), QStringLiteral("7dae8dc0a8974dc8bb2928fdc89792a8") }) {
+            media.getMedia("!room:x", id, false);
+            media.getMedia("!room:x", id, true, 0);
+            media.exportMedia("!room:x", id);
+        }
+        QCOMPARE(sent.size(), 0);
+        QCOMPARE(errors.size(), 0);
+        media.getMedia("!room:x", "$event", false);
+        media.exportMedia("!room:x", "$event");
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent.at(0).value("event_id").toString(), QStringLiteral("$event"));
+        QCOMPARE(sent.at(1).value("cmd").toString(), QStringLiteral("get_media"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMedia)

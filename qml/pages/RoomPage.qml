@@ -375,7 +375,7 @@ Page {
             showComposer()
         } else if (key === "edit") {
             startEdit(info.eventId, info.editText !== undefined ? info.editText : info.body, info.editShown || "")
-        } else if (key === "save") {
+        } else if (key === "save" && info.eventId) {
             savingId = info.eventId
             rustrx.exportMedia(info.roomId, info.eventId)
         }

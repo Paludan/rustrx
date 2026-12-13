@@ -278,7 +278,8 @@ ListItem {
                 quote: canAct && !failed && body.length > 0 && (msgType === "text" || msgType === "emote" || msgType === "notice") ? 1 : 0,
                 // a picture's or file's caption or name too
                 copy: body.length > 0 ? 1 : 0,
-                save: (isMedia || isFile) && !failed ? 1 : 0,
+                // (a file still on its way has no event to save from yet)
+                save: (isMedia || isFile) && sent ? 1 : 0,
                 select: sent && !inThread ? 1 : 0,
                 // several at once (SelectPage, the room's timeline)
                 selectmany: !inThread && selectable() ? 1 : 0,
@@ -486,12 +487,16 @@ ListItem {
 
     // other apps cannot read this app's data folder: a copy goes to the
     // folder for its kind (Pictures, Videos, Music, Documents, Downloads)
+    // (a file still on its way has no event to fetch it by: nothing yet;
+    // its id was asked for and "leading sigil is incorrect" came back)
     function openMedia() {
+        if (!eventId.length) return
         exporting = true
         exportOpens = true
         rustrx.exportMedia(roomId, model.event_id)
     }
     function saveMedia() {
+        if (!eventId.length) return
         exporting = true
         exportOpens = false
         rustrx.exportMedia(roomId, model.event_id)
@@ -1484,7 +1489,8 @@ ListItem {
                                           : msgType !== "video" && model.media_path && model.media_path.length
                                             ? rustrx.picture(model.media_path) : ""
                                     onStatusChanged: {
-                                        if (status !== Image.Error || thumbFailed || msgType === "video") return
+                                        // (a picture still on its way has no event to fetch by)
+                                        if (status !== Image.Error || thumbFailed || msgType === "video" || !eventId.length) return
                                         if (!(model.thumb_path && model.thumb_path.length)) return
                                         thumbFailed = true
                                         if (!(model.media_path && model.media_path.length) && !msg.largeWaits) rustrx.getMedia(roomId, eventId, false)

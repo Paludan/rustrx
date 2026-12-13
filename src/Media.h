@@ -104,6 +104,9 @@ public:
     void exportMedia(const QString &roomId, const QString &eventId, int index = -1);
     // where saved files wait to be placed (the cache's kSaveStagingDir)
     static QString stagingRoot();
+    // an event's id ("$..."): a message still on its way has none yet (its
+    // row's id is empty, or a transaction id), and nothing is fetched for it
+    static bool isEventId(const QString &eventId);
     // the core's `media` event of an export: the staged file placed
     void exported(const QString &eventId, const QString &path, bool voice);
     // the core's `auto_saved` (account's core): placed where OpenCheck
