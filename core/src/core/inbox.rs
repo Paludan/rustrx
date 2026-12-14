@@ -46,6 +46,9 @@ pub(crate) struct Mention {
     pub(crate) ts: u64,
     #[serde(default)]
     pub(crate) preview: String,
+    /// what the app says in place of the preview (serialize::Preview)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) preview_kind: Option<String>,
 }
 
 /// The room's mentions after a walk: `prev` as kept, `walked` the ones the
@@ -179,7 +182,7 @@ mod tests {
     use matrix_sdk::ruma::{room_id, user_id};
 
     fn m(n: u64) -> Mention {
-        Mention { event_id: format!("$m{n}"), sender: "@a:x".into(), name: String::new(), ts: n, preview: format!("hi {n}") }
+        Mention { event_id: format!("$m{n}"), sender: "@a:x".into(), name: String::new(), ts: n, preview: format!("hi {n}"), preview_kind: None }
     }
     fn ids(v: &[Mention]) -> Vec<String> {
         v.iter().map(|m| m.event_id.clone()).collect()

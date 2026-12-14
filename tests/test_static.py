@@ -807,8 +807,8 @@ def test_room_pages_back_by_itself_only_a_few_times():
     by Tunables. Every page goes through one of those three places, so none
     can run on until the room's beginning by itself (audit C1).
     Planted-bugs: drop the autoPageMax check; reset autoPages per page
-    instead of on movementStarted; a fifth paginate_back sender; the room
-    search paging on without its searchMaxPages check."""
+    instead of on movementStarted; a fourth paginate_back sender (the room
+    search's own paging went in 0.9.4: its date run is the core's)."""
     page = read("qml/pages/RoomPage.qml")
     gate = _qml_function(page, "maybePaginate")
     idle = gate[gate.index("if (!list.moving)"):]
@@ -820,16 +820,12 @@ def test_room_pages_back_by_itself_only_a_few_times():
     assert len(resets) == 2 and any("onMovementStarted" in r for r in resets), resets
     assert "jumpPages >= Tunables.jumpMaxPages" in _qml_function(page, "tryJump")
     assert "seekPages < Tunables.readSeekPages" in _qml_function(page, "position")
-    # the only senders: pageSoon (every maybePaginate), the seek, a jump,
-    # and the room search's pages, which that page caps
+    # the only senders: pageSoon (every maybePaginate), the seek, a jump
     senders = [m.start() for m in re.finditer(r'cmd: "paginate_back"', page)]
     places = [page.index("id: pageSoon"), page.index(_qml_function(page, "position")),
-              page.index(_qml_function(page, "tryJump")), page.index(_qml_function(page, "searchOlder"))]
-    assert len(senders) == 4 and all(any(p <= s < p + 1500 for p in places) for s in senders)
-    search = read("qml/pages/RoomSearchPage.qml")
-    paged = search[search.index("onPaginated:"):][:400]
-    assert "pagesDone >= Tunables.searchMaxPages" in paged and "++page.pagesDone" in paged
-    assert re.search(r"readonly property int searchMaxPages: [1-9][0-9]?\b", read("qml/singletons/Tunables.qml"))
+              page.index(_qml_function(page, "tryJump"))]
+    assert len(senders) == 3 and all(any(p <= s < p + 1500 for p in places) for s in senders)
+    assert "paginate_back" not in read("qml/pages/RoomSearchPage.qml")
     assert "moreLater" in page and "page.maybePaginate(true)" in page[page.index("id: moreLater"):][:200]
 
 def _signals(header):

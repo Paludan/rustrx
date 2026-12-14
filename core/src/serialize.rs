@@ -173,15 +173,15 @@ pub(crate) async fn direct_call_room(room: &Room) -> bool {
     room.is_direct().await.unwrap_or(false) && room.joined_members_count() <= 2
 }
 
-pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<String>, Option<String>, Option<OwnedMxcUri>) {
+pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Option<String>, Option<OwnedMxcUri>) {
     let value = room.latest_event();
     let (text, sender) = match &value {
         LatestEventValue::None => return (None, None, None),
-        LatestEventValue::RemoteInvite { .. } => (Some("Invitation".to_owned()), None),
+        LatestEventValue::RemoteInvite { .. } => (Some(Preview::kind("Invitation", "invitation")), None),
         LatestEventValue::Remote(ev) => match ev.raw().deserialize() {
             // a membership change says whose: "Anna joined", no sender in front
             Ok(AnySyncTimelineEvent::State(matrix_sdk::ruma::events::AnySyncStateEvent::RoomMember(m))) => {
-                return (Some(membership_preview(room, &m).await), None, None);
+                return (Some(Preview::text(membership_preview(room, &m).await)), None, None);
             }
             Ok(event) => (event_preview(&event), ev.sender()),
             Err(_) => (None, None),
@@ -237,37 +237,62 @@ async fn membership_preview(room: &Room, event: &matrix_sdk::ruma::events::room:
     format!("{name} {what}")
 }
 
-fn event_preview(event: &AnySyncTimelineEvent) -> Option<String> {
+fn event_preview(event: &AnySyncTimelineEvent) -> Option<Preview> {
     use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent as M, AnySyncStateEvent as S, SyncMessageLikeEvent};
     Some(match event {
         AnySyncTimelineEvent::MessageLike(M::RoomMessage(SyncMessageLikeEvent::Original(e))) => {
             message_preview(&e.content.msgtype)
         }
-        AnySyncTimelineEvent::MessageLike(M::RoomEncrypted(_)) => "Encrypted message".to_owned(),
-        AnySyncTimelineEvent::MessageLike(M::Sticker(_)) => "Sticker".to_owned(),
-        AnySyncTimelineEvent::MessageLike(M::CallInvite(_)) => "Call".to_owned(),
-        AnySyncTimelineEvent::MessageLike(M::PollStart(_)) => "Poll".to_owned(),
+        AnySyncTimelineEvent::MessageLike(M::RoomEncrypted(_)) => Preview::kind("Encrypted message", "encrypted"),
+        AnySyncTimelineEvent::MessageLike(M::Sticker(_)) => Preview::kind("Sticker", "sticker"),
+        AnySyncTimelineEvent::MessageLike(M::CallInvite(_)) => Preview::kind("Call", "call"),
+        AnySyncTimelineEvent::MessageLike(M::PollStart(_)) => Preview::kind("Poll", "poll"),
         // a live location share: its start, stop and positions, never the place
-        AnySyncTimelineEvent::MessageLike(M::Beacon(_)) | AnySyncTimelineEvent::State(S::BeaconInfo(_)) => "Live location".to_owned(),
-        AnySyncTimelineEvent::State(S::RoomMember(_)) => "Membership changed".to_owned(),
-        AnySyncTimelineEvent::State(S::RoomTopic(_)) => "Topic changed".to_owned(),
-        AnySyncTimelineEvent::State(S::RoomName(_)) => "Room renamed".to_owned(),
-        AnySyncTimelineEvent::State(S::RoomAvatar(_)) => "Picture changed".to_owned(),
+        AnySyncTimelineEvent::MessageLike(M::Beacon(_)) | AnySyncTimelineEvent::State(S::BeaconInfo(_)) => {
+            Preview::kind("Live location", "live_location")
+        }
+        AnySyncTimelineEvent::State(S::RoomMember(_)) => Preview::kind("Membership changed", "membership"),
+        AnySyncTimelineEvent::State(S::RoomTopic(_)) => Preview::kind("Topic changed", "topic"),
+        AnySyncTimelineEvent::State(S::RoomName(_)) => Preview::kind("Room renamed", "room_name"),
+        AnySyncTimelineEvent::State(S::RoomAvatar(_)) => Preview::kind("Picture changed", "room_avatar"),
         _ => return None,
     })
 }
 
 /// A message's text as the room list previews it (decrypted already), ""
 /// for anything that is not a message.
-pub(crate) fn raw_message_preview(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> String {
+pub(crate) fn raw_message_preview(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> Preview {
     use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent as M, SyncMessageLikeEvent};
     match raw.deserialize() {
         Ok(AnySyncTimelineEvent::MessageLike(M::RoomMessage(SyncMessageLikeEvent::Original(e)))) => message_preview(&e.content.msgtype),
-        _ => String::new(),
+        _ => Preview::text(String::new()),
     }
 }
 
-fn message_preview(msg: &MessageType) -> String {
+/// What the room list, the inbox and a notification say for a voice
+/// message, the English fallback of the kind "voice".
+pub(crate) const VOICE_MESSAGE: &str = "Voice message";
+
+/// A preview line: its text, and for what is not text (a photo, a call, a
+/// topic changed) its kind, which the app shows in the phone's language
+/// in place of the text (src/PreviewKinds.h; 0.9.4, the author's V1). The
+/// text is then the English word, or for a file its name ("File: %1").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Preview {
+    pub(crate) text: String,
+    pub(crate) kind: Option<&'static str>,
+}
+
+impl Preview {
+    pub(crate) fn text(text: String) -> Self {
+        Preview { text, kind: None }
+    }
+    pub(crate) fn kind(text: &str, kind: &'static str) -> Self {
+        Preview { text: text.to_owned(), kind: Some(kind) }
+    }
+}
+
+fn message_preview(msg: &MessageType) -> Preview {
     // the text, line breaks kept, up to PREVIEW_CHARS characters: the list shows as
     // many lines as the user set (1 to 3) and fades the last
     let lines = |s: &str| {
@@ -278,16 +303,19 @@ fn message_preview(msg: &MessageType) -> String {
         }
     };
     match msg {
-        MessageType::Text(t) => lines(&t.body),
-        MessageType::Notice(t) => lines(&t.body),
-        MessageType::Emote(t) => format!("* {}", lines(&t.body)),
-        MessageType::Image(_) => "Photo".to_owned(),
-        MessageType::Video(_) => "Video".to_owned(),
-        MessageType::Gallery(g) if gallery_drawn(g) => "Photos".to_owned(),
-        MessageType::Audio(_) => "Audio".to_owned(),
-        MessageType::File(f) => format!("File: {}", f.filename.as_deref().unwrap_or(&f.body)),
-        MessageType::Location(_) => "Location".to_owned(),
-        other => lines(other.body()),
+        MessageType::Text(t) => Preview::text(lines(&t.body)),
+        MessageType::Notice(t) => Preview::text(lines(&t.body)),
+        MessageType::Emote(t) => Preview::text(format!("* {}", lines(&t.body))),
+        MessageType::Image(_) => Preview::kind("Photo", "photo"),
+        MessageType::Video(_) => Preview::kind("Video", "video"),
+        MessageType::Gallery(g) if gallery_drawn(g) => Preview::kind("Photos", "photos"),
+        // a voice message by its kind, not its file name (0.9.4, F44)
+        MessageType::Audio(a) if a.voice.is_some() => Preview::kind(VOICE_MESSAGE, "voice"),
+        MessageType::Audio(_) => Preview::kind("Audio", "audio"),
+        // the file's name; the app puts it into "File: %1"
+        MessageType::File(f) => Preview::kind(f.filename.as_deref().unwrap_or(&f.body), "file"),
+        MessageType::Location(_) => Preview::kind("Location", "location"),
+        other => Preview::text(lines(other.body())),
     }
 }
 
@@ -419,7 +447,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()),
         "room_id": room.room_id().as_str(),
         "name": name,
-        "preview": preview,
+        "preview": preview.as_ref().map(|p| p.text.as_str()),
+        // what the app says in place of the text, in the phone's language
+        "preview_kind": preview.as_ref().and_then(|p| p.kind),
         "preview_sender": preview_sender,
         "preview_sender_avatar": sender_avatar.map(|f| f.to_string_lossy().into_owned()),
         "topic": room.topic(),
@@ -749,6 +779,17 @@ pub(crate) fn raw_blurhash(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEve
     c.new_content.as_deref().and_then(from).or_else(|| from(&c)).filter(|b| blurhash_ok(b))
 }
 
+/// Whether a thread message's reply is only the fallback for clients
+/// without threads (MSC3440: `is_falling_back` true): the room's timeline
+/// then shows it as a thread reply without a quote (0.9.4, the author's
+/// yes to F17). The SDK drops it itself in a thread's own timeline only.
+/// A real reply inside a thread (the flag false or absent) keeps its quote.
+pub(crate) fn raw_thread_fallback(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> bool {
+    let Ok(Some(c)) = raw.get_field::<Value>("content") else { return false };
+    let r = &c["m.relates_to"];
+    r["rel_type"].as_str() == Some("m.thread") && r["is_falling_back"] == Value::Bool(true)
+}
+
 /// MSC4193's mark on a picture or video, under the name Cinny sends.
 pub(crate) const SPOILER_KEY: &str = "page.codeberg.everypizza.msc4193.spoiler";
 
@@ -982,6 +1023,10 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                         }
                         if let Some(msg) = ev.content.as_message() {
                             put(&mut r, "body", msg.body());
+                            // a voice message: the quote says so, not its file name (F44)
+                            if matches!(msg.msgtype(), MessageType::Audio(a) if a.voice.is_some()) {
+                                put(&mut r, "voice", true);
+                            }
                             // the formatting too: custom emoji show in the quote
                             let formatted = match msg.msgtype() {
                                 MessageType::Text(t) => t.formatted.as_ref(),
@@ -1197,6 +1242,11 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 _ => (None, false),
             };
             content_json(&mut o, e.content(), e.reactions(), own, sender);
+            // a thread reply's fallback quote: the event's own relation (an
+            // edit's JSON carries m.replace); a local echo has none and keeps it
+            if o.contains_key("thread_root") && e.original_json().is_some_and(raw_thread_fallback) {
+                o.remove("reply_to");
+            }
             // a picture's or video's blurhash under the newer name
             if !o.contains_key("blurhash") && matches!(o.get("type").and_then(Value::as_str), Some("image" | "video")) {
                 if let Some(b) = e.latest_json().and_then(raw_blurhash) {
@@ -1581,6 +1631,22 @@ mod tests {
         }
     }
 
+    /// A thread message's reply drawn only when it is a real one: the
+    /// fallback (is_falling_back true) is not, a reply inside a thread
+    /// without the flag or with it false is, a plain reply is no thread's.
+    /// Planted-bugs: read the flag as "present" (false counted); drop every
+    /// reply of a thread message; ignore the rel_type.
+    #[test]
+    fn thread_fallback_reply_only() {
+        let m = |rel: Value| raw_thread_fallback(&raw_event(json!({"msgtype": "m.text", "body": "x", "m.relates_to": rel})));
+        assert!(m(json!({"rel_type": "m.thread", "event_id": "$root", "is_falling_back": true, "m.in_reply_to": {"event_id": "$last"}})));
+        assert!(!m(json!({"rel_type": "m.thread", "event_id": "$root", "is_falling_back": false, "m.in_reply_to": {"event_id": "$other"}})));
+        assert!(!m(json!({"rel_type": "m.thread", "event_id": "$root", "m.in_reply_to": {"event_id": "$other"}})));
+        assert!(!m(json!({"is_falling_back": true, "m.in_reply_to": {"event_id": "$other"}})));
+        assert!(!m(json!({"rel_type": "m.thread", "event_id": "$root", "is_falling_back": "true"})));
+        assert!(!raw_thread_fallback(&raw_event(json!({"msgtype": "m.text", "body": "x"}))));
+    }
+
     /// MSC4193's mark, as Cinny sends it and as the spec names it, also in
     /// an edit's new content; anything else is no spoiler.
     /// Planted-bugs: compare the key with any truthy value ("false" and
@@ -1817,21 +1883,26 @@ mod tests {
     /// emotes.
     #[test]
     fn message_previews() {
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": "  hi\nthere \n"}))), "hi\nthere");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.notice", "body": "bot says"}))), "bot says");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.emote", "body": " waves "}))), "* waves");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.image", "body": "a.png", "url": "mxc://s/i"}))), "Photo");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.video", "body": "v", "url": "mxc://s/v"}))), "Video");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.audio", "body": "a", "url": "mxc://s/a"}))), "Audio");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.location", "body": "here", "geo_uri": "geo:1,2"}))), "Location");
-        assert_eq!(
-            message_preview(&msg(json!({"msgtype": "m.file", "body": "see this", "filename": "r.pdf", "url": "mxc://s/f"}))),
-            "File: r.pdf"
-        );
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.file", "body": "r.pdf", "url": "mxc://s/f"}))), "File: r.pdf");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "org.example.custom", "body": " own kind "}))), "own kind");
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": ""}))), "");
+        let p = |v: Value| { let m = message_preview(&msg(v)); (m.text, m.kind) };
+        let text = |t: &str| (t.to_owned(), None);
+        let kind = |t: &str, k: &'static str| (t.to_owned(), Some(k));
+        assert_eq!(p(json!({"msgtype": "m.text", "body": "  hi\nthere \n"})), text("hi\nthere"));
+        assert_eq!(p(json!({"msgtype": "m.notice", "body": "bot says"})), text("bot says"));
+        assert_eq!(p(json!({"msgtype": "m.emote", "body": " waves "})), text("* waves"));
+        assert_eq!(p(json!({"msgtype": "m.image", "body": "a.png", "url": "mxc://s/i"})), kind("Photo", "photo"));
+        assert_eq!(p(json!({"msgtype": "m.video", "body": "v", "url": "mxc://s/v"})), kind("Video", "video"));
+        assert_eq!(p(json!({"msgtype": "m.audio", "body": "a", "url": "mxc://s/a"})), kind("Audio", "audio"));
+        // a voice message (MSC3245) by its kind, not its file name
+        assert_eq!(p(json!({"msgtype": "m.audio", "body": "voice-1.ogg", "url": "mxc://s/a", "org.matrix.msc3245.voice": {}})),
+                   kind("Voice message", "voice"));
+        assert_eq!(p(json!({"msgtype": "m.location", "body": "here", "geo_uri": "geo:1,2"})), kind("Location", "location"));
+        // a file: its name, which the app puts into "File: %1"
+        assert_eq!(p(json!({"msgtype": "m.file", "body": "see this", "filename": "r.pdf", "url": "mxc://s/f"})), kind("r.pdf", "file"));
+        assert_eq!(p(json!({"msgtype": "m.file", "body": "r.pdf", "url": "mxc://s/f"})), kind("r.pdf", "file"));
+        assert_eq!(p(json!({"msgtype": "org.example.custom", "body": " own kind "})), text("own kind"));
+        assert_eq!(p(json!({"msgtype": "m.text", "body": ""})), text(""));
     }
+
 
     /// Long texts are cut at PREVIEW_CHARS characters, on a character
     /// boundary (multi-byte text must not panic or lose a character).
@@ -1839,14 +1910,14 @@ mod tests {
     #[test]
     fn long_previews_are_cut_at_characters() {
         let long: String = "ä😀".repeat(PREVIEW_CHARS);
-        let got = message_preview(&msg(json!({"msgtype": "m.text", "body": long})));
+        let got = message_preview(&msg(json!({"msgtype": "m.text", "body": long}))).text;
         assert_eq!(got.chars().count(), PREVIEW_CHARS);
         assert!(long.starts_with(&got));
         let exact = "x".repeat(PREVIEW_CHARS);
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": exact.clone()}))), exact);
+        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": exact.clone()}))).text, exact);
         // the cut comes after the trim: leading blanks do not eat the budget
         let padded = format!("{}{}", " ".repeat(50), exact);
-        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": padded}))), exact);
+        assert_eq!(message_preview(&msg(json!({"msgtype": "m.text", "body": padded}))).text, exact);
     }
 
     fn event(v: Value) -> AnySyncTimelineEvent {
@@ -1897,7 +1968,7 @@ mod tests {
         assert_eq!(items[0]["filename"], json!("a.jpg"));
         assert_eq!(items[1]["type"], json!("video"));
         assert_eq!(items[1]["duration"], json!(2000));
-        assert_eq!(message_preview(&g), "Photos");
+        assert_eq!(message_preview(&g), Preview::kind("Photos", "photos"));
         // each item fetched as itself; none past the end
         assert!(matches!(gallery_item(&g, 1), Some(MessageType::Video(_))));
         assert!(gallery_item(&g, 2).is_none());
@@ -1968,25 +2039,26 @@ mod tests {
             event(e)
         };
         let text = base("m.room.message", json!({"msgtype": "m.text", "body": "hello"}), false);
-        assert_eq!(event_preview(&text).as_deref(), Some("hello"));
+        let shown = |e: &AnySyncTimelineEvent| event_preview(e).map(|p| (p.text, p.kind));
+        assert_eq!(shown(&text), Some(("hello".to_owned(), None)));
         let encrypted = base(
             "m.room.encrypted",
             json!({"algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "x", "session_id": "s", "device_id": "D", "sender_key": "k"}),
             false,
         );
-        assert_eq!(event_preview(&encrypted).as_deref(), Some("Encrypted message"));
+        assert_eq!(event_preview(&encrypted).map(|p| (p.text, p.kind)), Some(("Encrypted message".to_owned(), Some("encrypted"))));
         let topic = base("m.room.topic", json!({"topic": "t"}), true);
-        assert_eq!(event_preview(&topic).as_deref(), Some("Topic changed"));
+        assert_eq!(event_preview(&topic).map(|p| (p.text, p.kind)), Some(("Topic changed".to_owned(), Some("topic"))));
         let name = base("m.room.name", json!({"name": "n"}), true);
-        assert_eq!(event_preview(&name).as_deref(), Some("Room renamed"));
+        assert_eq!(event_preview(&name).map(|p| (p.text, p.kind)), Some(("Room renamed".to_owned(), Some("room_name"))));
         // a live location share's start and its positions: words, never the place
         // (planted-bug: leave Beacon out, the list's line went blank)
         let mut start = json!({"type": "org.matrix.msc3672.beacon_info", "event_id": "$e", "sender": "@a:s", "origin_server_ts": 1,
             "state_key": "@a:s", "content": {"live": true, "timeout": 900000, "org.matrix.msc3488.ts": 1}});
-        assert_eq!(event_preview(&event(start.take())).as_deref(), Some("Live location"));
+        assert_eq!(event_preview(&event(start.take())).map(|p| (p.text, p.kind)), Some(("Live location".to_owned(), Some("live_location"))));
         let beacon = base("org.matrix.msc3672.beacon", json!({"m.relates_to": {"rel_type": "m.reference", "event_id": "$s"},
             "org.matrix.msc3488.location": {"uri": "geo:1.000000,2.000000"}, "org.matrix.msc3488.ts": 2}), false);
-        assert_eq!(event_preview(&beacon).as_deref(), Some("Live location"));
+        assert_eq!(event_preview(&beacon).map(|p| (p.text, p.kind)), Some(("Live location".to_owned(), Some("live_location"))));
         let reaction = base("m.reaction", json!({"m.relates_to": {"rel_type": "m.annotation", "event_id": "$x", "key": "👍"}}), false);
         assert_eq!(event_preview(&reaction), None);
         // a redacted message has no text to show

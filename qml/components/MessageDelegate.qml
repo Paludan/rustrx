@@ -240,7 +240,7 @@ ListItem {
                       ? String(model.media_path || model.thumb_path || "") : ""
         var info = {
             roomId: roomId, roomName: roomName, eventId: msg.eventId, rowId: model.id || "",
-            sender: model.sender_name || model.sender || "", body: body,
+            sender: model.sender_name || model.sender || "", body: body, replyBody: replyBody,
             // what Forward's confirm view shows: a file by its name, a
             // picture by its thumbnail
             msgType: msgType, filename: model.filename || "",
@@ -313,7 +313,7 @@ ListItem {
     function runEntry(key, emote, info, actions) {
         switch (key) {
         case "reply":
-            msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
+            msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + replyBody)
             break
         case "thread":
             var id = msg.eventId
@@ -507,6 +507,9 @@ ListItem {
     property bool wantPlay
     property bool audioUsed
     readonly property bool voice: msgType === "audio" && model.voice === true
+    // what the composer's "Replying to: %1" names: a voice message by its
+    // kind, not its file name (0.9.4, V2); the export keeps the body
+    readonly property string replyBody: voice ? qsTrId("rustrx-la-voice-message") : (model.body || "")
     // the next speed of the toggle (Voice.rates), then the first again
     function nextVoiceRate() { app.settings.voiceRate = Voice.nextRate(app.voiceRate) }
     readonly property var player: audioLoader.item
@@ -538,7 +541,7 @@ ListItem {
             if (eventId.length && !readOnly) rustrx.command({ cmd: "react", room_id: roomId, event_id: eventId, key: "❤️" })
             return
         }
-        msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
+        msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + replyBody)
     }
     onClicked: {
         tapOnContent = Details.inside(tapRect(), mouse.x, mouse.y)
@@ -1117,6 +1120,8 @@ ListItem {
                                         var quoted
                                         // a leading paragraph or break would leave an empty line under the name
                                         if (r.html === "<rustrx-too-long>") quoted = "<i>" + qsTrId("rustrx-la-too-long") + "</i>"
+                                        // a voice message by its kind, not its file name (F44)
+                                        else if (r.voice) quoted = qsTrId("rustrx-la-voice-message")
                                         else if (r.html && r.html.length) quoted = SenderColours.colourMentions(r.html.replace(/^(\s|<p[^>]*>|<br\s*\/?>)+/i, ""), app.senderColours)
                                         else if (r.body !== undefined) quoted = rustrx.emojify(Markup.escaped(r.body).replace(/\n/g, "<br>"),
                                                                                                Math.round(fontExtraSmall * Tunables.emojiScale))
@@ -1243,7 +1248,12 @@ ListItem {
                                     var len = player && player.duration > 0 ? player.duration : (model.duration || 0)
                                     var pos = player && player.playbackState !== Audio.StoppedState
                                               ? Format.formatDuration(player.position / 1000, Formatter.DurationShort) + " / " : ""
-                                    return state + (model.filename || model.body || "") + (len > 0 ? "  " + pos + Format.formatDuration(len / 1000, Formatter.DurationShort) : "")
+                                    // a voice message by its kind, not its file name (one's
+                                    // own is voice-<ms>.ogg), whoever sent it (0.9.4, F44)
+                                    //: a voice message in the chat, before its length (Voice message 0:21)
+                                    //% "Voice message"
+                                    var name = msg.voice ? qsTrId("rustrx-la-voice-message") : (model.filename || model.body || "")
+                                    return state + name + (len > 0 ? "  " + pos + Format.formatDuration(len / 1000, Formatter.DurationShort) : "")
                                 }
                                 if (msgType === "file") {
                                     var size = model.size ? " (" + Format.formatFileSize(model.size) + ")" : ""
@@ -1975,10 +1985,9 @@ ListItem {
                                         //: a message whose key came with the room's earlier history, which a member shared when inviting you; %1 their name
                                         //% "shared by %1"
                                         t += " · " + qsTrId("rustrx-la-shared-by").arg(model.shared_by_name || model.shared_by)
-                                    else if (model.shield && model.shield.indexOf("grey") === 0)
-                                        //: authenticity cannot be checked (e.g. a key from backup)
-                                        //% "not verifiable"
-                                        t += " · " + qsTrId("rustrx-la-shield-grey")
+                                    // no "not verifiable" here: the SDK's only grey shield is
+                                    // a key from Key-Backup or forwarded, one's own requests
+                                    // included; the details still say it (0.9.4, F40)
                                     // another's: the names in their colours, the line is
                                     // styled text then, all of it escaped (one's own: the
                                     // names after the checks, readerNames)
@@ -2249,6 +2258,8 @@ ListItem {
                     font.pixelSize: fontExtraSmall
                     color: dimColor
                     text: detailsColumn.trust === "unverified" ? qsTrId("rustrx-la-shield-red")
+                          //: authenticity cannot be checked (e.g. a key from backup)
+                          //% "not verifiable"
                           : detailsColumn.trust === "unverifiable" ? qsTrId("rustrx-la-shield-grey")
                           //: a message's details: its key came with the room's earlier history, which a member shared when inviting you; %1 their name and user ID, like Anna (@anna:example.org)
                           //% "shared by %1 when you joined"

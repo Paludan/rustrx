@@ -17,6 +17,7 @@
 #include "RoomLists.h"
 #include "Keys.h"
 #include "RoomModel.h"
+#include "PreviewKinds.h"
 
 #include <QCollator>
 #include <QDebug>
@@ -814,7 +815,11 @@ RoomLists::Applied RoomLists::applyRooms(const QVariantMap &ev)
     const qint64 stream = ev.value(QStringLiteral("stream")).toLongLong();
     const qint64 seq = ev.value(QStringLiteral("seq")).toLongLong();
     const bool full = ev.value(QStringLiteral("full")).toBool();
-    const QVariantMap items = ev.value(QStringLiteral("items")).toMap();
+    QVariantMap items = ev.value(QStringLiteral("items")).toMap();
+    // the previews' kinds in the phone's language, before a row is compared
+    // with the one kept (PreviewKinds.h)
+    for (auto it = items.begin(); it != items.end(); ++it)
+        it.value() = PreviewKinds::row(it.value());
     const QVariantList order = ev.value(QStringLiteral("order")).toList();
     if ((m_stream != 0 && stream < m_stream) || stream < m_streamFloor)
         return RoomsDropped;

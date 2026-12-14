@@ -166,9 +166,7 @@ QtObject {
     readonly property int jumpMaxPages: 10
     // a room opening: older pages loaded at most to find its unread line
     readonly property int readSeekPages: 10
-    // search in the room: older pages (of 50 messages) loaded at most per
-    // "Search older messages", and the most results listed
-    readonly property int searchMaxPages: 20
+    // search in the room: the most results listed
     readonly property int searchMaxResults: 200
     // search across rooms: characters kept before a long message's first
     // match, so its two lines show the match

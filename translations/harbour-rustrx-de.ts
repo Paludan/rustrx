@@ -4469,14 +4469,9 @@
             <extracomment>room search field: what it finds (message text, a sender's name or user ID)</extracomment>
             <translation>Text, Name oder Benutzer-ID</translation>
         </message>
-        <message id="rustrx-bt-search-stop">
-            <source>Stop</source>
-            <extracomment>room search: stops loading older messages</extracomment>
-            <translation>Stopp</translation>
-        </message>
         <message id="rustrx-bt-search-older">
             <source>Search older messages</source>
-            <extracomment>room search: loads older messages of the room and searches them too</extracomment>
+            <extracomment>search across rooms: asks the server for its next, older results</extracomment>
             <translation>Ältere Nachrichten durchsuchen</translation>
         </message>
         <message id="rustrx-la-room-search-start">
@@ -4489,11 +4484,6 @@
             <extracomment>room search: nothing matches what was typed</extracomment>
             <translation>Keine Nachrichten gefunden</translation>
         </message>
-        <message id="rustrx-la-room-search-none-hint">
-            <source>Only the messages loaded so far are searched.</source>
-            <extracomment>room search, under No messages found</extracomment>
-            <translation>Nur die bisher geladenen Nachrichten werden durchsucht.</translation>
-        </message>
         <message id="rustrx-la-room-search-loaded-only">
             <source>Only loaded messages. Tap to search further back</source>
             <extracomment>room search, under the field: only the loaded messages are searched; a tap asks for a date</extracomment>
@@ -4503,6 +4493,11 @@
             <source>Searching back to %1</source>
             <extracomment>room search, under the field: %1 the picked date, long form in the phone's language (3 December 2026)</extracomment>
             <translation>Durchsucht bis zum %1</translation>
+        </message>
+        <message id="rustrx-la-room-search-reached">
+            <source>Searched back to %1, older messages not loaded</source>
+            <extracomment>room search, under the field, when a limit stopped loading before the picked date: %1 the date of the oldest message it loaded, long form in the phone's language (3 December 2026)</extracomment>
+            <translation>Durchsucht bis zum %1, ältere nicht geladen</translation>
         </message>
         <message id="rustrx-la-room-search-fetching">
             <source>Retrieving old messages up to %1</source>
@@ -5970,6 +5965,71 @@
         <message id="rustrx-la-live-stopping">
             <source>Stopping location sharing</source>
             <translation>Teilen des Standorts wird beendet</translation>
+        </message>
+        <message id="rustrx-la-voice-message">
+            <source>Voice message</source>
+            <extracomment>a voice message in the chat, before its length (Voice message 0:21)</extracomment>
+            <translation>Sprachnachricht</translation>
+        </message>
+        <message id="rustrx-la-kind-photo">
+            <source>Photo</source>
+            <extracomment>a picture as the last message, in the room list and notifications</extracomment>
+            <translation>Foto</translation>
+        </message>
+        <message id="rustrx-la-kind-photos">
+            <source>Photos</source>
+            <extracomment>several pictures sent as one message (a gallery), in the room list and notifications</extracomment>
+            <translation>Fotos</translation>
+        </message>
+        <message id="rustrx-la-kind-video">
+            <source>Video</source>
+            <extracomment>a video as the last message, in the room list and notifications</extracomment>
+            <translation>Video</translation>
+        </message>
+        <message id="rustrx-la-kind-audio">
+            <source>Audio</source>
+            <extracomment>a sound file (not a voice message) as the last message, in the room list and notifications</extracomment>
+            <translation>Audio</translation>
+        </message>
+        <message id="rustrx-la-kind-file">
+            <source>File: %1</source>
+            <extracomment>a file as the last message, in the room list and notifications; %1 its name</extracomment>
+            <translation>Datei: %1</translation>
+        </message>
+        <message id="rustrx-la-kind-encrypted">
+            <source>Encrypted message</source>
+            <extracomment>the last message of a room is one that cannot be read yet (its key is missing), in the room list</extracomment>
+            <translation>Verschlüsselte Nachricht</translation>
+        </message>
+        <message id="rustrx-la-kind-sticker">
+            <source>Sticker</source>
+            <extracomment>a sticker as the last message, in the room list</extracomment>
+            <translation>Sticker</translation>
+        </message>
+        <message id="rustrx-la-kind-poll">
+            <source>Poll</source>
+            <extracomment>a poll as the last message, in the room list</extracomment>
+            <translation>Umfrage</translation>
+        </message>
+        <message id="rustrx-la-kind-membership">
+            <source>Membership changed</source>
+            <extracomment>the last event of a room is a membership change the room list cannot name, in the room list</extracomment>
+            <translation>Mitgliedschaft geändert</translation>
+        </message>
+        <message id="rustrx-la-kind-topic">
+            <source>Topic changed</source>
+            <extracomment>the last event of a room changed its topic, in the room list</extracomment>
+            <translation>Thema geändert</translation>
+        </message>
+        <message id="rustrx-la-kind-room-name">
+            <source>Room renamed</source>
+            <extracomment>the last event of a room gave it a new name, in the room list</extracomment>
+            <translation>Raum umbenannt</translation>
+        </message>
+        <message id="rustrx-la-kind-room-avatar">
+            <source>Picture changed</source>
+            <extracomment>the last event of a room changed its picture, in the room list</extracomment>
+            <translation>Bild geändert</translation>
         </message>
         <message id="rustrx-la-live-row-until">
             <source>Live location until %1</source>

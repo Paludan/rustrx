@@ -54,6 +54,7 @@ HEADERS += src/Rustrx.h \
     src/Keys.h \
     src/ShareAdaptor.h \
     src/RoomLists.h \
+    src/PreviewKinds.h \
     src/RoomModel.h \
     src/RoleTable.h \
     src/TimelineModel.h \

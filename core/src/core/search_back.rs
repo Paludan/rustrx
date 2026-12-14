@@ -142,7 +142,8 @@ impl Core {
     /// "search_back": the open room paged back until a message older than
     /// `until` (ms, a day's start) is loaded. `ask` names the run; a newer
     /// one or "search_back_stop" ends it. "search_back" with `done` false
-    /// after each page, then with `done` true and `end`.
+    /// after each page, then with `done` true, `end` and `oldest` (the
+    /// oldest loaded message's time then).
     pub(crate) async fn search_back(&self, room_id: &str, until: u64, ask: u64) -> Result<()> {
         self.search_back_ask.store(ask, Ordering::Release);
         let room = self.room(room_id).await?;
@@ -152,8 +153,8 @@ impl Core {
             st.open.as_ref().filter(|o| o.room_id == room_id).map(|o| o.timeline.clone())
         };
         let started = std::time::Instant::now();
-        let (end, pages) = match timeline {
-            None => (BackEnd::Closed, 0),
+        let (end, pages, oldest) = match timeline {
+            None => (BackEnd::Closed, 0, None),
             Some(timeline) => {
                 let mut pager = RoomPager { core: self, room_id: room_id.clone(), timeline };
                 let live = || self.search_back_ask.load(Ordering::Acquire) == ask;
@@ -161,7 +162,11 @@ impl Core {
                     self.emit(json!({"ev": "search_back", "ask": ask, "room_id": room_id.as_str(), "done": false,
                                      "pages": pages, "oldest": oldest}));
                 };
-                back_until(&mut pager, until, SEARCH_BACK_MAX_ITEMS, SEARCH_BACK_PACE, live, progress).await?
+                let (end, pages) = back_until(&mut pager, until, SEARCH_BACK_MAX_ITEMS, SEARCH_BACK_PACE, live, progress).await?;
+                // how far back the run reached: the page says it when a limit
+                // ended the run before the date (the author's yes, B2e)
+                let oldest = pager.loaded().await.and_then(|(oldest, _)| oldest);
+                (end, pages, oldest)
             }
         };
         // never the date or the room: the ask, the pages and the time
@@ -171,7 +176,7 @@ impl Core {
             self.emit(json!({"ev": "paginated", "room_id": room_id.as_str(), "at_start": true}));
         }
         self.emit(json!({"ev": "search_back", "ask": ask, "room_id": room_id.as_str(), "done": true,
-                         "end": end.as_str(), "pages": pages}));
+                         "end": end.as_str(), "pages": pages, "oldest": oldest}));
         Ok(())
     }
 

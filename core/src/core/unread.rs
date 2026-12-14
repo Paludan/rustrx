@@ -265,13 +265,17 @@ fn seen(ev: &TimelineEvent, own: &UserId, call_room: bool) -> Seen {
     let id = ev.event_id().map(ToOwned::to_owned);
     // an edit or a redacted message is not one of the inbox's
     let mention = match &id {
-        Some(id) if mentions && unread => Some(super::inbox::Mention {
-            event_id: id.to_string(),
-            sender: v.get("sender").and_then(Value::as_str).unwrap_or_default().to_owned(),
-            name: String::new(),
-            ts: v.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(0),
-            preview: super::inbox::short_preview(&crate::serialize::raw_message_preview(ev.raw())),
-        }),
+        Some(id) if mentions && unread => {
+            let shown = crate::serialize::raw_message_preview(ev.raw());
+            Some(super::inbox::Mention {
+                event_id: id.to_string(),
+                sender: v.get("sender").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                name: String::new(),
+                ts: v.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(0),
+                preview: super::inbox::short_preview(&shown.text),
+                preview_kind: shown.kind.map(str::to_owned),
+            })
+        }
         _ => None,
     };
     Seen { id, own: is_own, unread, notifies, mentions, quiet, mention }

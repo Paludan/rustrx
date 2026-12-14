@@ -6,7 +6,8 @@ side (RoomSearchPage.qml); the paging itself is tested in the core
 Planted-bugs: drop the stop in Component.onDestruction (leaving the page
 would load on); accept any date in the picker, or compare the picker's noon to now; show "No messages found"
 while the room still pages back; let an older run's end clear a newer one's
-busy state."""
+busy state; take the reach line's date from any end but a limit, or keep it
+over a new date; bring back the footer's own paging or its hint."""
 
 import re
 from pathlib import Path
@@ -34,8 +35,8 @@ def test_a_new_date_stops_the_run_before():
     start = block("function searchBack(dayStart)")
     stop = start.index('"search_back_stop"')
     assert stop < start.index('cmd: "search_back", room_id')
-    # the footer's own paging stops too: one paging at a time
-    assert "running = false" in start
+    # the last run's reach goes with it
+    assert "reached = 0" in start
 
 
 def test_no_day_after_today():
@@ -50,15 +51,38 @@ def test_no_day_after_today():
 def test_answers_of_this_run_only():
     conn = block("onSearchBack:")
     assert "ev.ask != page.ask || !page.fetching" in conn
-    assert "if (ev.done) { page.fetching = false; debounce.restart() }" in conn
+    done = conn[conn.index("if (ev.done) {"):]
+    assert "page.fetching = false" in done and "debounce.restart()" in done
     assert 'onErrorOccurred: if (cmd === "search_back") page.fetching = false' in PAGE
 
 
 def test_nothing_found_waits_for_the_run():
     holder = block("ViewPlaceholder {")
     assert "!page.fetching" in holder
-    # the footer's own button is away while the date's run goes
-    assert "visible: !page.atStart && !page.fetching" in PAGE
+    # no hint under it: the date line says how far the search reaches
+    assert "hintText" not in holder
+
+
+def test_the_date_line_replaced_the_footer_paging():
+    """The author's yes (0.9.4 B2c): the footer's "Search older messages",
+    its Stop and the hint "Only the messages loaded so far are searched."
+    are gone; the footer only says the room's start is in."""
+    for gone in ("rustrx-bt-search-older", "rustrx-bt-search-stop", "rustrx-la-room-search-none-hint",
+                 "searchOlder", "pagesDone", "paginate_back"):
+        assert gone not in PAGE, gone
+    assert 'qsTrId("rustrx-la-room-search-start")' in block("footer: Column {")
+
+
+def test_a_limit_says_how_far_back_it_reached():
+    """The author's yes (0.9.4 B2e): a run a limit ended before the date
+    says the date of the oldest loaded message (the core's `oldest`), not
+    the picked one; any other end keeps "Searching back to"."""
+    conn = block("onSearchBack:")
+    assert 'if (ev.end === "limit" && ev.oldest > 0) page.reached = ev.oldest' in conn
+    reach = PAGE[PAGE.index("LinkRow {"):PAGE.index("TextSwitch {")]
+    assert reach.index("page.reached > 0") < reach.index('qsTrId("rustrx-la-room-search-reached").arg(page.reachedText)') \
+        < reach.index('qsTrId("rustrx-la-room-search-back-to")')
+    assert "Format.formatDate(new Date(reached), Formatter.DateLong)" in PAGE
 
 
 def test_the_reach_line_sits_under_the_field():

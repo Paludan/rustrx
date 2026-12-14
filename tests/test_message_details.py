@@ -92,7 +92,7 @@ def test_the_time_line_and_details_name_the_sharer():
     passed), the details without it, the row's role missing from the
     model, the core taking the sender's profile for the sharer's."""
     d = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
-    line = d[d.index('t += " · " + qsTrId("rustrx-la-details-clear")'):d.index('qsTrId("rustrx-la-shield-grey")')]
+    line = d[d.index('t += " · " + qsTrId("rustrx-la-details-clear")'):d.index('no "not verifiable" here')]
     assert 'else if (Details.trust(model.shield, null, model.shared_by) === "shared")' in line
     assert 'qsTrId("rustrx-la-shared-by").arg(model.shared_by_name || model.shared_by)' in line
     assert "Details.trust(model.shield, rustrx.roomInfo(roomId).encrypted, model.shared_by)" in d
@@ -155,3 +155,17 @@ def test_the_time_line_is_no_wider_than_the_picture():
     assert run('lineMax("image", 600, [0, 0, 0, 0])') == 600
     assert run('lineMax("text", 600, [0, 0, 0, 0])') == 600
     assert run('lineMax("audio", 600, [0, 100, 0, 0])') == 600
+
+
+def test_no_not_verifiable_under_the_bubble():
+    """The author's yes (0.9.4, F40): messages restored from Key-Backup and
+    one's own verification requests carry no "not verifiable" in the time
+    line under the bubble; the SDK's lax shield has one grey code only
+    (AuthenticityNotGuaranteed), so that is every grey shield. The details
+    keep it. Planted-bugs: the grey branch back in the time line; the
+    details' word dropped too."""
+    d = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
+    line = d[d.index('id: timeWords'):d.index('id: sendMark')]
+    assert "rustrx-la-shield-grey" not in line and '"grey"' not in line
+    assert "rustrx-la-shield-red" in line
+    assert 'detailsColumn.trust === "unverifiable" ? qsTrId("rustrx-la-shield-grey")' in d

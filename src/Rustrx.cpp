@@ -43,6 +43,7 @@
 #include "OtherPlayers.h"
 #include "Keys.h"
 #include "Perf.h"
+#include "PreviewKinds.h"
 #include "RoundAvatar.h"
 #include "SecretStore.h"
 #include "StoreKeyGuard.h"
@@ -2932,7 +2933,8 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         a->push->pusherSet(ev.value("endpoint").toString());
     } else if (type == QLatin1String("push_notification")) {
         emit pushNotification(ev.value("room_id").toString(), ev.value("event_id").toString(), ev.value("room_name").toString(),
-                              ev.value("sender_name").toString(), ev.value("body").toString(),
+                              ev.value("sender_name").toString(),
+                              PreviewKinds::shown(ev.value("body_kind").toString(), ev.value("body").toString()),
                               ev.value("is_dm").toBool(), ev.value("noisy").toBool(), a->key, ev.value("provisional").toBool());
     } else if (type == QLatin1String("push_retract")) {
         emit pushRetracted(ev.value("room_id").toString(), ev.value("event_id").toString(), a->key);

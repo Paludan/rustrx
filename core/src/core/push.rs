@@ -20,18 +20,22 @@ pub(crate) fn push_wake() -> bool {
     std::env::var("RUSTRX_PUSH_WAKE").map(|v| v == "1").unwrap_or(false)
 }
 
-/// What a notification shows of a message: its text, or what it is.
-fn body_of(event: &AnySyncTimelineEvent) -> Option<String> {
+/// What a notification shows of a message: its text, or what it is (a
+/// kind the app says in the phone's language, serialize::Preview).
+fn body_of(event: &AnySyncTimelineEvent) -> Option<crate::serialize::Preview> {
+    use crate::serialize::Preview;
     match event {
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(m)) => {
-            m.as_original().map(|o| o.content.msgtype.body().to_owned())
-        }
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(m)) => m.as_original().map(|o| match &o.content.msgtype {
+            // a voice message by its kind, not its file name (0.9.4, F44)
+            MessageType::Audio(a) if a.voice.is_some() => Preview::kind(crate::serialize::VOICE_MESSAGE, "voice"),
+            other => Preview::text(other.body().to_owned()),
+        }),
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => None,
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Sticker(s)) => {
-            s.as_original().map(|o| o.content.body.clone())
+            s.as_original().map(|o| Preview::text(o.content.body.clone()))
         }
         // a call that does not ring (too old, or a call going on), as the room list says it
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::CallInvite(_)) => Some("Call".to_owned()),
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::CallInvite(_)) => Some(Preview::kind("Call", "call")),
         _ => None,
     }
 }
@@ -283,7 +287,8 @@ impl Core {
         tracing::info!(ms = t.elapsed().as_millis() as u64, sliding, provisional, "push: message fetched");
         self.emit(json!({
             "ev": "push_notification", "room_id": room_id.as_str(), "event_id": event_id.as_str(),
-            "room_name": room_name, "sender_name": sender_name, "body": body,
+            "room_name": room_name, "sender_name": sender_name,
+            "body": body.as_ref().map(|b| b.text.as_str()), "body_kind": body.as_ref().and_then(|b| b.kind),
             "is_dm": is_dm, "noisy": noisy,
         }));
         Ok(())
@@ -390,5 +395,23 @@ mod tests {
         assert_eq!(push_verdict(&event(Some(vec![Action::Notify]))), Some(false));
         assert_eq!(push_verdict(&event(Some(vec![Action::Notify, Action::SetTweak(Tweak::Sound("default".into()))]))), Some(true));
         assert_eq!(push_verdict(&event(None)), Some(true));
+    }
+
+    /// A pushed voice message is the kind "voice" (the app says "Voice
+    /// message"), not its file name; another sound file keeps its name, a
+    /// call is the kind "call". Planted-bug: every m.audio called a voice
+    /// message; a kind lost on the way.
+    #[test]
+    fn a_pushed_voice_message_says_so() {
+        let body = |content: Value| {
+            let ev: AnySyncTimelineEvent = serde_json::from_value(json!({
+                "type": "m.room.message", "event_id": "$e", "sender": "@a:x", "origin_server_ts": 1, "content": content,
+            }))
+            .unwrap();
+            body_of(&ev).map(|b| (b.text, b.kind))
+        };
+        let voice = json!({"msgtype": "m.audio", "body": "voice-1.ogg", "url": "mxc://s/a", "org.matrix.msc3245.voice": {}});
+        assert_eq!(body(voice), Some(("Voice message".to_owned(), Some("voice"))));
+        assert_eq!(body(json!({"msgtype": "m.audio", "body": "song.ogg", "url": "mxc://s/a"})), Some(("song.ogg".to_owned(), None)));
     }
 }

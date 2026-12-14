@@ -38,3 +38,27 @@ def test_a_stored_speed_off_the_steps_is_the_nearest():
     assert run("nearestRate(0)") == 1
     assert run("nearestRate('x')") == 1
     assert run("nearestRate('1.5')") == 1.5
+
+
+def test_a_voice_message_row_says_voice_message():
+    """The author's yes (0.9.4, F44): a voice message's row says "Voice
+    message" and its length, one's own too (its body is the file name
+    voice-<ms>.ogg); other sounds keep their file name. Planted-bugs: the
+    file name kept for voice messages; every sound called a voice message."""
+    d = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
+    audio = d[d.index('if (msgType === "audio") {'):d.index('if (msgType === "file") {')]
+    assert 'var name = msg.voice ? qsTrId("rustrx-la-voice-message") : (model.filename || model.body || "")' in audio
+    assert "return state + name + " in audio
+    assert 'readonly property bool voice: msgType === "audio" && model.voice === true' in d
+
+
+def test_a_quoted_voice_message_says_voice_message():
+    """The author (0.9.4, F44 extended): a reply's quote of a voice message
+    says "Voice message" (the core marks it `voice`), before the body that
+    is its file name. Planted-bugs: the check after the body's; the core
+    not marking it."""
+    d = (ROOT / "qml/components/MessageDelegate.qml").read_text(encoding="utf-8")
+    quote = d[d.index("var r = replyTo"):d.index('qsTrId("rustrx-la-reply-missing")')]
+    assert quote.index('else if (r.voice) quoted = qsTrId("rustrx-la-voice-message")') < quote.index("r.body !== undefined")
+    core = (ROOT / "core/src/serialize.rs").read_text(encoding="utf-8")
+    assert 'put(&mut r, "voice", true)' in core

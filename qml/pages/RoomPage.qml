@@ -368,7 +368,7 @@ Page {
     // may be gone (MessageActionsPage; the row's own Save shows its spinner)
     function messageAction(key, info) {
         if (key === "reply") {
-            if (composer) composer.reply(info.eventId, info.sender + ": " + info.body)
+            if (composer) composer.reply(info.eventId, info.sender + ": " + (info.replyBody !== undefined ? info.replyBody : info.body))
             showComposer()
         } else if (key === "quote") {
             if (composer) composer.quote(info.sender, info.body)
@@ -1459,20 +1459,11 @@ Page {
     Timer { id: jumpRetry; interval: Tunables.menuCloseMs; onTriggered: page.tryJump() }
 
     // Search in the room (RoomSearchPage, over the room's page): the
-    // message to jump to once this page is in front again, and one older
-    // page asked for while searching; false when none can be asked for
-    // now (one is on its way, the start is in, the room is not the open one)
+    // message to jump to once this page is in front again
     property string searchJump
     // the poll history's jump: beyond the pages it goes back, focused, as
     // an inbox mention's (a poll may be far back)
     property bool searchJumpFocused
-    function searchOlder() {
-        if (paginating || atStart || !inTimeline) return false
-        paginating = true
-        rustrx.perf("room_page_search")
-        rustrx.command({ cmd: "paginate_back", room_id: roomId, count: scrollPage })
-        return true
-    }
     Timer { id: seekRetry; interval: Tunables.menuCloseMs; onTriggered: page.position() }
 
     // A left room's history the server does not give (LeftRoomsPage)

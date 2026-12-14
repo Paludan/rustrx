@@ -254,6 +254,8 @@ Page {
             PageButton {
                 visible: page.hasMore && !page.searching
                 // the server's next results are older messages
+                //: search across rooms: asks the server for its next, older results
+                //% "Search older messages"
                 text: qsTrId("rustrx-bt-search-older")
                 onClicked: page.more()
             }
