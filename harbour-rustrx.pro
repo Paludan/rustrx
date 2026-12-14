@@ -44,6 +44,7 @@ SOURCES += src/main.cpp \
     src/AppLock.cpp
 
 HEADERS += src/Rustrx.h \
+    src/AccountDirs.h \
     src/BusLeave.h \
     src/QuitSignals.h \
     src/ReplyWait.h \
@@ -54,6 +55,7 @@ HEADERS += src/Rustrx.h \
     src/ShareAdaptor.h \
     src/RoomLists.h \
     src/RoomModel.h \
+    src/RoleTable.h \
     src/TimelineModel.h \
     src/Twemoji.h \
     src/UnifiedPush.h \

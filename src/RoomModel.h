@@ -23,6 +23,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QVector>
+#include "RoleTable.h"
 
 // A list of rooms as the core sorts them (invitations, favourites, then by
 // activity). Each row is the room's JSON object; roles map to its keys.
@@ -94,10 +95,8 @@ private:
     QVariantList m_rooms;
     // each row's key (rowKey), beside it
     QVector<QString> m_rowKeys;
-    QHash<int, QByteArray> m_roles;
-    // the map key of each role, and the role of each key
-    QHash<int, QString> m_keys;
-    QHash<QString, int> m_roleOf;
+    // the roles, the map key of each role and the role of each key
+    RoleTable m_table;
     int m_nameHtmlRole, m_previewHtmlRole, m_sectionRole;
     // by row key, filled as views ask
     mutable QHash<QString, Html> m_html;

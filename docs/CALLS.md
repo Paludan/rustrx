@@ -183,9 +183,22 @@ works, as Android App Support does it:
    the ringback is no longer a SoundEffect (0.9.4: `CallTone`, below,
    "What the call page says"), and a call placed or received stays in
    "aliencall" as long as no voice message was played, no video and no
-   ringtone picker opened before in that run of the app; those still turn
-   it to "player" (Qt Multimedia, left as it is; the camera's own resource set,
-   class "camera", was not checked). Both groups are routed
+   ringtone picker opened before in that run of the app. Since 0.9.4
+   (the author's B4) those make their resource set of the class
+   "aliencall" (`NEMO_RESOURCE_CLASS_OVERRIDE`, set in main.cpp before the
+   application object; the plugin takes it from a fixed list that has
+   it, and ohmd grants it, as it does every class but "call"), so the app
+   stays in "aliencall" all along. Seen 2026-12-14 on the C2 (5.2.0.22,
+   pactl every 0.6 s, the tone picker's preview playing, sinks muted, a
+   6 s hold of the class "alarm" by another process): 0.9.3-9413 in
+   "player", muted and corked for the hold (10 of the 11 samples with the
+   probe playing, the first taken before the hold began);
+   0.9.4 in "aliencall", muted and corked in none, the preview playing
+   from the start; a classic and a native call placed afterwards (ringing,
+   not answered) had
+   their streams in "aliencall" on sink.fast and the microphone in
+   "aliencall", as before (the camera's own resource set, class
+   "camera", was not checked). Both groups are routed
    to the media output; with Bluetooth hands-free on the call is parked
    on the null sink (step 3 pulls it back). CallRoute moves the streams
    in either group, so the route is the same.
@@ -782,7 +795,8 @@ Loader only while it rings, each cycle from the start on the same open
 stream, paused (corked) at the file's end until the next, as the
 SoundEffect's was; through 0.9.3 a QML `SoundEffect` of category "phone", whose Qt
 Multimedia resource set put the app's streams in the policy's "player"
-group (see "The earpiece", step 1). Not ngfd's tone generator
+group (see "The earpiece", step 1; since 0.9.4 that set is of the class
+"aliencall"). Not ngfd's tone generator
 (`indicator`, pattern `ring`): the audio policy mutes that tone stream
 ("indtone", group cstone), seen with Do not disturb on (2026-12-05); "Connecting…" from the answer
 until the handshake is done, their voice reaching us

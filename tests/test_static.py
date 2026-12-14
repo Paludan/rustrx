@@ -2054,18 +2054,30 @@ def test_a_waiting_push_notifies_at_once_and_updates_in_place():
     """A push-woken fetch that waits (a missing room key: 10-18 s on the
     jp26) posts the room's line at once without the text, and the same
     event's second push_notification updates that line in place: no second
-    count, no second banner; an event that shows nothing once fetched takes
-    the line back. Not in a muted or mentions-only room.
+    count; an event that shows nothing once fetched takes the line back.
+    Not in a muted or mentions-only room. Since 0.9.4 (the author's B5) the
+    provisional line is quiet (no preview: no banner, no sound) and the
+    text brings the banner; a fetch that fails sends the quiet line again
+    without "provisional", so it alerts.
     Planted-bug: the update counted again (`+ 1` back).
-    Planted-bug: the update with its preview (a second banner).
+    Planted-bug: the provisional line with its preview (an early banner).
+    Planted-bug: the provisional line in the message category (its sound).
+    Planted-bug: the update without its preview (no banner at all).
     Planted-bug: no take-back on a filtered event.
-    Planted-bug: the provisional one sent while the fetch is paused."""
+    Planted-bug: the provisional one sent while the fetch is paused.
+    Planted-bug: a failed fetch leaves the quiet line as it was."""
     s = code(ROOT / "qml/Service.qml")
     push = s[s.index("function notifyPush("):s.index("function retractPush(")]
     assert "var update = !!early && early.eventId === eventId" in push
     assert push.count("(update ? 0 : 1)") == 2, push
-    assert 'n.previewBody = update ? "" : n.body' in push
-    assert 'n.previewSummary = update ? "" : n.summary' in push
+    assert 'n.previewBody = provisional ? "" : n.body' in push
+    assert 'n.previewSummary = provisional ? "" : n.summary' in push
+    assert 'update ? "" :' not in push
+    # lipstick plays the category's feedback at every publish: the quiet
+    # line goes in the category without one (planted: the line removed)
+    assert 'n.category = "x-harbour-rustrx.silenced"' in push[push.index("if (provisional) {"):]
+    assert push.index("var n = roomNote(account, roomId)") < push.index('n.category = "x-harbour-rustrx.silenced"')
+    assert "x-nemo-feedback" not in read("notificationcategories/x-harbour-rustrx.silenced.conf")
     assert "onPushRetracted: service.retractPush(account, roomId, eventId)" in s
     retract = s[s.index("function retractPush("):]
     assert "if (early.created) {\n            closeNotification(account, roomId)" in retract
@@ -2074,6 +2086,10 @@ def test_a_waiting_push_notifies_at_once_and_updates_in_place():
     other = core[core.index("                other => {"):]
     assert other.index("self.push_retract(provisional, &room_id, &event_id);") < other.index("return Ok(());")
     assert "let early = self.rt.spawn(self.push_provisional(" in core
+    failed = core[core.index("let status = match status {"):core.index("            match status {")]
+    assert 'line.remove("provisional");' in failed and "self.emit(serde_json::Value::Object(line));" in failed
+    assert failed.index("self.emit(") < failed.index("return Err(e.into());")
+    assert "self.emit(line.clone());\n        Some(line)" in core
     assert "matches!(mode, None | Some(RoomNotificationMode::AllMessages))" in core
     assert 'ev.value("provisional").toBool()' in read("src/Rustrx.cpp")
 
@@ -2602,3 +2618,55 @@ def test_no_qt_multimedia_sound_on_the_call_path():
              for m in QT_MULTIMEDIA_SOUND.finditer(code(p))]
     assert not found, found
     assert re.search(r"\bCallTone\s*\{", code(ROOT / "qml/harbour-rustrx.qml"))
+
+
+def test_notifications_name_their_account_with_several():
+    """With more than one account logged in, every notification of an
+    account names it in its title, "<title> · <account>" (0.9.4 F36, the
+    author's D16: lipstick shows no subtitle, so not subText); the title
+    alone with one account (loggedInLabel is "" then).
+    Planted-bug: titled() without the loggedInLabel check (" · " always).
+    Planted-bug: one notification kind without its titled() line."""
+    s = code(ROOT / "qml/Service.qml")
+    fn = s[s.index("function titled("):s.index("function senderIcon(")]
+    assert "var label = loggedInLabel(account)" in fn
+    assert 'return label.length ? title + " \\u00b7 " + label : title' in fn
+    assert "subText" not in s
+    for f, acc in (("function notify(", "account"), ("function notifyInvite(", "account"),
+                   ("function ringCall(", "account"), ("function notifyMissed(", "account"),
+                   ("function notifyPush(", "account"), ("function notifyJoin(", "account"),
+                   ("function notifyLogPosted(", "account"), ("function notifyKnock(", "account"),
+                   ("function notifyVerification(", "data.account"), ("function notifyReplyFailed(", "account")):
+        body = s[s.index(f):]
+        body = body[:body.index("publish")]
+        assert "n.summary = titled(n.summary, %s)" % acc in body, f
+        assert body.index("titled(") < body.index("n.previewSummary"), f
+
+
+def test_a_quiet_push_line_is_alerted_before_the_process_leaves():
+    """A push-woken process that leaves while a fetch still waits (30 s
+    after the last push, 2 minutes at the most) posts its quiet lines once
+    more with their alert (0.9.4 B5: late, never lost).
+    Planted-bug: the leave without alertProvisional.
+    Planted-bug: alertProvisional without the preview (no banner)."""
+    m = code(ROOT / "src/main.cpp")
+    leave = m[m.index("const auto leave = [&rustrx, &service, ringing]()"):]
+    leave = leave[:leave.index("};")]
+    assert leave.index('invokeMethod(service.data(), "alertProvisional")') < leave.index("rustrx.leaveWithin(")
+    s = code(ROOT / "qml/Service.qml")
+    fn = s[s.index("function alertProvisional("):s.index("function retractPush(")]
+    assert "var n = roomNote(account, roomId)" in fn and "n.previewBody = n.body" in fn
+    assert "publishRoom(n, account, roomId, early.eventId)" in fn
+
+
+def test_qt_multimedia_resource_class_is_aliencall():
+    """Qt Multimedia's resource set (a voice message, a video, the tone
+    picker) is of the class aliencall, set before the application object
+    and so before any plugin reads it (0.9.4 B4: in "player" an alarm or a
+    cellular ring muted the app's media, a call's far end too).
+    Planted-bug: the qputenv after SailfishApp::application.
+    Planted-bug: another class."""
+    m = code(ROOT / "src/main.cpp")
+    assert m.index("qputenv(Keys::kEnvResourceClass, Keys::kResourceClass)") < m.index("SailfishApp::application(argc, argv)")
+    k = read("src/Keys.h")
+    assert 'kEnvResourceClass[] = "NEMO_RESOURCE_CLASS_OVERRIDE"' in k and 'kResourceClass[] = "aliencall"' in k

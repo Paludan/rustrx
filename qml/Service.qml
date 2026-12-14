@@ -386,6 +386,13 @@ Item {
         for (var i = 0; i < all.length; i++) if (all[i].logged_in) n++
         return n > 1 ? accountLabel(key) : ""
     }
+    // a notification's title with its account after it, "<title> · <account>",
+    // while more than one account is logged in (0.9.4 F36, the author's
+    // D16; lipstick shows no subtitle); the title as it is otherwise
+    function titled(title, account) {
+        var label = loggedInLabel(account)
+        return label.length ? title + " \u00b7 " + label : title
+    }
     // a message notification's picture: its sender's (a direct chat's own
     // picture, else the room row's latest sender), rounded as the room list
     // has it; "" (the app's icon) without one, while chat details stay
@@ -439,6 +446,7 @@ Item {
         n.remoteActions = roomActions(account, roomId, latest)
         n.icon = senderIcon(info, "")
         n.summary = chatDetails ? roomName : "Rustrx"
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         //: notification body, %n new messages
         //% "%n new messages"
@@ -459,6 +467,7 @@ Item {
         n.summary = qsTrId("rustrx-no-invitation")
         // no inviter's picture: the room's line may have shown a sender's
         n.icon = ""
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = !chatDetails
                 //% "Someone invites you to a chat"
@@ -545,6 +554,7 @@ Item {
                 //: notification title, %1 the room
                 //% "Call in %1"
                 : qsTrId("rustrx-no-call-group").arg(roomName)
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = !chatDetails ? "Rustrx"
                 : ring ? roomName
@@ -619,6 +629,7 @@ Item {
                 qsTrId("rustrx-la-missed-call")
         // who called stays inside Rustrx when chat names do (Privacy)
         n.summary = chatDetails && senderName ? senderName : missed
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = chatDetails && senderName ? missed : "Rustrx"
         n.previewBody = n.body
@@ -766,8 +777,13 @@ Item {
     // a pushed message (a process woken for it): the room's line, as a
     // message seen by the sync would make it; text as Settings has it.
     // provisional: its fetch waits (a missing room key), posted at once
-    // without the text; the same event's next call updates that line in
-    // place, quietly (no second banner), and adds nothing to its count
+    // without the text and quietly (0.9.4, the author's B5): no preview, so
+    // no banner, and the category without feedback, so no sound, light or
+    // vibration (lipstick plays a category's feedback at every publish,
+    // preview or not: seen on the C2, 12-14). The same event's next call
+    // updates that line in place with the message's category and its
+    // preview, banner and sound, and adds nothing to its count; a line
+    // taken back (retractPush) stays quiet the same way
     property var provisionalPushes: ({})
     function notifyPush(account, roomId, eventId, roomName, senderName, body, isDm, provisional) {
         takeOverOld()
@@ -786,9 +802,11 @@ Item {
                                 : "notify: push, account", account)
         var created = !roomNotifications[k]
         var n = roomNote(account, roomId)
-        if (provisional)
+        if (provisional) {
             provisionalPushes[k] = { eventId: eventId, created: created, pending: roomPending[k] || 0,
                                      body: n.body, summary: n.summary }
+            n.category = "x-harbour-rustrx.silenced"
+        }
         var pending = (roomPending[k] || 0) + (update ? 0 : 1)
         roomPending[k] = pending
         var who = senderName && !isDm && chatDetails ? senderName + ": " : ""
@@ -796,10 +814,29 @@ Item {
         n.icon = senderIcon(rustrx.roomInfoIn(account, roomId), eventId)
         n.summary = chatDetails ? roomName : "Rustrx"
         n.body = body && notifyText ? who + body : qsTrId("rustrx-no-new-messages", pending)
-        n.previewSummary = update ? "" : n.summary
-        n.previewBody = update ? "" : n.body
+        n.summary = titled(n.summary, account)
+        n.previewSummary = provisional ? "" : n.summary
+        n.previewBody = provisional ? "" : n.body
         n.itemCount = pending
         publishRoom(n, account, roomId, eventId)
+    }
+    // a push-woken process leaving while a fetch still waits (30 s after
+    // the last push, 2 minutes at the most, main.cpp): its quiet lines
+    // once more with the message's category and preview, so the message
+    // is alerted late rather than never (0.9.4 B5)
+    function alertProvisional() {
+        for (var k in provisionalPushes) {
+            var early = provisionalPushes[k]
+            delete provisionalPushes[k]
+            if (!roomNotifications[k]) continue
+            var at = k.indexOf("/")
+            var account = Number(k.substring(0, at)), roomId = k.substring(at + 1)
+            console.log("notify: push, its text did not come, account", account)
+            var n = roomNote(account, roomId)
+            n.previewSummary = n.summary
+            n.previewBody = n.body
+            publishRoom(n, account, roomId, early.eventId)
+        }
     }
     // the provisional line's event shows nothing once fetched (filtered out
     // by the rules, a call's other event, redacted): the line as it was, or
@@ -852,6 +889,7 @@ Item {
         n.summary = chatDetails ? qsTrId("rustrx-no-join-title").arg(roomName)
                                 //% "Someone joined a room you moderate"
                                 : qsTrId("rustrx-no-join-hidden")
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = !chatDetails ? "Rustrx"
                 : n.count > 1
@@ -894,6 +932,7 @@ Item {
         var n = logPostedComponent.createObject(service, { account: account, roomId: roomId })
         //% "Log posted"
         n.summary = qsTrId("rustrx-no-log-posted")
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         //: under "Log posted": where it went; a tap opens that room
         //% "In the Rustrx testing room"
@@ -925,6 +964,7 @@ Item {
         //: notification title for a request to join
         //% "Request to join"
         n.summary = qsTrId("rustrx-no-knock")
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = !chatDetails
                 //% "Someone asks to join"
@@ -973,6 +1013,7 @@ Item {
             verifyNotes[k] = n
         }
         n.summary = qsTrId("rustrx-la-verification-request")
+        n.summary = titled(n.summary, data.account)
         n.previewSummary = n.summary
         var user = data.other_user || ""
         var name = data.other_user_name || ""
@@ -1028,6 +1069,7 @@ Item {
                 ? qsTrId("rustrx-no-reply-failed").arg(name)
                 //% "Your reply was not sent"
                 : qsTrId("rustrx-no-reply-failed-hidden")
+        n.summary = titled(n.summary, account)
         n.previewSummary = n.summary
         n.body = kept
                 //% "Tap to open the chat, your text is waiting there."

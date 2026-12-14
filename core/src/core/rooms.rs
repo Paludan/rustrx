@@ -418,9 +418,7 @@ impl Core {
             };
             // only a picture Rustrx draws is kept (audit UC2)
             crate::core::timeline::picture_extension(&bytes)?;
-            let part = file.with_extension("part");
-            if tokio::fs::write(&part, &bytes).await.is_err() || tokio::fs::rename(&part, &file).await.is_err() {
-                tokio::fs::remove_file(&part).await.ok();
+            if crate::core::media_cache::write_whole(&file, &bytes, &file.with_extension("part")).await.is_err() {
                 return None;
             }
         }
@@ -1028,16 +1026,7 @@ impl Core {
             let bytes = client.media().get_media_content(&request, true).await?;
             // only a picture Rustrx draws is kept (audit UC2)
             crate::core::timeline::picture_extension(&bytes).context("the picture is in a format Rustrx does not show")?;
-            let part = crate::core::media_cache::temp_path(&file);
-            if let Err(e) = async {
-                tokio::fs::write(&part, &bytes).await?;
-                tokio::fs::rename(&part, &file).await
-            }
-            .await
-            {
-                tokio::fs::remove_file(&part).await.ok();
-                return Err(e.into());
-            }
+            crate::core::media_cache::write_whole(&file, &bytes, &crate::core::media_cache::temp_path(&file)).await?;
         } else {
             crate::core::media_cache::touch(&file);
         }

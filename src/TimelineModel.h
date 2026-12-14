@@ -24,6 +24,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QVector>
+#include "RoleTable.h"
 #include "Keys.h"
 
 // The open room's timeline, newest first (row 0), for a list laid out
@@ -272,10 +273,8 @@ private:
     void updateReadFrom();
     QHash<QString, QString> m_media;
     QHash<QString, QString> m_thumbs;
-    QHash<int, QByteArray> m_roles;
-    // the map key of each role, and the role of each key
-    QHash<int, QString> m_keys;
-    QHash<QString, int> m_roleOf;
+    // the roles, the map key of each role and the role of each key
+    RoleTable m_table;
     int m_htmlRole, m_reactionsRole, m_replyRole, m_emotesRole, m_mediaRole, m_thumbRole, m_blurRole;
     // a gallery row's items' paths, in the items' order ("" for one not here)
     int m_galleryMediaRole, m_galleryThumbsRole;

@@ -82,6 +82,9 @@ Page {
         case ".m.rule.message": return qsTrId("rustrx-la-rule-name-message")
         //% "Encrypted messages in groups"
         case ".m.rule.encrypted": return qsTrId("rustrx-la-rule-name-encrypted")
+        //: push rule: Element's own rule for Jitsi call widgets in a room
+        //% "Jitsi calls"
+        case ".im.vector.jitsi": return qsTrId("rustrx-la-rule-name-jitsi")
         }
         return r.rule_id
     }

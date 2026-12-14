@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Rustrx.h"
+#include "AccountDirs.h"
 #include "ClockFormat.h"
 #include "SilentAccounts.h"
 #include "InstallCheck.h"
@@ -511,20 +512,15 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_cur = startAccount(0, dataDir);
     QDir more(dataDir + QLatin1String("/accounts"));
     QList<int> keys;
-    for (const QString &name : more.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        bool ok = false;
-        const int key = name.toInt(&ok);
-        if (!ok || key <= 0)
-            continue;
-        if (!QFile::exists(more.filePath(name + QLatin1String("/session.json")))
-                && !QFile::exists(more.filePath(name + QLatin1String("/relogin.json")))) {
-            qInfo() << "accounts: folder" << key << "has no login, removed";
-            QDir(more.filePath(name)).removeRecursively();
+    for (const AccountDirs::Dir &d : AccountDirs::numbered(dataDir)) {
+        if (!QFile::exists(d.path + QLatin1String("/session.json"))
+                && !QFile::exists(d.path + QLatin1String("/relogin.json"))) {
+            qInfo() << "accounts: folder" << d.key << "has no login, removed";
+            QDir(d.path).removeRecursively();
             continue;
         }
-        keys << key;
+        keys << d.key;
     }
-    std::sort(keys.begin(), keys.end());
     for (int key : keys)
         startAccount(key, more.filePath(QString::number(key)));
     if (Account *last = account(m_settings.value(QLatin1String(Keys::kShownAccount), 0).toInt()))

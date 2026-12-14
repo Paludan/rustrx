@@ -391,7 +391,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `identity_reset_approval` | `url` (the account service's approval page) |
 | `pusher_set` | `endpoint` |
 | `pusher_checked` | `endpoint`, `present` (the homeserver still has our pusher) |
-| `push_notification` | `room_id`, `event_id`, `room_name`, `sender_name`, `body`, `is_dm`, `noisy`, `provisional` (only in a push-woken process whose fetch waits longer than 1.5 s, a missing room key mostly: sent at once with `body` null; the same event's next `push_notification` updates it, or `push_retract` takes it back) |
+| `push_notification` | `room_id`, `event_id`, `room_name`, `sender_name`, `body`, `is_dm`, `noisy`, `provisional` (only in a push-woken process whose fetch waits longer than 1.5 s, a missing room key mostly: sent at once with `body` null and posted quietly; the same event's next `push_notification` updates it with its banner and sound, or `push_retract` takes it back; a fetch that fails sends the same line again without `provisional`) |
 | `push_retract` | `room_id`, `event_id`: the provisional `push_notification`'s event shows nothing once fetched (filtered out by the rules, a call's other event, redacted) |
 | `call_url` | `room_id`, `url` (Element Call, for the WebView) |
 | `call_message` | `data` (for the page) |

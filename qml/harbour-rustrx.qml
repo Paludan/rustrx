@@ -614,8 +614,9 @@ ApplicationWindow {
     // European ringing tone). Not ngfd's tone generator: the profile and Do
     // not disturb mute its indicator tones, a notification's sound, which
     // this is not. Not a SoundEffect either: Qt Multimedia's first sound
-    // puts all the app's streams, the calls' too, in the policy's "player"
-    // group for as long as the app runs (src/CallTone.h)
+    // puts all the app's streams, the calls' too, in the group of its
+    // resource class for as long as the app runs, "player" through 0.9.3,
+    // "aliencall" since 0.9.4 (src/CallTone.h)
     // made only while it rings: an open "phone" stream stays in the call
     // group, paused, as long as the sound exists
     Loader {

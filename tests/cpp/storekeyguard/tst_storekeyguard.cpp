@@ -61,6 +61,25 @@ private slots:
         QVERIFY(!mayMint(NoCollection, CreateFailed));
     }
 
+    // the account folders: the data folder first, then accounts/<n> by n
+    // (10 after 9; lexical order put it after 1 before 0.9.4), nothing
+    // that is not a number above 0 (AccountDirs.h).
+    // Planted-bug: no sort (the folder's order).
+    // Planted-bug: accounts/0 or a name that is no number taken.
+    void accountFoldersInTheirOrder()
+    {
+        QTemporaryDir tmp;
+        const QString data = tmp.path();
+        for (const char *name : { "10", "2", "9", "1", "0", "x3", "-4" })
+            QVERIFY(QDir().mkpath(data + QStringLiteral("/accounts/") + QLatin1String(name)));
+        const QStringList dirs = accountDirs(data);
+        QStringList names;
+        for (int i = 1; i < dirs.size(); i++)
+            names << QFileInfo(dirs.at(i)).fileName();
+        QCOMPARE(dirs.first(), data);
+        QCOMPARE(names, QStringList({ "1", "2", "9", "10" }));
+    }
+
     // every encrypted store goes aside with a copy of its session, nothing
     // is deleted, the session file, a plain store and the rest of the
     // folder stay (the start's sweep removes an accounts/<n> without

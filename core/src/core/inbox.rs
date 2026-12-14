@@ -136,12 +136,7 @@ struct Saved {
 /// what memory held (a login starts from the file); nothing on anything
 /// unexpected.
 pub(crate) fn load(path: &std::path::Path, own: &UserId, listed: &HashSet<OwnedRoomId>) {
-    let saved: Saved = std::fs::metadata(path)
-        .ok()
-        .filter(|m| m.len() <= FILE_MAX)
-        .and_then(|_| std::fs::read(path).ok())
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let saved: Saved = crate::core::json_file_read(path, FILE_MAX);
     with(own, |a| {
         a.rooms.clear();
         a.dirty = false;
@@ -173,9 +168,7 @@ pub(crate) fn save_if_changed(path: &std::path::Path, own: &UserId, listed: &Has
         Some(Saved { rooms: a.rooms.clone() })
     });
     let Some(saved) = saved else { return };
-    let tmp = path.with_extension("tmp");
-    let ok = serde_json::to_vec(&saved).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok()) && std::fs::rename(&tmp, path).is_ok();
-    if !ok {
+    if !crate::core::json_file_write(path, &saved) {
         tracing::info!("inbox: not saved");
     }
 }

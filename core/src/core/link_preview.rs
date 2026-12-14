@@ -223,11 +223,7 @@ impl Core {
         tokio::fs::create_dir_all(&dir).await.ok()?;
         let path = dir.join(format!("{stem}.{ext}"));
         // whole or not at all, as get_media writes
-        let tmp = media_cache::temp_path(&path);
-        if tokio::fs::write(&tmp, &bytes).await.is_err() || tokio::fs::rename(&tmp, &path).await.is_err() {
-            tokio::fs::remove_file(&tmp).await.ok();
-            return None;
-        }
+        media_cache::write_whole(&path, &bytes, &media_cache::temp_path(&path)).await.ok()?;
         media_cache::written(&dir, bytes.len() as u64);
         Some(path)
     }

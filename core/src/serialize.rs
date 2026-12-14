@@ -52,6 +52,16 @@ pub(crate) async fn member_name(room: &Room, user: &UserId) -> String {
     }
 }
 
+/// A room member's name in a one-line text (shown_name: with the id when
+/// another member has the same name), else the localpart of their id; one
+/// store read
+pub(crate) async fn member_shown_name(room: &Room, user: &UserId) -> String {
+    match room.get_member_no_sync(user).await {
+        Ok(Some(m)) => shown_name(m.name(), user, m.name_ambiguous()),
+        _ => user.localpart().to_owned(),
+    }
+}
+
 /// A sender given as a string: its member_name, or the string itself
 /// when it is no user id.
 pub(crate) async fn sender_name(room: &Room, sender: &str) -> String {

@@ -54,6 +54,21 @@ pub(crate) fn temp_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.{}-{n}{PART_SUFFIX}", std::process::id()))
 }
 
+/// `bytes` written whole or not at all: into `tmp`, renamed to `path`; on
+/// an error `tmp` goes. `tmp` is temp_path's name or the caller's own (the
+/// room pictures' `<file>.part`), as the sweep and the lookups know them.
+pub(crate) async fn write_whole(path: &Path, bytes: &[u8], tmp: &Path) -> std::io::Result<()> {
+    let written = async {
+        tokio::fs::write(tmp, bytes).await?;
+        tokio::fs::rename(tmp, path).await
+    }
+    .await;
+    if written.is_err() {
+        tokio::fs::remove_file(tmp).await.ok();
+    }
+    written
+}
+
 /// A served file's date moved to now, once a day at most.
 pub(crate) fn touch(path: &Path) {
     let Ok(f) = std::fs::File::open(path) else { return };
@@ -236,6 +251,25 @@ mod tests {
         assert_ne!(a, b);
         std::fs::write(&a, b"x").unwrap();
         assert_eq!(find_existing(&d, "abc", &["jpg", "bin"], None), None);
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// A whole write lands under its name with no temporary file left; a
+    /// failed one (its folder gone) leaves neither.
+    /// Planted-bug: no rename (the bytes stay under the tmp name).
+    /// Planted-bug: the tmp file kept on an error.
+    #[tokio::test]
+    async fn whole_writes_leave_no_parts() {
+        let d = dir("whole");
+        let target = d.join("pic.png");
+        let part = target.with_extension("part");
+        write_whole(&target, b"abc", &part).await.unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"abc");
+        assert!(!part.exists());
+        // a rename into a folder that is not there fails after the write
+        let away = d.join("gone").join("pic.png");
+        assert!(write_whole(&away, b"abc", &part).await.is_err());
+        assert!(!part.exists() && !away.exists());
         std::fs::remove_dir_all(&d).ok();
     }
 

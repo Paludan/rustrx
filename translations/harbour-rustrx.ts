@@ -6891,6 +6891,11 @@
         <source>Encrypted direct chats</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-rule-name-jitsi">
+        <source>Jitsi calls</source>
+        <extracomment>push rule: Element&apos;s own rule for Jitsi call widgets in a room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-rule-name-master">
         <source>Silence everything</source>
         <extracomment>push rule: the master rule, which silences everything while on</extracomment>

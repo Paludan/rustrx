@@ -679,14 +679,12 @@ impl Core {
                         }
                         Ok(bytes) => {
                             // whole or not at all: a row made meanwhile names the file once it exists
-                            let part = file.with_extension("part");
-                            if tokio::fs::write(&part, &bytes).await.is_ok() && tokio::fs::rename(&part, &file).await.is_ok() {
+                            if crate::core::media_cache::write_whole(&file, &bytes, &file.with_extension("part")).await.is_ok() {
                                 if let Some(marker) = marker {
                                     tokio::fs::write(&marker, url.as_str()).await.ok();
                                 }
                                 return ids;
                             }
-                            tokio::fs::remove_file(&part).await.ok();
                             Vec::new()
                         }
                         Err(e) => {

@@ -97,12 +97,7 @@ pub(crate) struct Kept {
 
 /// The kept shares, per room; none on anything unexpected
 pub(crate) fn kept_load(path: &std::path::Path) -> HashMap<OwnedRoomId, Kept> {
-    std::fs::metadata(path)
-        .ok()
-        .filter(|m| m.len() <= LIVE_KEPT_MAX)
-        .and_then(|_| std::fs::read(path).ok())
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    crate::core::json_file_read(path, LIVE_KEPT_MAX)
 }
 
 /// Changes the kept shares (a share started, or one over); the file goes
@@ -117,9 +112,7 @@ pub(crate) fn kept_change(path: &std::path::Path, change: impl FnOnce(&mut HashM
         std::fs::remove_file(path).ok();
         return;
     }
-    let tmp = path.with_extension("tmp");
-    let ok = serde_json::to_vec(&kept).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok()) && std::fs::rename(&tmp, path).is_ok();
-    if !ok {
+    if !crate::core::json_file_write(path, &kept) {
         tracing::info!("live location: kept shares not saved");
     }
 }

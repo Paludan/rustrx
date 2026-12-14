@@ -115,6 +115,15 @@ int main(int argc, char *argv[])
     mallopt(M_ARENA_MAX, Keys::kMallocArenas);
     // no playlist demuxers, for whatever starts GStreamer (audit UC4)
     GstGuard::setEnvironment();
+    // Qt Multimedia's first sound object (a voice message, a video, the
+    // ringtone picker) makes one resource set for the whole run, by default
+    // of the class "player": every stream of the app then plays in the
+    // policy's group "player", where an alarm or a cellular ring mutes it,
+    // a call's far end too. In "aliencall", the class Android App Support's
+    // calls use, they keep playing (0.9.4, the author's B4; docs/CALLS.md,
+    // "The earpiece"). Not where someone set a class of their own.
+    if (qEnvironmentVariableIsEmpty(Keys::kEnvResourceClass))
+        qputenv(Keys::kEnvResourceClass, Keys::kResourceClass);
 
     // the stand-in: started by the user unit, with the session or when the
     // app is closed in background mode. It never has a window and does not
@@ -365,10 +374,14 @@ int main(int argc, char *argv[])
         // a reply taken here keeps the process until its answer
         // (Rustrx::leaveWithin, ReplyWait): a quit before it lost the
         // reply without a word
-        const auto leave = [&rustrx, ringing]() {
+        const auto leave = [&rustrx, &service, ringing]() {
             // a ring's end starts the idle wait again
             if (ringing())
                 return;
+            // a quiet line whose text has not come gets its alert now
+            // (Service.qml alertProvisional, 0.9.4 B5)
+            if (service)
+                QMetaObject::invokeMethod(service.data(), "alertProvisional");
             rustrx.leaveWithin(ReplyWait::kHoldMs);
         };
         QObject::connect(&idle, &QTimer::timeout, app.data(), leave);

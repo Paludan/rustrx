@@ -2,4 +2,4 @@
 include(../common.pri)
 TARGET = tst_storekeyguard
 SOURCES += tst_storekeyguard.cpp
-HEADERS += $$ROOT/src/StoreKeyGuard.h
+HEADERS += $$ROOT/src/StoreKeyGuard.h $$ROOT/src/AccountDirs.h

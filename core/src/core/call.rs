@@ -407,24 +407,19 @@ pub(crate) struct VoipSeen {
 
 const VOIP_SEEN_KEPT: usize = 64;
 pub(crate) const VOIP_SEEN_FILE: &str = "voip-seen.json";
+/// larger is not read
+const VOIP_SEEN_MAX: u64 = 64 * 1024;
 
 impl VoipSeen {
     /// What a push-woken process left; nothing on anything unexpected.
     pub(crate) fn load(path: &std::path::Path) -> Self {
-        let ids: Vec<String> = std::fs::read(path)
-            .ok()
-            .filter(|b| b.len() <= 64 * 1024)
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let ids: Vec<String> = crate::core::json_file_read(path, VOIP_SEEN_MAX);
         let skip = ids.len().saturating_sub(VOIP_SEEN_KEPT);
         VoipSeen { ids: ids.into_iter().skip(skip).filter(|i| i.len() <= 255).collect(), ring: None }
     }
 
     fn save(&self, path: &std::path::Path) {
-        let tmp = path.with_extension("tmp");
-        let ok = serde_json::to_vec(&self.ids).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok())
-            && std::fs::rename(&tmp, path).is_ok();
-        if !ok {
+        if !crate::core::json_file_write(path, &self.ids) {
             tracing::info!("voip: the seen call events not saved");
         }
     }
@@ -1375,8 +1370,10 @@ mod tests {
 
     /// What a push-woken process passed on is not passed on again by the
     /// app's sync (the same invite rang twice, the same hangup left a
-    /// second missed call); a damaged file is nothing.
+    /// second missed call); a damaged file is nothing, nor is one larger
+    /// than VOIP_SEEN_MAX, however valid (not read at all since 0.9.4).
     /// Planted-bug: `load` returns the default.
+    /// Planted-bug: no size limit in `json_file_read`.
     #[test]
     fn voip_seen_outlives_the_woken_process() {
         let dir = crate::testutil::test_dir("voip-seen");
@@ -1388,6 +1385,10 @@ mod tests {
         assert!(!app.first(&invite("$i", "c1", 60000, 0), "!r:b", false));
         assert!(app.first(&invite("$j", "c2", 60000, 0), "!r:b", false));
         std::fs::write(&path, b"{not json").unwrap();
+        assert!(VoipSeen::load(&path).ids.is_empty());
+        let big = format!("[\"$i\"{}]", ",\"$x\"".repeat(VOIP_SEEN_MAX as usize / 5));
+        assert!(big.len() as u64 > VOIP_SEEN_MAX);
+        std::fs::write(&path, big).unwrap();
         assert!(VoipSeen::load(&path).ids.is_empty());
         assert!(VoipSeen::load(&dir.join("none")).ids.is_empty());
         let _ = std::fs::remove_dir_all(&dir);

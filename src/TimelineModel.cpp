@@ -214,25 +214,19 @@ TimelineModel::TimelineModel(QObject *parent)
                             "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo",
                             "live", "live_until", "located_at", "spoiler", "send_error_users", "server_notice", "send_error_devices",
                             "items", "gallery_media", "gallery_thumbs" };
-    int role = Qt::UserRole + 1;
-    for (const char *n : names) {
-        m_roles.insert(role, QByteArray(n));
-        m_keys.insert(role, QString::fromLatin1(n));
-        m_roleOf.insert(QString::fromLatin1(n), role);
-        ++role;
-    }
-    m_htmlRole = m_roleOf.value(QStringLiteral("html"));
-    m_reactionsRole = m_roleOf.value(QStringLiteral("reactions"));
-    m_replyRole = m_roleOf.value(QStringLiteral("reply_to"));
-    m_emotesRole = m_roleOf.value(QStringLiteral("emotes"));
-    m_mediaRole = m_roleOf.value(QStringLiteral("media_path"));
-    m_thumbRole = m_roleOf.value(QStringLiteral("thumb_path"));
-    m_galleryMediaRole = m_roleOf.value(QStringLiteral("gallery_media"));
-    m_galleryThumbsRole = m_roleOf.value(QStringLiteral("gallery_thumbs"));
-    m_blurRole = m_roleOf.value(QStringLiteral("blur_url"));
-    m_bodyHtmlRole = m_roleOf.value(QStringLiteral("body_html"));
-    m_captionHtmlRole = m_roleOf.value(QStringLiteral("caption_html"));
-    m_threadHtmlRole = m_roleOf.value(QStringLiteral("thread_html"));
+    m_table.set(names);
+    m_htmlRole = m_table.role(QStringLiteral("html"));
+    m_reactionsRole = m_table.role(QStringLiteral("reactions"));
+    m_replyRole = m_table.role(QStringLiteral("reply_to"));
+    m_emotesRole = m_table.role(QStringLiteral("emotes"));
+    m_mediaRole = m_table.role(QStringLiteral("media_path"));
+    m_thumbRole = m_table.role(QStringLiteral("thumb_path"));
+    m_galleryMediaRole = m_table.role(QStringLiteral("gallery_media"));
+    m_galleryThumbsRole = m_table.role(QStringLiteral("gallery_thumbs"));
+    m_blurRole = m_table.role(QStringLiteral("blur_url"));
+    m_bodyHtmlRole = m_table.role(QStringLiteral("body_html"));
+    m_captionHtmlRole = m_table.role(QStringLiteral("caption_html"));
+    m_threadHtmlRole = m_table.role(QStringLiteral("thread_html"));
 }
 
 int TimelineModel::rowCount(const QModelIndex &parent) const
@@ -268,12 +262,12 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     // the blur while the picture loads, checked here (Blurhash.h)
     if (role == m_blurRole)
         return Blurhash::url(item.value(QStringLiteral("blurhash")).toString());
-    return item.value(m_keys.value(role));
+    return item.value(m_table.key(role));
 }
 
 QHash<int, QByteArray> TimelineModel::roleNames() const
 {
-    return m_roles;
+    return m_table.names();
 }
 
 // QML reads a role at every binding that names it (Qt does not keep the
@@ -480,12 +474,9 @@ QVector<int> TimelineModel::changedRoles(const QVariantMap &from, const QVariant
 {
     QVector<int> roles;
     bool unknown = false;
-    auto add = [&](int role) {
-        if (!roles.contains(role))
-            roles << role;
-    };
+    auto add = [&](int role) { RoleTable::add(roles, role); };
     auto note = [&](const QString &key) {
-        const int role = m_roleOf.value(key, -1);
+        const int role = m_table.role(key);
         if (role < 0) {
             unknown = true;
             return;
@@ -513,12 +504,7 @@ QVector<int> TimelineModel::changedRoles(const QVariantMap &from, const QVariant
             add(m_galleryThumbsRole);
         }
     };
-    for (auto it = from.constBegin(); it != from.constEnd(); ++it)
-        if (it.value() != to.value(it.key()))
-            note(it.key());
-    for (auto it = to.constBegin(); it != to.constEnd(); ++it)
-        if (!from.contains(it.key()))
-            note(it.key());
+    RoleTable::forChanged(from, to, note);
     return unknown ? QVector<int>() : roles;
 }
 

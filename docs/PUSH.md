@@ -66,11 +66,17 @@ offered when a distributor is installed).
    encryption sync then waits for its own key queries, 10-18 s on the
    jp26 for an account in large federated rooms) posts the room's line at
    once without the text, as "%n new messages" with the room's name as
-   the privacy settings allow (not in a muted or mentions-only room), and
-   the decrypted event updates that line in place, quietly, without a
-   second count or banner; an event that shows nothing once decrypted
-   takes it back (`push_retract`); a key that never comes leaves the
-   first line.
+   the privacy settings allow (not in a muted or mentions-only room).
+   That first line is quiet (0.9.4): no banner, and the category without
+   feedback (`x-harbour-rustrx.silenced`), since lipstick plays a
+   category's sound, light and vibration at every publish, preview or
+   not. The decrypted event updates that line in place, without a second
+   count, with the message's category and preview: the banner and the
+   sound come with the text. An event that shows nothing once decrypted
+   takes it back (`push_retract`), quietly; a fetch that fails sends the
+   first line once more without `provisional`, now with its banner and
+   sound; a woken process that ends before its fetch does (2 minutes at
+   the most) leaves the quiet line.
    A classic call's invite (`m.call.invite`) rings in the woken process
    as it does in the stand-in: `push_handle` sends it to the UI as the
    sync handler would ("voip"), the room's line is held while it rings,

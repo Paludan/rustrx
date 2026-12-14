@@ -1810,15 +1810,7 @@ impl Core {
                 tokio::fs::create_dir_all(&dir).await?;
                 let path = dir.join(format!("{safe}.{ext}"));
                 // whole or not at all, as get_media writes
-                let tmp = media_cache::temp_path(&path);
-                if let Err(e) = tokio::fs::write(&tmp, &bytes).await {
-                    tokio::fs::remove_file(&tmp).await.ok();
-                    return Err(e.into());
-                }
-                if let Err(e) = tokio::fs::rename(&tmp, &path).await {
-                    tokio::fs::remove_file(&tmp).await.ok();
-                    return Err(e.into());
-                }
+                media_cache::write_whole(&path, &bytes, &media_cache::temp_path(&path)).await?;
                 media_cache::written(&self.data_dir.join(MEDIA_DIR), bytes.len() as u64);
                 // the file of 0.8.3 and before, named by the address with
                 // every other character `_` (two addresses could share it),

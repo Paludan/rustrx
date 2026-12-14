@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Handover.h"
+#include "AccountDirs.h"
 #include "Keys.h"
 
 #include <QDebug>
@@ -116,12 +117,9 @@ bool Handover::sessionOnDisk(const QString &dataDir)
 {
     if (QFile::exists(dataDir + QLatin1String("/session.json")))
         return true;
-    QDir more(dataDir + QLatin1String("/accounts"));
-    for (const QString &name : more.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        bool ok = false;
-        if (name.toInt(&ok) > 0 && ok && QFile::exists(more.filePath(name + QLatin1String("/session.json"))))
+    for (const AccountDirs::Dir &d : AccountDirs::numbered(dataDir))
+        if (QFile::exists(d.path + QLatin1String("/session.json")))
             return true;
-    }
     return false;
 }
 

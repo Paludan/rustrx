@@ -62,6 +62,25 @@ use crate::Emitter;
 const DEVICE_NAME: &str = "Rustrx (Sailfish OS)";
 const USER_AGENT: &str = concat!("Rustrx/", env!("CARGO_PKG_VERSION"), " (Sailfish OS)");
 
+/// A small JSON file of the account folder (inbox, live location, voip
+/// seen): its value, or the default when it is missing, larger than `max`
+/// bytes (not read then) or anything unexpected.
+pub(crate) fn json_file_read<T: serde::de::DeserializeOwned + Default>(path: &std::path::Path, max: u64) -> T {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|m| m.len() <= max)
+        .and_then(|_| std::fs::read(path).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Such a file written whole: through `<name>.tmp`, renamed into place;
+/// false when it was not.
+pub(crate) fn json_file_write<T: Serialize>(path: &std::path::Path, value: &T) -> bool {
+    let tmp = path.with_extension("tmp");
+    serde_json::to_vec(value).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok()) && std::fs::rename(&tmp, path).is_ok()
+}
+
 #[derive(Serialize, Deserialize)]
 pub(crate) struct SavedSession {
     homeserver: String,

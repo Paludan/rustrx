@@ -130,8 +130,11 @@ impl Core {
             }
         }
         // a notification at once when the fetch waits (on a missing room
-        // key, mostly), updated in place by the push_notification below
+        // key, mostly), updated in place by the push_notification below;
+        // posted quietly (Service.qml), so the line it sent is kept for a
+        // fetch that fails
         let mut provisional = false;
+        let mut early_line: Option<serde_json::Value> = None;
         let (room_name, sender_name, body, is_dm, noisy) = if sliding {
             // In the app (or the stand-in) the sync service runs in this
             // process: the notification client works with it, not beside
@@ -155,14 +158,29 @@ impl Core {
                         let early = self.rt.spawn(self.push_provisional(client.clone(), room_id.clone(), event_id.clone()));
                         let status = fetch.await;
                         early.abort();
-                        provisional = early.await.unwrap_or(false);
+                        early_line = early.await.unwrap_or(None);
+                        provisional = early_line.is_some();
                         status
                     }
                 }
             } else {
                 fetch.await
             };
-            match status? {
+            // a fetch that fails after the quiet line: that line once more
+            // as a message's (its banner and sound), so the message is not
+            // missed for want of its text
+            let status = match status {
+                Ok(status) => status,
+                Err(e) => {
+                    if let Some(serde_json::Value::Object(mut line)) = early_line.take() {
+                        line.remove("provisional");
+                        tracing::info!("push: the fetch failed, the line again with its alert");
+                        self.emit(serde_json::Value::Object(line));
+                    }
+                    return Err(e.into());
+                }
+            };
+            match status {
                 NotificationStatus::Event(item) => {
                     if let RawNotificationEvent::Timeline(raw) = &item.raw_event {
                         // a call room's call notification shows nothing (call_room_notice)
@@ -256,10 +274,7 @@ impl Core {
             let parsed: Option<AnySyncTimelineEvent> = event.raw().deserialize().ok();
             let sender = parsed.as_ref().map(|e| e.sender().to_owned());
             let sender_name = match &sender {
-                Some(u) => match room.get_member_no_sync(u).await {
-                    Ok(Some(m)) => crate::serialize::shown_name(m.name(), u, m.name_ambiguous()),
-                    _ => member_name(&room, u).await,
-                },
+                Some(u) => crate::serialize::member_shown_name(&room, u).await,
                 None => String::new(),
             };
             let name = room_name(&room);
@@ -278,30 +293,28 @@ impl Core {
     /// the sender (an encrypted event's sender is plain), no text; the
     /// push_notification for the same event replaces it (Service.qml). Not
     /// where the room's mode may filter it out once decrypted (muted, or
-    /// mentions only); false when nothing was sent.
-    async fn push_provisional(&'static self, client: Client, room_id: OwnedRoomId, event_id: OwnedEventId) -> bool {
-        let Some(room) = client.get_room(&room_id) else { return false };
+    /// mentions only); the line sent, None when nothing was sent.
+    async fn push_provisional(&'static self, client: Client, room_id: OwnedRoomId, event_id: OwnedEventId) -> Option<serde_json::Value> {
+        let room = client.get_room(&room_id)?;
         if !provisional_wanted(room.notification_mode().await) {
-            return false;
+            return None;
         }
         let sender = match tokio::time::timeout(PUSH_SENDER_WAIT, room.event(&event_id, None)).await {
             Ok(Ok(ev)) => ev.raw().get_field::<OwnedUserId>("sender").ok().flatten(),
             _ => None,
         };
         let sender_name = match &sender {
-            Some(u) => match room.get_member_no_sync(u).await {
-                Ok(Some(m)) => crate::serialize::shown_name(m.name(), u, m.name_ambiguous()),
-                _ => member_name(&room, u).await,
-            },
+            Some(u) => crate::serialize::member_shown_name(&room, u).await,
             None => String::new(),
         };
         tracing::info!("push: the fetch waits, notified without the text");
-        self.emit(json!({
+        let line = json!({
             "ev": "push_notification", "room_id": room_id.as_str(), "event_id": event_id.as_str(),
             "room_name": room_name(&room), "sender_name": sender_name, "body": null,
             "is_dm": room.is_direct().await.unwrap_or(false), "noisy": true, "provisional": true,
-        }));
-        true
+        });
+        self.emit(line.clone());
+        Some(line)
     }
 
     /// The provisional notification's event turned out to show nothing (the

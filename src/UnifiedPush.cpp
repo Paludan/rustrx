@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "UnifiedPush.h"
+#include "AccountDirs.h"
 #include "Keys.h"
 #include "NameProof.h"
 #include "Perf.h"
@@ -79,10 +80,9 @@ void UnifiedPush::setWoken(bool on)
 QStringList UnifiedPush::accountDirs(const QString &dataDir)
 {
     QStringList dirs{ dataDir };
-    QDir more(dataDir + QLatin1String("/accounts"));
-    for (const QString &name : more.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        if (name.toInt() > 0 && QFile::exists(more.filePath(name + QLatin1String("/session.json"))))
-            dirs << more.filePath(name);
+    for (const AccountDirs::Dir &d : AccountDirs::numbered(dataDir))
+        if (QFile::exists(d.path + QLatin1String("/session.json")))
+            dirs << d.path;
     return dirs;
 }
 

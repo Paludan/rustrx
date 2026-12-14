@@ -293,10 +293,7 @@ async fn walked_mentions(room: &Room, walked: &[Seen], receipt: Option<&OwnedEve
             Some(k) => m.name = k.name.clone(),
             None => {
                 if let Ok(user) = UserId::parse(&m.sender) {
-                    m.name = match room.get_member_no_sync(&user).await {
-                        Ok(Some(member)) => crate::serialize::shown_name(member.name(), &user, member.name_ambiguous()),
-                        _ => user.localpart().to_owned(),
-                    };
+                    m.name = crate::serialize::member_shown_name(room, &user).await;
                 }
             }
         }

@@ -52,16 +52,10 @@ RoomModel::RoomModel(QObject *parent)
                             "muted", "own_read", "replaced_by", "in_call", "call_room", "inviter_known", "invite_reason",
                             "is_space", "join_rule", "can_join_rules", "can_manage_children", "children", "parents",
                             "account", "uid", "name_html", "preview_html" };
-    int role = Qt::UserRole + 1;
-    for (const char *n : names) {
-        m_roles.insert(role, QByteArray(n));
-        m_keys.insert(role, QString::fromLatin1(n));
-        m_roleOf.insert(QString::fromLatin1(n), role);
-        ++role;
-    }
-    m_nameHtmlRole = m_roleOf.value(QStringLiteral("name_html"));
-    m_previewHtmlRole = m_roleOf.value(QStringLiteral("preview_html"));
-    m_sectionRole = m_roleOf.value(QStringLiteral("section"));
+    m_table.set(names);
+    m_nameHtmlRole = m_table.role(QStringLiteral("name_html"));
+    m_previewHtmlRole = m_table.role(QStringLiteral("preview_html"));
+    m_sectionRole = m_table.role(QStringLiteral("section"));
     s_models.append(this);
 }
 
@@ -91,12 +85,12 @@ QVariant RoomModel::data(const QModelIndex &index, int role) const
         //% "Invitations"
         return qtTrId("rustrx-se-invitations");
     }
-    return room.value(m_keys.value(role));
+    return room.value(m_table.key(role));
 }
 
 QHash<int, QByteArray> RoomModel::roleNames() const
 {
-    return m_roles;
+    return m_table.names();
 }
 
 QVariantMap RoomModel::get(int row) const
@@ -137,26 +131,20 @@ QVector<int> RoomModel::changedRoles(const QVariantMap &from, const QVariantMap 
     auto note = [&](const QString &key) {
         if (silentKey(key))
             return;
-        const int role = m_roleOf.value(key, -1);
+        const int role = m_table.role(key);
         if (role < 0) {
             unknown = true;
             return;
         }
-        if (!roles.contains(role))
-            roles << role;
+        RoleTable::add(roles, role);
         if (key == QLatin1String("name"))
-            roles << m_nameHtmlRole;
+            RoleTable::add(roles, m_nameHtmlRole);
         else if (key == QLatin1String("preview"))
-            roles << m_previewHtmlRole;
-        else if (key == QLatin1String("state") && !roles.contains(m_sectionRole))
-            roles << m_sectionRole;
+            RoleTable::add(roles, m_previewHtmlRole);
+        else if (key == QLatin1String("state"))
+            RoleTable::add(roles, m_sectionRole);
     };
-    for (auto it = from.constBegin(); it != from.constEnd(); ++it)
-        if (it.value() != to.value(it.key()))
-            note(it.key());
-    for (auto it = to.constBegin(); it != to.constEnd(); ++it)
-        if (!from.contains(it.key()))
-            note(it.key());
+    RoleTable::forChanged(from, to, note);
     *all = unknown;
     return unknown ? QVector<int>() : roles;
 }

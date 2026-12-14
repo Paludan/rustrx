@@ -370,6 +370,23 @@ private slots:
         QVERIFY(v.changes.at(1).isEmpty());
     }
 
+    // each changed role is told once, also a made one whose source and own
+    // key both changed (RoleTable::add, 0.9.4 D12g).
+    // Planted-bug: name_html appended without the contains check.
+    void changedRolesTellEachOnce()
+    {
+        RoomModel m;
+        Mirror v(m);
+        m.setRooms({ room("a") });
+        v.reset();
+        m.setRooms({ room("a", { { "name", "b" }, { "name_html", "x" }, { "state", "invited" }, { "section", "y" } }) });
+        QCOMPARE(v.changes.size(), 1);
+        const QVector<int> told = v.changes.at(0);
+        QCOMPARE(told.count(role(m, "name_html")), 1);
+        QCOMPARE(told.count(role(m, "section")), 1);
+        QCOMPARE(told.count(role(m, "name")), 1);
+    }
+
     // Planted-bug: section is not computed (the invitations lose their heading).
     void sectionFromState()
     {

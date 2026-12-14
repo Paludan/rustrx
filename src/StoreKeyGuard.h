@@ -16,6 +16,8 @@
  */
 #pragma once
 
+#include "AccountDirs.h"
+
 #include <QDir>
 #include <QFile>
 #include <QSaveFile>
@@ -58,16 +60,12 @@ inline bool mayMint(Fetch first, Create created)
 }
 
 // the folders that hold an account: the data folder itself (the first)
-// and accounts/<n>
+// and accounts/<n>, in the order of n
 inline QStringList accountDirs(const QString &dataDir)
 {
     QStringList dirs { dataDir };
-    QDir more(dataDir + QLatin1String("/accounts"));
-    for (const QString &name : more.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        bool ok = false;
-        if (name.toInt(&ok) > 0 && ok)
-            dirs << more.filePath(name);
-    }
+    for (const AccountDirs::Dir &d : AccountDirs::numbered(dataDir))
+        dirs << d.path;
     return dirs;
 }
 
