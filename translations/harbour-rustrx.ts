@@ -6107,7 +6107,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-kind-member-invite-withdrawn">
-        <source>%1 had the invitation withdrawn</source>
+        <source>The invitation to %1 was withdrawn</source>
         <extracomment>in the chat: an invitation was taken back; %1 the name of the one who was invited</extracomment>
         <translation type="unfinished"></translation>
     </message>
@@ -6194,6 +6194,21 @@
     <message id="rustrx-la-kind-state-other">
         <source>%1 changed</source>
         <extracomment>in the chat: some other setting of the room changed; %1 its technical name, like im.vector.modular.widgets</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-not-decrypted">
+        <source>Not decrypted</source>
+        <extracomment>Export chat, in the written chat: a message that could not be decrypted, as [Not decrypted]</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-file">
+        <source>File</source>
+        <extracomment>Export chat, in the written chat: before a file&apos;s name, as [File: report.pdf]</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-stopped">
+        <source>(The export stops at %1: the messages before it are not in it.)</source>
+        <extracomment>Export chat, the first line of the written chat when it does not reach the room&apos;s start; %1 the day of its oldest message (2026-12-08)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-live-row-until">

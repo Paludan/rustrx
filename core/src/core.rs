@@ -323,6 +323,7 @@ mod trust;
 pub(crate) mod unread;
 mod verification;
 
+pub(crate) use chat_export::ExportWords;
 pub(crate) use spaces::join_rule_name;
 #[cfg(test)]
 pub(crate) use timeline::emote_stem;

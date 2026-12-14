@@ -130,7 +130,7 @@ inline QString shown(const QString &kind, const QString &text, const QStringList
     //% "%1 declined the invitation"
     if (kind == QLatin1String("member_declined")) return qtTrId("rustrx-la-kind-member-declined").arg(a1);
     //: in the chat: an invitation was taken back; %1 the name of the one who was invited
-    //% "%1 had the invitation withdrawn"
+    //% "The invitation to %1 was withdrawn"
     if (kind == QLatin1String("member_invite_withdrawn")) return qtTrId("rustrx-la-kind-member-invite-withdrawn").arg(a1);
     //: in the chat: someone's request to join was accepted; %1 their name
     //% "%1 was let in"

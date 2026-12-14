@@ -630,7 +630,10 @@ pub(crate) enum Command {
     /// `folder` as text, a web page and JSON, its pictures and files beside
     /// them when `media` (chat_export.rs): "chat_export_progress" after each
     /// page, then "chat_exported" (or "chat_export_stopped").
-    ExportChatFull { room_id: String, folder: String, room_name: String, day: String, media: bool, ask: u64 },
+    /// `words`: the export's fixed words in the phone's language
+    /// (chat_export::ExportWords; English without it).
+    ExportChatFull { room_id: String, folder: String, room_name: String, day: String, media: bool, ask: u64,
+                     #[serde(default)] words: crate::core::ExportWords },
     /// Stops the export `ask` between two pages; its folder goes.
     ExportChatStop { ask: u64 },
     /// The room keys and a note into `folder`, read back, then a logout that

@@ -698,7 +698,7 @@ fn name_from_history(v: &mut Value, member: Option<(&str, &str)>, known: &HashMa
     }
     if let Some((user, text)) = member {
         if let Some(n) = known.get(user) {
-            v["body"] = json!(format!("{n} {text}"));
+            v["body"] = json!(text.replace("%1", n));
             // the app's words take the name too
             if v.get("body_kind").is_some() {
                 v["body_args"] = json!([n]);
@@ -707,24 +707,26 @@ fn name_from_history(v: &mut Value, member: Option<(&str, &str)>, known: &HashMa
     }
 }
 
+/// A membership row's English sentence, %1 the member (the fallback of
+/// the app's words; `membership_kind`).
 fn membership_text(change: Option<MembershipChange>) -> &'static str {
     use MembershipChange::*;
     match change {
-        Some(Joined) => "joined",
-        Some(Left) => "left",
-        Some(Banned) => "was banned",
-        Some(Unbanned) => "was unbanned",
-        Some(Kicked) => "was removed",
-        Some(Invited) => "was invited",
-        Some(KickedAndBanned) => "was removed and banned",
-        Some(InvitationAccepted) => "accepted the invitation",
-        Some(InvitationRejected) => "declined the invitation",
-        Some(InvitationRevoked) => "had the invitation withdrawn",
-        Some(Knocked) => "asked to join",
-        Some(KnockAccepted) => "was let in",
-        Some(KnockRetracted) => "withdrew the request to join",
-        Some(KnockDenied) => "was turned down",
-        _ => "changed their membership",
+        Some(Joined) => "%1 joined",
+        Some(Left) => "%1 left",
+        Some(Banned) => "%1 was banned",
+        Some(Unbanned) => "%1 was unbanned",
+        Some(Kicked) => "%1 was removed",
+        Some(Invited) => "%1 was invited",
+        Some(KickedAndBanned) => "%1 was removed and banned",
+        Some(InvitationAccepted) => "%1 accepted the invitation",
+        Some(InvitationRejected) => "%1 declined the invitation",
+        Some(InvitationRevoked) => "The invitation to %1 was withdrawn",
+        Some(Knocked) => "%1 asked to join",
+        Some(KnockAccepted) => "%1 was let in",
+        Some(KnockRetracted) => "%1 withdrew the request to join",
+        Some(KnockDenied) => "%1 was turned down",
+        _ => "%1 changed their membership",
     }
 }
 
@@ -1241,7 +1243,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
         TimelineItemContent::MembershipChange(ch) => {
             put(o, "type", "membership");
             let who = ch.display_name().unwrap_or_else(|| ch.user_id().to_string());
-            put_line(o, Preview::with(format!("{who} {}", membership_text(ch.change())), membership_kind(ch.change()), vec![who]));
+            put_line(o, Preview::with(membership_text(ch.change()).replace("%1", &who), membership_kind(ch.change()), vec![who]));
         }
         TimelineItemContent::ProfileChange(p) => {
             put(o, "type", "state");
@@ -2229,14 +2231,14 @@ mod tests {
         name_from_history(&mut named, None, &known);
         assert_eq!(named["sender_name"], "Dave now");
         let mut ban = json!({"sender": "@mod:x", "sender_name": "Mod", "type": "membership", "body": "@dave:x was banned"});
-        name_from_history(&mut ban, Some(("@dave:x", "was banned")), &known);
+        name_from_history(&mut ban, Some(("@dave:x", "%1 was banned")), &known);
         assert_eq!((ban["body"].as_str(), ban["sender_name"].as_str()), (Some("dave was banned"), Some("Mod")));
         // the app's words take the name from history too (round 3)
         let mut kinded = json!({"type": "membership", "body": "@dave:x left", "body_kind": "member_left", "body_args": ["@dave:x"]});
-        name_from_history(&mut kinded, Some(("@dave:x", "left")), &known);
+        name_from_history(&mut kinded, Some(("@dave:x", "%1 left")), &known);
         assert_eq!(kinded["body_args"], json!(["dave"]));
         let mut stranger = json!({"sender": "@eve:x", "body": "hi"});
-        name_from_history(&mut stranger, Some(("@eve:x", "left")), &known);
+        name_from_history(&mut stranger, Some(("@eve:x", "%1 left")), &known);
         assert!(stranger.get("sender_name").is_none() && stranger["body"] == "hi");
     }
 
@@ -2245,19 +2247,19 @@ mod tests {
     fn membership_texts() {
         use MembershipChange::*;
         let cases = [
-            (Joined, "joined"), (Left, "left"), (Banned, "was banned"), (Unbanned, "was unbanned"),
-            (Kicked, "was removed"), (Invited, "was invited"), (KickedAndBanned, "was removed and banned"),
-            (InvitationAccepted, "accepted the invitation"), (InvitationRejected, "declined the invitation"),
-            (InvitationRevoked, "had the invitation withdrawn"), (Knocked, "asked to join"),
-            (KnockAccepted, "was let in"), (KnockRetracted, "withdrew the request to join"),
-            (KnockDenied, "was turned down"),
+            (Joined, "%1 joined"), (Left, "%1 left"), (Banned, "%1 was banned"), (Unbanned, "%1 was unbanned"),
+            (Kicked, "%1 was removed"), (Invited, "%1 was invited"), (KickedAndBanned, "%1 was removed and banned"),
+            (InvitationAccepted, "%1 accepted the invitation"), (InvitationRejected, "%1 declined the invitation"),
+            (InvitationRevoked, "The invitation to %1 was withdrawn"), (Knocked, "%1 asked to join"),
+            (KnockAccepted, "%1 was let in"), (KnockRetracted, "%1 withdrew the request to join"),
+            (KnockDenied, "%1 was turned down"),
         ];
         for (change, text) in cases {
             assert_eq!(membership_text(Some(change)), text, "{change:?}");
         }
         // (the glob import shadows Option's None with the change "None")
-        assert_eq!(membership_text(Option::None), "changed their membership");
-        assert_eq!(membership_text(Some(NotImplemented)), "changed their membership");
+        assert_eq!(membership_text(Option::None), "%1 changed their membership");
+        assert_eq!(membership_text(Some(NotImplemented)), "%1 changed their membership");
     }
 
     /// Each membership change its own kind for the app's words (round 3

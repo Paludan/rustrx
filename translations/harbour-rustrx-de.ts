@@ -6107,7 +6107,7 @@
             <translation>%1 hat die Einladung abgelehnt</translation>
         </message>
         <message id="rustrx-la-kind-member-invite-withdrawn">
-            <source>%1 had the invitation withdrawn</source>
+            <source>The invitation to %1 was withdrawn</source>
             <extracomment>in the chat: an invitation was taken back; %1 the name of the one who was invited</extracomment>
             <translation>Die Einladung an %1 wurde zurückgezogen</translation>
         </message>
@@ -6174,7 +6174,7 @@
         <message id="rustrx-la-kind-state-upgraded">
             <source>Room upgraded</source>
             <extracomment>in the chat: the room was replaced by a new version of it</extracomment>
-            <translation>Raum aktualisiert</translation>
+            <translation>Raum auf neue Version umgestellt</translation>
         </message>
         <message id="rustrx-la-kind-state-pins">
             <source>Pinned messages changed</source>
@@ -6195,6 +6195,21 @@
             <source>%1 changed</source>
             <extracomment>in the chat: some other setting of the room changed; %1 its technical name, like im.vector.modular.widgets</extracomment>
             <translation>%1 geändert</translation>
+        </message>
+        <message id="rustrx-la-export-not-decrypted">
+            <source>Not decrypted</source>
+            <extracomment>Export chat, in the written chat: a message that could not be decrypted, as [Not decrypted]</extracomment>
+            <translation>Nicht entschlüsselt</translation>
+        </message>
+        <message id="rustrx-la-export-file">
+            <source>File</source>
+            <extracomment>Export chat, in the written chat: before a file's name, as [File: report.pdf]</extracomment>
+            <translation>Datei</translation>
+        </message>
+        <message id="rustrx-la-export-stopped">
+            <source>(The export stops at %1: the messages before it are not in it.)</source>
+            <extracomment>Export chat, the first line of the written chat when it does not reach the room's start; %1 the day of its oldest message (2026-12-08)</extracomment>
+            <translation>(Der Export endet am %1: ältere Nachrichten sind nicht enthalten.)</translation>
         </message>
         <message id="rustrx-la-live-row-until">
             <source>Live location until %1</source>

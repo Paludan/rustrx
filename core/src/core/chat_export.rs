@@ -37,6 +37,55 @@ const EXPORT_FOLDERS: usize = 99;
 /// A quoted reply's first line, at most this many characters.
 const QUOTE_MAX: usize = 80;
 
+/// The export's fixed words, sent by the app in the phone's language
+/// (ExportChatPage.qml, the room list's words where they are the same;
+/// 0.9.4, the author's V1 round 4); English where one is missing.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(default)]
+pub(crate) struct ExportWords {
+    /// a removed message
+    pub removed: String,
+    /// a message that could not be decrypted
+    pub not_decrypted: String,
+    pub poll: String,
+    pub image: String,
+    pub video: String,
+    pub audio: String,
+    pub file: String,
+    pub sticker: String,
+    /// the note when the export stops before the room's start; %1 the day
+    pub stopped: String,
+}
+
+impl Default for ExportWords {
+    fn default() -> Self {
+        ExportWords {
+            removed: "removed".into(),
+            not_decrypted: "not decrypted".into(),
+            poll: "poll".into(),
+            image: "image".into(),
+            video: "video".into(),
+            audio: "audio".into(),
+            file: "file".into(),
+            sticker: "sticker".into(),
+            stopped: "(The export stops at %1: the messages before it are not in it.)".into(),
+        }
+    }
+}
+
+impl ExportWords {
+    /// the word for a media kind
+    fn kind(&self, k: &str) -> &str {
+        match k {
+            "image" => &self.image,
+            "video" => &self.video,
+            "audio" => &self.audio,
+            "sticker" => &self.sticker,
+            _ => &self.file,
+        }
+    }
+}
+
 /// One message of the export, as the spool keeps it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub(crate) struct Line {
@@ -251,17 +300,17 @@ fn quote_of(l: &Line) -> String {
 
 /// A message as the transcript's line ("[14:02] Anna: text"), the quote
 /// of what it replies to before it.
-pub(crate) fn text_line(l: &Line, quoted: Option<&(String, String)>) -> String {
+pub(crate) fn text_line(l: &Line, quoted: Option<&(String, String)>, w: &ExportWords) -> String {
     let head = format!("[{}] ", clock_of(l.ts));
     let name = &l.name;
     let mut t = match l.kind.as_str() {
         "emote" => format!("{head}* {name} {}", l.body),
-        "redacted" => format!("{head}{name}: [removed]"),
-        "utd" => format!("{head}{name}: [not decrypted]"),
-        "poll" => format!("{head}{name}: [poll: {}]", l.body),
+        "redacted" => format!("{head}{name}: [{}]", w.removed),
+        "utd" => format!("{head}{name}: [{}]", w.not_decrypted),
+        "poll" => format!("{head}{name}: [{}: {}]", w.poll, l.body),
         k if is_media(k) || k == "sticker" => {
             let fname = l.fname.clone().unwrap_or_else(|| l.body.clone());
-            let mut t = format!("{head}{name}: [{k}: {fname}]");
+            let mut t = format!("{head}{name}: [{}: {fname}]", w.kind(k));
             if !l.body.is_empty() && l.body != fname {
                 t.push(' ');
                 t.push_str(&l.body);
@@ -278,7 +327,7 @@ pub(crate) fn text_line(l: &Line, quoted: Option<&(String, String)>) -> String {
 
 /// The same message for the web page: everything escaped, a picture shown,
 /// another file linked.
-pub(crate) fn html_line(l: &Line, quoted: Option<&(String, String)>) -> String {
+pub(crate) fn html_line(l: &Line, quoted: Option<&(String, String)>, w: &ExportWords) -> String {
     let mut out = String::from("<div class=\"m\">");
     if let Some((who, first)) = quoted {
         out.push_str(&format!("<p class=\"q\">{}: {}</p>", html_text(who), html_text(first)));
@@ -286,16 +335,16 @@ pub(crate) fn html_line(l: &Line, quoted: Option<&(String, String)>) -> String {
     let head = format!("<span class=\"t\">{}</span> <b>{}</b>", clock_of(l.ts), html_text(&l.name));
     let body = match l.kind.as_str() {
         "emote" => format!("<span class=\"t\">{}</span> * <b>{}</b> {}", clock_of(l.ts), html_text(&l.name), html_text(&l.body)),
-        "redacted" => format!("{head}: <i>removed</i>"),
-        "utd" => format!("{head}: <i>not decrypted</i>"),
-        "poll" => format!("{head}: <i>poll:</i> {}", html_text(&l.body)),
+        "redacted" => format!("{head}: <i>{}</i>", html_text(&w.removed)),
+        "utd" => format!("{head}: <i>{}</i>", html_text(&w.not_decrypted)),
+        "poll" => format!("{head}: <i>{}:</i> {}", html_text(&w.poll), html_text(&l.body)),
         k if is_media(k) || k == "sticker" => {
             let fname = l.fname.clone().unwrap_or_else(|| l.body.clone());
             let caption = if !l.body.is_empty() && l.body != fname { format!("<br>{}", html_text(&l.body)) } else { String::new() };
             match (&l.file, k) {
                 (Some(f), "image") => format!("{head}:<br><img src=\"{}\" alt=\"{}\">{caption}", href(f), html_text(&fname)),
                 (Some(f), _) => format!("{head}: <a href=\"{}\">{}</a>{caption}", href(f), html_text(&fname)),
-                (None, _) => format!("{head}: [{k}: {}]{caption}", html_text(&fname)),
+                (None, _) => format!("{head}: [{}: {}]{caption}", html_text(w.kind(k)), html_text(&fname)),
             }
         }
         _ => format!("{head}: {}", html_text(&l.body)),
@@ -419,13 +468,14 @@ impl Spool {
 /// The three files from the spool: chat.txt, chat.html and chat.json in
 /// `folder`. A reply quotes its original when that is in the export (it is
 /// older, so written before it).
-pub(crate) fn write_files(folder: &std::path::Path, room_name: &str, spool: &mut Spool, replied: &HashSet<String>, complete: bool, oldest: u64) -> Result<()> {
+pub(crate) fn write_files(folder: &std::path::Path, room_name: &str, spool: &mut Spool, replied: &HashSet<String>, complete: bool, oldest: u64,
+                          w: &ExportWords) -> Result<()> {
     let mut txt = std::io::BufWriter::new(new_file(&folder.join("chat.txt"))?);
     let mut html = std::io::BufWriter::new(new_file(&folder.join("chat.html"))?);
     let mut js = std::io::BufWriter::new(new_file(&folder.join("chat.json"))?);
     html.write_all(html_head(room_name).as_bytes())?;
     if !complete && oldest > 0 {
-        let note = format!("(The export stops at {}: the messages before it are not in it.)", day_of(oldest));
+        let note = w.stopped.replace("%1", &day_of(oldest));
         writeln!(txt, "{note}")?;
         writeln!(html, "<p class=\"t\">{}</p>", html_text(&note))?;
     }
@@ -441,8 +491,8 @@ pub(crate) fn write_files(folder: &std::path::Path, room_name: &str, spool: &mut
             day = d;
         }
         let quoted = l.reply.as_ref().and_then(|r| quotes.get(r)).cloned();
-        writeln!(txt, "{}", text_line(&l, quoted.as_ref()))?;
-        html.write_all(html_line(&l, quoted.as_ref()).as_bytes())?;
+        writeln!(txt, "{}", text_line(&l, quoted.as_ref(), w))?;
+        html.write_all(html_line(&l, quoted.as_ref(), w).as_bytes())?;
         if !first {
             js.write_all(b",\n")?;
         }
@@ -480,7 +530,9 @@ impl Core {
     /// "export_chat_stop" with it, or a newer export, stops it, and then
     /// its folder goes. Progress after every page ("chat_export_progress"),
     /// "chat_exported" with the folder at the end.
-    pub(crate) async fn export_chat_full(&self, room_id: &str, folder: String, room_name: &str, day: &str, media: bool, ask: u64) -> Result<()> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn export_chat_full(&self, room_id: &str, folder: String, room_name: &str, day: &str, media: bool, ask: u64,
+                                         words: ExportWords) -> Result<()> {
         let room = self.room(room_id).await?;
         let client = self.client().await?;
         self.chat_export_ask.store(ask, Ordering::Release);
@@ -493,7 +545,7 @@ impl Core {
         // a spool an earlier run left (killed mid-export) holds decrypted text
         remove_spools(&self.data_dir);
         let spool_path = self.data_dir.join(format!("chat-export-{ask}.jsonl"));
-        let result = self.export_pages(&room, &client, &out, &spool_path, room_name, media, ask).await;
+        let result = self.export_pages(&room, &client, &out, &spool_path, room_name, media, ask, words).await;
         std::fs::remove_file(&spool_path).ok();
         match result {
             Ok(Some((messages, files, complete))) => {
@@ -523,7 +575,7 @@ impl Core {
     /// The pages, the media and the files; None when stopped.
     #[allow(clippy::too_many_arguments)]
     async fn export_pages(&self, room: &Room, client: &Client, out: &std::path::Path, spool_path: &std::path::Path, room_name: &str,
-                          media: bool, ask: u64) -> Result<Option<(usize, usize, bool)>> {
+                          media: bool, ask: u64, words: ExportWords) -> Result<Option<(usize, usize, bool)>> {
         let live = || self.chat_export_ask.load(Ordering::Acquire) == ask;
         let mut spool = Spool::create(spool_path)?;
         let mut edits = Edits::default();
@@ -604,7 +656,7 @@ impl Core {
         }
         let messages = spool.starts.len();
         let (out, room_name) = (out.to_owned(), room_name.to_owned());
-        tokio::task::spawn_blocking(move || write_files(&out, &room_name, &mut spool, &replied, complete, oldest)).await??;
+        tokio::task::spawn_blocking(move || write_files(&out, &room_name, &mut spool, &replied, complete, oldest, &words)).await??;
         Ok(Some((messages, files, complete)))
     }
 
@@ -709,14 +761,48 @@ mod tests {
         let l = Line { id: "$1".into(), ts: 0, sender: "@a:s".into(), name: "<b>Eve</b>".into(), kind: "text".into(),
                        body: "<script>alert(1)</script> & \"x\"".into(), ..Line::default() };
         let quoted = ("<i>Mal</i>".to_owned(), "<img src=x onerror=alert(1)>".to_owned());
-        let h = html_line(&l, Some(&quoted));
+        let h = html_line(&l, Some(&quoted), &ExportWords::default());
         assert!(!h.contains("<script>") && !h.contains("<b>Eve") && !h.contains("<img src=x") && !h.contains("<i>Mal"), "{h}");
         assert!(h.contains("&lt;script&gt;") && h.contains("&amp;") && h.contains("&quot;x&quot;"), "{h}");
         let pic = Line { kind: "image".into(), fname: Some("a\" onerror=\"x.png".into()), file: Some("media/0001-a\" onerror=\"x.png".into()),
                          ..l.clone() };
-        let h = html_line(&pic, None);
+        let h = html_line(&pic, None, &ExportWords::default());
         assert!(!h.contains("\" onerror"), "{h}");
         assert!(html_head("</title><script>").contains("&lt;/title&gt;&lt;script&gt;"));
+    }
+
+    /// The fixed words come from the app (round 4 of the author's V1): a
+    /// removed, an undecrypted and a media message, the web page's too,
+    /// and the stop note with its day; English without them. Planted-bugs:
+    /// a media kind left in English; the note's %1 not filled.
+    #[test]
+    fn the_export_speaks_the_apps_words() {
+        let w = ExportWords { removed: "Nachricht entfernt".into(), not_decrypted: "Nicht entschlüsselt".into(), poll: "Umfrage".into(),
+                              image: "Foto".into(), video: "Video".into(), audio: "Audio".into(), file: "Datei".into(),
+                              sticker: "Sticker".into(), stopped: "(Bis %1.)".into() };
+        let base = Line { id: "$1".into(), ts: 0, sender: "@a:s".into(), name: "Anna".into(), ..Line::default() };
+        let gone = Line { kind: "redacted".into(), ..base.clone() };
+        assert!(text_line(&gone, None, &w).ends_with("Anna: [Nachricht entfernt]"));
+        assert!(text_line(&gone, None, &ExportWords::default()).ends_with("Anna: [removed]"));
+        let utd = Line { kind: "utd".into(), ..base.clone() };
+        assert!(html_line(&utd, None, &w).contains("<i>Nicht entschlüsselt</i>"));
+        let pic = Line { kind: "image".into(), fname: Some("a.jpg".into()), body: "a.jpg".into(), ..base.clone() };
+        assert!(text_line(&pic, None, &w).ends_with("[Foto: a.jpg]"));
+        let doc = Line { kind: "file".into(), fname: Some("r.pdf".into()), body: "r.pdf".into(), ..base.clone() };
+        assert!(html_line(&doc, None, &w).contains("[Datei: r.pdf]"));
+        let poll = Line { kind: "poll".into(), body: "Lunch?".into(), ..base };
+        assert!(text_line(&poll, None, &w).ends_with("[Umfrage: Lunch?]"));
+        // the app's JSON with a word missing: English for that one
+        let part: ExportWords = serde_json::from_value(json!({"image": "Foto"})).unwrap();
+        assert_eq!((part.image.as_str(), part.video.as_str()), ("Foto", "video"));
+        let dir = crate::testutil::test_dir("chat-export-words");
+        let mut spool = Spool::create(&dir.join("spool.jsonl")).unwrap();
+        spool.push(&Line { id: "$9".into(), ts: 5_000_000, kind: "text".into(), body: "x".into(), ..Line::default() }).unwrap();
+        let out = dir.join("out");
+        std::fs::create_dir(&out).unwrap();
+        write_files(&out, "Room", &mut spool, &HashSet::new(), false, 5_000_000, &w).unwrap();
+        let txt = std::fs::read_to_string(out.join("chat.txt")).unwrap();
+        assert!(txt.starts_with(&format!("(Bis {}.)", day_of(5_000_000))), "{txt}");
     }
 
     /// A sender's file name never leaves media/: no folder parts, no
@@ -753,7 +839,7 @@ mod tests {
         let out = dir.join("out");
         std::fs::create_dir(&out).unwrap();
         let replied: HashSet<String> = ["$1".to_owned()].into();
-        write_files(&out, "Room", &mut spool, &replied, true, 1_000_000).unwrap();
+        write_files(&out, "Room", &mut spool, &replied, true, 1_000_000, &ExportWords::default()).unwrap();
         let txt = std::fs::read_to_string(out.join("chat.txt")).unwrap();
         let (a, b, c) = (txt.find("first line").unwrap(), txt.find("second").unwrap(), txt.find("third").unwrap());
         assert!(a < b && b < c, "{txt}");

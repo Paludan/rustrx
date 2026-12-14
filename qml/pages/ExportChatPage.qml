@@ -43,7 +43,29 @@ Page {
         page.messages = 0; page.files = 0; page.oldest = 0
         page.ask = Date.now() % 1000000000
         rustrx.command({ cmd: "export_chat_full", room_id: roomId, folder: StandardPaths.documents,
-                         room_name: roomName, day: Transcript.day(Date.now()), media: withMedia.checked, ask: page.ask })
+                         room_name: roomName, day: Transcript.day(Date.now()), media: withMedia.checked, ask: page.ask,
+                         words: page.words() })
+    }
+    // the export's fixed words in the phone's language (chat_export.rs
+    // ExportWords; the room list's words where they are the same, 0.9.4)
+    function words() {
+        return {
+            removed: qsTrId("rustrx-la-redacted"),
+            //: Export chat, in the written chat: a message that could not be decrypted, as [Not decrypted]
+            //% "Not decrypted"
+            not_decrypted: qsTrId("rustrx-la-export-not-decrypted"),
+            poll: qsTrId("rustrx-la-kind-poll"),
+            image: qsTrId("rustrx-la-kind-photo"),
+            video: qsTrId("rustrx-la-kind-video"),
+            audio: qsTrId("rustrx-la-kind-audio"),
+            //: Export chat, in the written chat: before a file's name, as [File: report.pdf]
+            //% "File"
+            file: qsTrId("rustrx-la-export-file"),
+            sticker: qsTrId("rustrx-la-kind-sticker"),
+            //: Export chat, the first line of the written chat when it does not reach the room's start; %1 the day of its oldest message (2026-12-08)
+            //% "(The export stops at %1: the messages before it are not in it.)"
+            stopped: qsTrId("rustrx-la-export-stopped")
+        }
     }
     function stop() {
         if (page.ask > 0) rustrx.command({ cmd: "export_chat_stop", ask: page.ask })
