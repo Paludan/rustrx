@@ -61,6 +61,8 @@ struct Account {
     QVariantList lastRooms;
     // the chats with something unread that accounts() last showed
     int unreadChats = 0;
+    // and the invitations it last showed (its dot there, 0.9.4 D19)
+    int invites = 0;
     // its push registration (UnifiedPush), in its own folder
     UnifiedPush *push = nullptr;
     // pushes that came before its session was back (the woken process)

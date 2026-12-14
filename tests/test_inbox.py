@@ -154,7 +154,7 @@ def test_a_live_share_puts_the_row_up_alone():
     assert run("shown(withLive([], liveItems(%s, [], 2000)))" % running) is False
     assert run("liveItems(null, null, 0)") == []
     main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
-    assert "Inbox.withLive(Inbox.shownItems(" in main
+    assert "Inbox.withLive(Inbox.forTab(Inbox.shownItems(" in main
     # the row's height follows the items with the live ones in them
     assert "height: Inbox.rowHeight(page.inboxItems" in _block(main, "id: inboxRow")
 
@@ -230,3 +230,32 @@ def test_a_mention_is_marked_read():
     row = _block(main, "id: inboxItemRow")
     assert 'menu: modelData.kind === "mention" ? inboxMentionMenu : null' in row
     assert "page.markInboxRead(item)" in row
+
+
+def test_invitations_only_on_their_tab():
+    """0.9.4 F26 (the author's D20): an invitation counts in the tab whose
+    list shows its row (RoomLists::tabsOf): a direct chat's in People, any
+    other in Rooms, all in the one list, none in Favs and Spaces; mentions,
+    requests and live shares stay on every tab. Planted-bugs: keep every
+    invitation on every tab; put a direct chat's into Rooms; drop the
+    mentions with the invitations."""
+    its = json.dumps([
+        {"kind": "invite", "key": "dm", "is_dm": True},
+        {"kind": "invite", "key": "room", "is_dm": False},
+        {"kind": "invite", "key": "space", "is_dm": False, "is_space": True},
+        {"kind": "mention", "key": "m"},
+        {"kind": "knock", "key": "k"},
+        {"kind": "live", "key": "l"},
+    ])
+
+    def keys(kind):
+        return [i["key"] for i in run("forTab(%s, %s)" % (its, json.dumps(kind)))]
+
+    assert keys("people") == ["dm", "m", "k", "l"]
+    assert keys("rooms") == ["room", "space", "m", "k", "l"]
+    assert keys("all") == ["dm", "room", "space", "m", "k", "l"]
+    assert keys("favs") == ["m", "k", "l"]
+    assert keys("spaces") == ["m", "k", "l"]
+    assert run("forTab(null, 'rooms')") == []
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    assert "Inbox.forTab(" in main and "page.tabKind = tabModel.get(currentIndex).kind" in main

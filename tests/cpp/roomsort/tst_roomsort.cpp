@@ -1314,6 +1314,29 @@ private slots:
         QCOMPARE(items.at(2).toMap().value("name").toString(), QStringLiteral("@eve:y"));
     }
 
+    // The invitations among the inbox's items, for the account list's dot
+    // (0.9.4 D19): mentions and requests do not count, and the count
+    // follows an invitation answered.
+    // Planted-bug: count every item, or count the rows instead of the inbox.
+    void inboxCountsInvitations()
+    {
+        Lists l(dir("inbox-invites"), { QString(), QVariant(), QVariant() });
+        QCOMPARE(l.lists->invitations(), 0);
+        l.lists->setRooms({
+            room("!r", { { "inbox", QVariantList { mention("$m", 100) } } }),
+            room("!i", { { "state", "invited" }, { "inviter", "Bob" } }),
+            room("!j", { { "state", "invited" }, { "is_dm", true } }),
+        });
+        l.lists->setKnockRequests({ { "room_id", "!r" }, { "room_name", "R" }, { "is_space", false },
+                                    { "requests", QVariantList { QVariantMap { { "event_id", "$k" }, { "user_id", "@eve:y" },
+                                                                               { "reason", QString() }, { "ts", 150 } } } } });
+        QCOMPARE(l.lists->inbox().size(), 4);
+        QCOMPARE(l.lists->invitations(), 2);
+        QCOMPARE(RoomLists::inviteCount(QVariantList()), 0);
+        l.lists->setRooms({ room("!r"), room("!i"), room("!j", { { "state", "invited" }, { "is_dm", true } }) });
+        QCOMPARE(l.lists->invitations(), 1);
+    }
+
     // Read: the core's next row has no mention, and the inbox empties at
     // once, with its signal; a request answered goes the same way.
     // Planted-bug: update the inbox only when the requests change (a

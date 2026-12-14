@@ -20,6 +20,7 @@ import Sailfish.Silica 1.0
 import "../components"
 import "../history-share.js" as HistoryShare
 import "../hidden-kinds.js" as HiddenKinds
+import "../servers.js" as Servers
 
 // The room behind the conversation, attached to the right of RoomPage:
 // name and topic, alias, encryption, the members, and in the pulley an
@@ -566,9 +567,12 @@ Page {
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_guest_access", room_id: roomId, allowed: !checked })
             }
-            // the server's public room list (where search finds it)
+            // the server's public room list (where search finds it); not
+            // for a direct chat (0.9.4 F30, the author's D18), unless one is
+            // listed, so it can be taken off (the address row's way)
             TextSwitch {
                 visible: page.may.aliases === true && page.settings.directory_public !== null && page.settings.directory_public !== undefined
+                         && (!info.is_dm || page.settings.directory_public === true)
                 //% "Listed in the room directory"
                 text: qsTrId("rustrx-la-directory")
                 //% "Your server's public list of rooms, where search finds it."
@@ -1063,6 +1067,15 @@ Page {
                 picked = true
                 accept()
             }
+            // a bare name as an ID on the own server (0.9.4 F9, the
+            // author's D10): many servers' directories find no one outside
+            // shared rooms. A guess, so looked up first like a typed ID
+            readonly property string guess: term.length >= Tunables.minSearchChars ? Servers.idOnOwnServer(term, rustrx.userId) : ""
+            function inviteGuess() {
+                userField.text = guess
+                picked = false
+                accept()
+            }
             // already in the room or invited: not offered again
             function inRoom(userId) {
                 for (var i = 0; i < page.memberList.length; i++) {
@@ -1100,6 +1113,9 @@ Page {
                     seen[found[j].user_id] = true
                     out.push({ user_id: found[j].user_id, name: found[j].name || "" })
                 }
+                // the guess last, unless found already, in the room, or oneself
+                if (guess.length && !seen[guess] && guess !== rustrx.userId && !inRoom(guess))
+                    out.push({ user_id: guess, name: "", guess: true })
                 return out
             }
             Timer {
@@ -1204,7 +1220,7 @@ Page {
                             id: foundRow
                             width: column.width
                             height: Theme.itemSizeMedium
-                            onClicked: dialog.invite(modelData.user_id)
+                            onClicked: modelData.guess ? dialog.inviteGuess() : dialog.invite(modelData.user_id)
                             RowTexts {
                                 x: Theme.horizontalPageMargin
                                 width: parent.width - 2 * x

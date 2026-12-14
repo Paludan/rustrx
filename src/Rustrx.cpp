@@ -2981,6 +2981,12 @@ Account *Rustrx::startAccount(int key, const QString &dir)
         if (a == m_cur)
             emit inboxChanged();
         emit allInboxChanged();
+        // accounts() marks an account with invitations: only when their
+        // number changes, as with the unread chats
+        if (a->lists->invitations() != a->invites) {
+            a->invites = a->lists->invitations();
+            emit accountsChanged();
+        }
     });
     connect(lists, &RoomLists::newKnock, this,
             [this, a](const QString &roomId, const QString &roomName, bool isSpace, const QString &name, const QString &reason) {
@@ -3058,6 +3064,7 @@ QVariantList Rustrx::accounts() const
             { "logged_in", a->loggedIn },
             { "shown", a == m_cur },
             { "unread", a->lists->unreadChats() },
+            { "invites", a->lists->invitations() },
         };
     }
     return out;

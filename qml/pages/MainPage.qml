@@ -163,8 +163,10 @@ Page {
         }
         tabs.currentIndex = tabIndex(wanted)
         // the index may not have moved (the first tab): say which it is
-        if (tabs.currentIndex >= 0 && tabs.currentIndex < tabModel.count)
+        if (tabs.currentIndex >= 0 && tabs.currentIndex < tabModel.count) {
             rustrx.currentTab = tabModel.get(tabs.currentIndex).kind
+            tabKind = rustrx.currentTab
+        }
         app.settings.lastTabKind = wanted
     }
     Connections {
@@ -230,6 +232,13 @@ Page {
         // already on its way up (by its button): on from where the finger left it
         updateMenu()
     }
+    // another logged-in account has invitations (the account button's dot)
+    readonly property bool otherInvites: {
+        var all = rustrx.accounts
+        for (var i = 0; i < all.length; i++)
+            if (!all[i].shown && all[i].logged_in && all[i].invites > 0) return true
+        return false
+    }
     // the shown account's line in rustrx.accounts (none while it logs in)
     readonly property var shownAccount: {
         var all = rustrx.accounts
@@ -245,7 +254,10 @@ Page {
     // spec of 12-05): the running one and those an earlier run left live
     readonly property var liveItems: Inbox.liveItems(app.liveShare.sharing ? { account: app.liveShare.account, room_id: app.liveShare.roomId, until: app.liveShare.until } : null,
                                                      app.liveShare.leftovers, app.now)
-    readonly property var inboxItems: Inbox.withLive(Inbox.shownItems(rustrx.mergedView ? rustrx.allInbox : rustrx.inbox, app.inboxMentions), liveItems)
+    // the tab in front, by kind: its invitations alone in the inbox (D20);
+    // the page's own, since each account's lists keep their own current tab
+    property string tabKind: "rooms"
+    readonly property var inboxItems: Inbox.withLive(Inbox.forTab(Inbox.shownItems(rustrx.mergedView ? rustrx.allInbox : rustrx.inbox, app.inboxMentions), tabKind), liveItems)
     // emptied while open (read elsewhere): the menu goes with its row
     onInboxItemsChanged: if (!Inbox.shown(inboxItems)) inboxOpen = false
     // the inbox's menu shows this many rows, then scrolls
@@ -355,6 +367,7 @@ Page {
             app.settings.lastTabKind = tabModel.get(currentIndex).kind
             // the filter menu shows and changes this tab's order and switches
             rustrx.currentTab = tabModel.get(currentIndex).kind
+            page.tabKind = tabModel.get(currentIndex).kind
         }
 
         // the tabs, and at their right a filter icon that opens the sort
@@ -386,7 +399,7 @@ Page {
                 }
                 // at the left, mirroring the filter icon: the shown account's
                 // picture, a fifth larger than the icon; a dot while another
-                // account has unread chats
+                // account has unread chats or invitations
                 MouseArea {
                     id: accountButton
                     // the whole height of the tab row, so a tap above or below
@@ -441,8 +454,10 @@ Page {
                         }
                     }
                     Rectangle {
-                        // not in the merged view: every account's chats are in the list
-                        visible: rustrx.otherUnread > 0 && !rustrx.mergedView
+                        // not in the merged view: every account's chats are in the list;
+                        // also for another account's invitations, as its line in the
+                        // account list has them (0.9.4 D19)
+                        visible: (rustrx.otherUnread > 0 || page.otherInvites) && !rustrx.mergedView
                         anchors { right: accountAvatar.right; top: accountAvatar.top; margins: -width / 3 }
                         width: Theme.paddingMedium
                         height: width
@@ -768,6 +783,17 @@ Page {
                                     x: rowAvatar.x + rowAvatar.width - width * 0.75
                                     y: rowAvatar.y + rowAvatar.height - height * 0.75
                                     colour: app.accountColour(modelData.key)
+                                }
+                                // invitations waiting there: the account button's dot
+                                // for unread chats, at the picture's top right as there
+                                // (0.9.4 F25, the author's D19)
+                                Rectangle {
+                                    visible: modelData.invites > 0
+                                    anchors { right: rowAvatar.right; top: rowAvatar.top; margins: -width / 3 }
+                                    width: Theme.paddingMedium
+                                    height: width
+                                    radius: width / 2
+                                    color: Theme.highlightColor
                                 }
                                 // the list rows' recipe: paddingLarge after the picture (0.8 audit)
                                 RowTexts {

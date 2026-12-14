@@ -236,7 +236,7 @@ impl Core {
     /// knows them (rooms left on this login, or reported left by the
     /// server since): "left_rooms", the latest left first. Left spaces are
     /// listed too (`is_space`, 0.9.3: else a left space could never be
-    /// forgotten in the app).
+    /// forgotten in the app). Invitations we declined are not (declined_invite).
     pub(crate) async fn left_rooms(&self) -> Result<()> {
         use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
         use matrix_sdk::ruma::events::StateEventType;
@@ -252,6 +252,9 @@ impl Core {
                 Ok(Some(RawAnySyncOrStrippedState::Sync(raw))) => raw_value(&raw),
                 _ => Value::Null,
             };
+            if declined_invite(&member, own.as_str()) {
+                continue;
+            }
             let avatar = avatar_file(&dir, &room);
             let avatar = avatar.exists().then(|| avatar.to_string_lossy().into_owned());
             let mut row = left_room_json(&member, own.as_str());
@@ -1349,6 +1352,17 @@ pub(crate) fn keyword_of(typed: &str) -> Option<String> {
     (!k.is_empty()).then(|| k.to_owned())
 }
 
+/// A declined invitation is no room one left (0.9.4 F23, the author's
+/// D12): our last member event is a leave by ourselves whose previous
+/// membership was the invitation. Everything else stays listed: a room
+/// with no member event of ours stored, a request to join withdrawn or
+/// refused, an invitation its sender took back.
+pub(crate) fn declined_invite(member: &Value, own: &str) -> bool {
+    member.pointer("/content/membership").and_then(Value::as_str) == Some("leave")
+        && member.get("sender").and_then(Value::as_str) == Some(own)
+        && member.pointer("/unsigned/prev_content/membership").and_then(Value::as_str) == Some("invite")
+}
+
 /// A left room's row from the own member event (Null: none stored):
 /// when it was left (`left_ts`, ms; absent when unknown), and whether
 /// someone else removed us (`removed`) or banned us (`banned`).
@@ -1465,6 +1479,37 @@ mod tests {
         let join = json!({"sender": own, "origin_server_ts": 1600, "content": {"membership": "join"}});
         assert_eq!(left_room_json(&join, own), json!({"banned": false, "removed": false}));
         assert_eq!(left_room_json(&Value::Null, own), json!({"banned": false, "removed": false}));
+    }
+
+    /// Only an invitation we declined ourselves stays out of Left rooms;
+    /// a room left after joining, a kick, no member event, a withdrawn or
+    /// refused request to join and an invitation taken back stay in.
+    /// Planted-bug: drop the sender check (an invitation taken back goes),
+    /// or hide rooms with no member event.
+    #[test]
+    fn a_declined_invitation_is_no_left_room() {
+        let own = "@me:x";
+        let leave = |sender: &str, prev: &str| {
+            json!({"sender": sender, "content": {"membership": "leave"},
+                   "unsigned": {"prev_content": {"membership": prev}}})
+        };
+        assert!(declined_invite(&leave(own, "invite"), own));
+        // kept: no member event stored
+        assert!(!declined_invite(&Value::Null, own));
+        // kept: an invitation its sender took back
+        assert!(!declined_invite(&leave("@them:x", "invite"), own));
+        // kept: a request to join withdrawn, or refused by a moderator
+        assert!(!declined_invite(&leave(own, "knock"), own));
+        assert!(!declined_invite(&leave("@mod:x", "knock"), own));
+        // kept: left after joining, removed, a leave without its previous state
+        assert!(!declined_invite(&leave(own, "join"), own));
+        assert!(!declined_invite(&leave("@mod:x", "join"), own));
+        assert!(!declined_invite(&json!({"sender": own, "content": {"membership": "leave"}}), own));
+        // kept: a stale join, a ban after the invitation
+        assert!(!declined_invite(&json!({"sender": own, "content": {"membership": "join"}}), own));
+        let ban = json!({"sender": "@mod:x", "content": {"membership": "ban"},
+                         "unsigned": {"prev_content": {"membership": "invite"}}});
+        assert!(!declined_invite(&ban, own));
     }
 
     /// A name for one room changes that field only, and stays a join.

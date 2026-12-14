@@ -182,6 +182,10 @@ public:
     // "invite", "knock"), key, room_id, room_name, event_id, user_id,
     // name, preview, ts, is_dm, is_space }.
     QVariantList inbox() const { return m_inbox; }
+    // the invitations among an inbox's items; this account's, for its line
+    // in the account list (0.9.4 F25, the author's D19)
+    static int inviteCount(const QVariantList &items);
+    int invitations() const { return inviteCount(m_inbox); }
     // the same from rows and requests as given; a mention in `dismissed`
     // (by event id) is left out
     static QVariantList inboxItems(const QVariantList &rows, const QVariantList &knocks, const QSet<QString> &dismissed);

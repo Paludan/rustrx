@@ -187,12 +187,28 @@ Page {
         look()
     }
     Timer { id: searchLater; interval: Tunables.typingDebounceMs; onTriggered: page.search() }
+    // a full address typed: looked up once typing stops, as the login page
+    // probes its server (0.9.4 F22, the author's D11); only with a dot in
+    // the server part, so "#room:ma" is not looked up half typed. Enter
+    // still looks up any address at once.
+    function lookable(t) { return isAddress(t) && t.slice(t.indexOf(":") + 1).indexOf(".") > 0 }
+    Timer {
+        id: lookLater
+        interval: Tunables.typingDebounceMs
+        onTriggered: {
+            var t = addressField.text.trim()
+            if (!page.lookable(t) || t === page.address) return
+            page.via = []
+            page.look()
+        }
+    }
 
     readonly property bool known: preview.ok === true
     readonly property string rule: known ? preview.join_rule : ""
     readonly property string state_: !known ? "" : withdrawn && preview.state === "knocked" ? "" : preview.state
 
     function look() {
+        lookLater.stop()
         var id = addressField.text.trim()
         if (id.length < Tunables.minJoinChars) return
         lookFirst = false
@@ -353,7 +369,17 @@ Page {
                     else { searchLater.stop(); page.search() }
                 }
                 onTextChanged: {
-                    if (page.isAddress(text.trim()) || text.trim() === page.address) return
+                    var t = text.trim()
+                    if (t === page.address) { lookLater.stop(); return }
+                    if (page.isAddress(t)) {
+                        // what an earlier, shorter address said is past
+                        page.problem = ""
+                        page.notFound = false
+                        searchLater.stop()
+                        lookLater.restart()
+                        return
+                    }
+                    lookLater.stop()
                     page.preview = ({})
                     page.address = ""
                     page.problem = ""
@@ -565,10 +591,13 @@ Page {
                         text: qsTrId("rustrx-bt-look-up")
                         onClicked: page.look()
                     }
+                    // Open for a room one is in or invited to, whatever its
+                    // rule (after a request to join was answered, 0.9.4 F21)
                     Button {
                         id: joinButton
                         readonly property bool wanted: page.address.length > 0 && !page.loading && !page.asked && page.state_ !== "banned"
-                                 && page.state_ !== "knocked" && page.rule !== "knock" && page.rule !== "invite"
+                                 && page.state_ !== "knocked"
+                                 && (page.state_ === "joined" || page.state_ === "invited" || (page.rule !== "knock" && page.rule !== "invite"))
                                  && (page.known || page.preview.ok === false)
                         visible: wanted
                         enabled: !page.waiting

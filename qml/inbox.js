@@ -26,6 +26,21 @@ function shownItems(items, mentions) {
     return out
 }
 
+// the items for a tab (0.9.4 F26, the author's D20): an invitation only
+// where its row is, a direct chat's in People, any other in Rooms, all in
+// the one list ("all"), none in Favs and Spaces (RoomLists::tabsOf);
+// mentions, requests and live shares on every tab
+function forTab(items, kind) {
+    var out = []
+    for (var i = 0; items && i < items.length; i++) {
+        var it = items[i]
+        if (it.kind === "invite" && !(kind === "all" || (kind === "people" ? it.is_dm : kind === "rooms" && !it.is_dm)))
+            continue
+        out.push(it)
+    }
+    return out
+}
+
 // how many of each kind, for the row's line
 function counts(items) {
     var c = { mention: 0, invite: 0, knock: 0 }

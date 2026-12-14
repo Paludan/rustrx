@@ -2467,6 +2467,78 @@ def test_the_join_page_follows_an_answered_request():
     assert '"invited"' in ans and "look()" in ans
 
 
+def test_the_join_page_opens_a_room_one_was_let_into():
+    """0.9.4 C5: after a request to join was answered, the join page says
+    "You are invited" but showed no Open: the Join button stayed hidden for
+    a room whose rule is knock (or invite). Planted-bug: keep the rule's
+    exclusion for an invited or joined state."""
+    join = code(ROOT / "qml/pages/JoinPage.qml")
+    btn = join[join.index("id: joinButton"):]
+    wanted = btn[:btn.index("visible: wanted")]
+    assert '(page.state_ === "joined" || page.state_ === "invited" || (page.rule !== "knock" && page.rule !== "invite"))' in wanted
+    assert 'page.state_ !== "knocked"' in wanted and "!page.asked" in wanted
+
+
+def test_the_join_page_looks_up_a_typed_address():
+    """0.9.4 D11 (F22): a full address is looked up once typing stops,
+    as the login page probes its server; Enter and a tapped result do it
+    at once, never twice. Planted-bugs: no timer for an address; look()
+    without stopping it (take() and Enter would look twice, the late one
+    dropping the link's servers); a lookup for "#room:ma" half typed."""
+    join = code(ROOT / "qml/pages/JoinPage.qml")
+    assert "id: lookLater" in join and "interval: Tunables.typingDebounceMs" in join
+    look = join[join.index("function look()"):]
+    assert look[:look.index("\n    }\n")].split("\n")[1].strip() == "lookLater.stop()"
+    changed = join[join.index("onTextChanged:", join.index("id: addressField")):]
+    changed = changed[:changed.index("searchLater.restart()")]
+    assert "lookLater.restart()" in changed and "lookLater.stop()" in changed
+    lookable = join[join.index("function lookable(t)"):].split("\n")[0]
+    assert 'indexOf(".") > 0' in lookable
+
+
+def test_no_directory_switch_in_a_direct_chat():
+    """0.9.4 D18 (F30): "Listed in the room directory" is hidden in a
+    direct chat, unless the chat is listed (so it can be taken off).
+    Planted-bug: show it in every direct chat, or hide it from a listed
+    one."""
+    info = code(ROOT / "qml/pages/RoomInfoPage.qml")
+    sw = info[:info.index('qsTrId("rustrx-la-directory")')]
+    sw = sw[sw.rindex("TextSwitch {"):]
+    assert "(!info.is_dm || page.settings.directory_public === true)" in sw
+
+
+def test_the_invite_dialog_guesses_an_id_on_the_own_server():
+    """0.9.4 D10 (F9): a bare name is offered as @name:<own server>, a
+    guess, so looked up first (check: true) like a typed ID. Planted-bug:
+    invite the guess through invite(), which marks it picked (no check)."""
+    info = code(ROOT / "qml/pages/RoomInfoPage.qml")
+    assert "Servers.idOnOwnServer(term, rustrx.userId)" in info
+    guess = info[info.index("function inviteGuess()"):]
+    guess = guess[:guess.index("\n            }\n")]
+    assert "picked = false" in guess and "accept()" in guess
+    assert "modelData.guess ? dialog.inviteGuess() : dialog.invite(modelData.user_id)" in info
+    assert "!seen[guess] && guess !== rustrx.userId && !inRoom(guess)" in info
+
+
+def test_an_account_with_invitations_has_its_dot():
+    """0.9.4 D19 (F25): the account list marks an account with invitations
+    by the account button's dot; accounts() carries the count and changes
+    with it. Planted-bug: no "invites" in accounts(), or no accountsChanged
+    when only the invitations change (a stale dot)."""
+    cpp = code(ROOT / "src/Rustrx.cpp")
+    assert '{ "invites", a->lists->invitations() }' in cpp
+    inbox = cpp[cpp.index("&RoomLists::inboxChanged, this"):]
+    inbox = inbox[:inbox.index("});")]
+    assert "a->invites = a->lists->invitations();" in inbox and "emit accountsChanged();" in inbox
+    main = code(ROOT / "qml/pages/MainPage.qml")
+    assert "visible: modelData.invites > 0" in main
+    # the account button's dot lights for another account's invitations too
+    assert "visible: (rustrx.otherUnread > 0 || page.otherInvites) && !rustrx.mergedView" in main
+    other = main[main.index("readonly property bool otherInvites"):]
+    other = other[:other.index("\n    }\n")]
+    assert "!all[i].shown && all[i].logged_in && all[i].invites > 0" in other
+
+
 def test_the_tone_list_only_for_a_chosen_tone():
     """0.9.4 L1: Sailfish.Ambience's ToneModel opens a database the sandbox
     refuses ("QSqlError ... out of memory", twice per room opened: the

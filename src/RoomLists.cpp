@@ -569,6 +569,15 @@ static bool inboxNewer(const QVariant &a, const QVariant &b)
     return ta > tb;
 }
 
+int RoomLists::inviteCount(const QVariantList &items)
+{
+    int n = 0;
+    for (const QVariant &v : items)
+        if (v.toMap().value(QStringLiteral("kind")).toString() == QLatin1String("invite"))
+            ++n;
+    return n;
+}
+
 QVariantList RoomLists::inboxItems(const QVariantList &rows, const QVariantList &knocks, const QSet<QString> &dismissed)
 {
     QVariantList out;

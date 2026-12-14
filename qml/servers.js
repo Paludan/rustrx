@@ -31,3 +31,16 @@ function choiceOf(typed) {
     if (!s.length) return ""
     return servers.indexOf(s) >= 0 ? s : "other"
 }
+
+// A bare name typed where a Matrix ID is wanted, as an ID on the own
+// server (0.9.4 F9, the author's D10): "dave" or "@dave" with own
+// "@me:example.org" is "@dave:example.org". Only a name that can be one
+// (lower case letters, digits and ._=-/+, as Matrix allows); "" once a
+// server is typed (":"), for anything else, or without an own server.
+function idOnOwnServer(typed, ownUserId) {
+    var name = (typed || "").trim().replace(/^@/, "")
+    var own = ownUserId || ""
+    var colon = own.indexOf(":")
+    if (!name.length || colon < 0 || colon === own.length - 1 || !/^[a-z0-9._=\-\/+]+$/.test(name)) return ""
+    return "@" + name + own.slice(colon)
+}
