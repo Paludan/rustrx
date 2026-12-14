@@ -95,6 +95,7 @@ private slots:
         QCOMPARE(s.lastRoomAccount(), 0);
         QCOMPARE(s.secretsNoticeSeen(), false);
         QCOMPARE(s.callNoticeSeen(), false);
+        QCOMPARE(s.backupNoticeSeen(), QStringLiteral("[]"));
         QCOMPARE(s.searchHistory(), QStringLiteral("[]"));
         // 0.8.7: today's loading, and previews in unencrypted rooms only.
         // Planted-bug: linkPreviews' default "everywhere"

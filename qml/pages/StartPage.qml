@@ -21,7 +21,8 @@ import "../components"
 // Shown until the core has read the saved session, usually a blink. When
 // it could not (the store's key did not come: Secrets locked, its prompt
 // not answered in time), the session is still there: no login page, but
-// the reason and a way to ask Secrets again.
+// the reason and a way to ask Secrets again. While Rustrx asks again by
+// itself (no one said no), it says it waits; a cancel says it is locked.
 Page {
     id: page
     objectName: "start"
@@ -42,8 +43,12 @@ Page {
             horizontalAlignment: Text.AlignHCenter
             color: Theme.highlightColor
             font.pixelSize: Theme.fontSizeLarge
-            //% "Your messages are locked"
-            text: qsTrId("rustrx-la-restore-failed")
+            text: rustrx.keyAskedByItself
+                  //: the start page while Rustrx waits for Sailfish Secrets and asks it again by itself
+                  //% "Waiting for the phone's key store"
+                  ? qsTrId("rustrx-la-restore-waiting")
+                  //% "Your messages are locked"
+                  : qsTrId("rustrx-la-restore-failed")
         }
         Label {
             x: Theme.horizontalPageMargin
@@ -51,8 +56,25 @@ Page {
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             color: Theme.secondaryHighlightColor
-            //% "Sailfish Secrets did not give Rustrx the key to its messages, for example because its question was not answered. You are still logged in; nothing is lost."
-            text: qsTrId("rustrx-la-restore-failed-hint")
+            text: rustrx.keyAskedByItself
+                  //: under "Waiting for the phone's key store"
+                  //% "Rustrx keeps the key to your messages in Sailfish Secrets, which is not ready yet. Rustrx opens your messages by itself as soon as it is. You are still logged in; nothing is lost."
+                  ? qsTrId("rustrx-la-restore-waiting-hint")
+                  //% "Sailfish Secrets did not give Rustrx the key to its messages, for example because its question was not answered. You are still logged in; nothing is lost."
+                  : qsTrId("rustrx-la-restore-failed-hint")
+        }
+        // the device lock check failed without a prompt (lipstick-security-ui
+        // not running, seen after a hard boot): only a restart brings it back
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            visible: rustrx.securityPromptMissing
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            color: Theme.secondaryHighlightColor
+            //: on the start page, when the phone's security prompt (lipstick-security-ui) is not running
+            //% "If this does not change, the phone's security prompt has stopped. Restarting the phone brings it back."
+            text: qsTrId("rustrx-la-restore-no-prompt")
         }
         PageButton {
             //% "Try again"

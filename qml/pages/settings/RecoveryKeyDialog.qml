@@ -45,7 +45,8 @@ NoticeDialog {
     Label {
         x: Theme.horizontalPageMargin
         width: parent.width - 2 * x
-        wrapMode: Text.WrapAnywhere
+        // whole groups per line: it is copied by hand (0.9.4, F8)
+        wrapMode: Text.WordWrap
         font.family: "monospace"
         font.pixelSize: Theme.fontSizeLarge
         color: Theme.primaryColor
@@ -57,6 +58,7 @@ NoticeDialog {
         text: qsTrId("rustrx-bt-copy-key")
         onClicked: {
             app.copySecret(dialog.key)
+            //% "Recovery key copied. It leaves the clipboard in two minutes."
             Notices.show(qsTrId("rustrx-no-key-copied"))
         }
     }

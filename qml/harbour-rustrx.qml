@@ -26,6 +26,8 @@ import "media-previews.js" as MediaPreviews
 import "voice.js" as Voice
 import "roles.js" as Roles
 import "hidden-kinds.js" as HiddenKinds
+import "verify-way.js" as VerifyWay
+import "backup-notice.js" as BackupNotice
 
 ApplicationWindow {
     id: app
@@ -898,6 +900,65 @@ ApplicationWindow {
     }
     // a login here made this phone a new device: once its encryption state
     // has settled unverified or without the recovery key, the offer to
+    // the shown account's devices besides this phone that could answer a
+    // verification request (verify-way.js), -1 while not known (0.9.4,
+    // F39). Asked for only once this phone is known to be unverified: that
+    // state comes from the own user's key query, which brought the other
+    // devices' keys too, so a device without keys in the answer has none.
+    // Once by itself; again (`again`) where a way to verify is offered
+    property int otherDevices: -1
+    property bool otherDevicesAsked
+    function askOtherDevices(again) {
+        if ((otherDevicesAsked && !again) || !rustrx.loggedIn || rustrx.verificationState !== "unverified") return
+        otherDevicesAsked = true
+        rustrx.command({ cmd: "devices" })
+    }
+    Connections {
+        target: rustrx
+        onShownAccountChanged: {
+            app.otherDevices = -1
+            app.otherDevicesAsked = false
+            app.askOtherDevices()
+        }
+        // logged out: the next login is a new device with its own others
+        onStateChanged: if (!rustrx.loggedIn) {
+            app.otherDevices = -1
+            app.otherDevicesAsked = false
+        }
+        onEncryptionChanged: app.askOtherDevices()
+        onDevices: app.otherDevices = VerifyWay.otherDevices(devices)
+    }
+    // "Verify this phone" from wherever it is offered: a request to the
+    // other devices, or with none to answer it the recovery key alone, on
+    // the Encryption page. The verify notice decides the same way
+    function verifyWithRecoveryKey() {
+        return VerifyWay.way(app.otherDevices, rustrx.recoveryState) === "recovery_key"
+    }
+    function verifyThisPhone() {
+        if (verifyWithRecoveryKey()) {
+            pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"), { showEncryption: true })
+            return
+        }
+        rustrx.command({ cmd: "verification_request_self" })
+        pageStack.push(Qt.resolvedUrl("pages/VerificationPage.qml"), { waiting: true })
+    }
+
+    // the line about turning on key backup (backup-notice.js): the account
+    // it is up for in this run, "" for none. Kept as seen the moment it comes
+    // up, so it never comes back for that account in a later run; here it
+    // stays until tapped or the backup is on
+    property string backupNoticeAccount
+    function checkBackupNotice() {
+        if (!BackupNotice.due(rustrx.newLogin, rustrx.recoveryState, rustrx.userId, cfg.backupNoticeSeen)) return
+        cfg.backupNoticeSeen = BackupNotice.withSeen(cfg.backupNoticeSeen, rustrx.userId)
+        app.backupNoticeAccount = rustrx.userId
+    }
+    Connections {
+        target: rustrx
+        onEncryptionChanged: app.checkBackupNotice()
+        onStateChanged: app.checkBackupNotice()
+    }
+
     // verify, after the other notices and never over a call
     property bool verifyNoticeDone
     // the dev hook's stand-in for a new login

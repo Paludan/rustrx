@@ -29,6 +29,8 @@ Page {
     // a settings search result on this page (SettingsPage.jumpTo): shown
     // and lit once the page is in
     property string jumpKey
+    // whether another device could verify this phone (app.verifyThisPhone)
+    Component.onCompleted: app.askOtherDevices(true)
     onStatusChanged: if (status === PageStatus.Active && jumpKey.length) {
         searchJump.go(jumpKey)
         jumpKey = ""
@@ -39,8 +41,12 @@ Page {
         // "this phone" for one's own, "device" for the others (0.8 audit)
         //% "This phone is verified."
         case "verified": return qsTrId("rustrx-la-device-verified")
-        //% "This phone is not verified yet. Verify it from another device you are logged in on, or start the verification here."
-        case "unverified": return qsTrId("rustrx-la-device-unverified")
+        case "unverified": return app.verifyWithRecoveryKey()
+                                  //: the account has no other device that could verify this phone; the recovery key field follows below
+                                  //% "This phone is not verified yet. You have no other device to verify it with: enter your recovery key below."
+                                  ? qsTrId("rustrx-la-device-unverified-key")
+                                  //% "This phone is not verified yet. Verify it from another device you are logged in on, or start the verification here."
+                                  : qsTrId("rustrx-la-device-unverified")
         //% "Verification state not known yet."
         default: return qsTrId("rustrx-la-device-unknown")
         }
@@ -82,15 +88,14 @@ Page {
                 text: page.verificationText()
             }
 
+            // a request only where another device can answer it; with none,
+            // the recovery key below is the way (0.9.4, F39)
             PageButton {
                 objectName: "verify-device"
-                visible: rustrx.verificationState !== "verified"
+                visible: rustrx.verificationState !== "verified" && !app.verifyWithRecoveryKey()
                 //% "Verify this phone"
                 text: qsTrId("rustrx-bt-verify-device")
-                onClicked: {
-                    rustrx.command({ cmd: "verification_request_self" })
-                    pageStack.push(Qt.resolvedUrl("../VerificationPage.qml"), { waiting: true })
-                }
+                onClicked: app.verifyThisPhone()
             }
 
             Item { width: 1; height: Theme.paddingLarge }
@@ -100,6 +105,39 @@ Page {
                      : rustrx.recoveryState === "incomplete" || rustrx.recoveryState === "disabled" ? "bad" : ""
                 text: page.recoveryText()
             }
+
+            // no key backup yet: turning it on comes first, before the restore
+            // (0.9.4, F7: a fresh account has nothing to restore)
+            // a passphrase of one's own beside the recovery key (FluffyChat);
+            // empty: the key alone, as before
+            PasswordField {
+                id: enablePassphrase
+                objectName: "backup-passphrase"
+                width: parent.width
+                visible: rustrx.recoveryState === "disabled"
+                //: optional, before turning on the key backup
+                //% "Passphrase (optional)"
+                label: qsTrId("rustrx-la-recovery-passphrase")
+                placeholderText: label
+                //% "It opens the backup too, like the recovery key. Without one, the key alone does."
+                description: qsTrId("rustrx-la-recovery-passphrase-hint")
+            }
+            PageButton {
+                objectName: "enable-backup"
+                visible: rustrx.recoveryState === "disabled"
+                //% "Turn on key backup"
+                text: qsTrId("rustrx-bt-enable-backup")
+                onClicked: {
+                    settings.recoveryError = ""
+                    //% "Setting up the backup…"
+                    settings.recoveryResult = qsTrId("rustrx-la-enabling-backup")
+                    var c = { cmd: "recovery_enable" }
+                    if (enablePassphrase.text.length) c.passphrase = enablePassphrase.text
+                    rustrx.command(c)
+                    enablePassphrase.text = ""
+                }
+            }
+            Item { width: 1; height: Theme.paddingLarge; visible: rustrx.recoveryState === "disabled" }
 
             TextField {
                 id: keyField
@@ -155,36 +193,6 @@ Page {
                 }
             }
 
-            // a passphrase of one's own beside the recovery key (FluffyChat);
-            // empty: the key alone, as before
-            PasswordField {
-                id: enablePassphrase
-                objectName: "backup-passphrase"
-                width: parent.width
-                visible: rustrx.recoveryState === "disabled"
-                //: optional, before turning on the key backup
-                //% "Passphrase (optional)"
-                label: qsTrId("rustrx-la-recovery-passphrase")
-                placeholderText: label
-                //% "It opens the backup too, like the recovery key. Without one, the key alone does."
-                description: qsTrId("rustrx-la-recovery-passphrase-hint")
-            }
-            PageButton {
-                objectName: "enable-backup"
-                visible: rustrx.recoveryState === "disabled"
-                //% "Turn on key backup"
-                text: qsTrId("rustrx-bt-enable-backup")
-                onClicked: {
-                    settings.recoveryError = ""
-                    //% "Setting up the backup…"
-                    settings.recoveryResult = qsTrId("rustrx-la-enabling-backup")
-                    var c = { cmd: "recovery_enable" }
-                    if (enablePassphrase.text.length) c.passphrase = enablePassphrase.text
-                    rustrx.command(c)
-                    enablePassphrase.text = ""
-                }
-            }
-
             // how it went; a failure in the error colour, not the colour of
             // success (0.8 audit)
             Note {
@@ -194,24 +202,6 @@ Page {
             Note {
                 kind: "error"
                 text: settings.recoveryError
-            }
-
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                visible: settings.shownKey.length > 0
-                wrapMode: Text.WrapAnywhere
-                font.family: "monospace"
-                color: Theme.primaryColor
-                text: settings.shownKey
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        app.copySecret(settings.shownKey)
-                        //% "Recovery key copied. It leaves the clipboard in two minutes."
-                        Notices.show(qsTrId("rustrx-no-key-copied"))
-                    }
-                }
             }
 
             Item { width: 1; height: Theme.paddingLarge }

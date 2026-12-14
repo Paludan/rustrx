@@ -162,6 +162,12 @@ class Rustrx : public QObject, protected QDBusContext
     // the store's key is gone from Secrets while stores it encrypted are
     // here (audit SEC3): the app asks before starting over (startOverStore)
     Q_PROPERTY(bool storeKeyLost READ storeKeyLost NOTIFY storeKeyLostChanged)
+    // the store's key not there yet, and asked for again by itself
+    // (StoreKeyGuard::asksAgainByItself): the start page says it waits;
+    // promptMissing: the device lock check failed without a prompt, the
+    // phone's security prompt (lipstick-security-ui) is not running
+    Q_PROPERTY(bool keyAskedByItself READ keyAskedByItself NOTIFY keyStateChanged)
+    Q_PROPERTY(bool securityPromptMissing READ securityPromptMissing NOTIFY keyStateChanged)
     // the call page is dark at the ear (see CallState)
     Q_PROPERTY(bool callDark READ callDark NOTIFY callDarkChanged)
     // the lock screen is up (MCE's tklock mode): a ringing call's page then
@@ -380,6 +386,8 @@ public:
     // again; the sessions they had need a new login
     Q_INVOKABLE void startOverStore();
     bool storeKeyLost() const { return m_storeKeyLost; }
+    bool keyAskedByItself() const;
+    bool securityPromptMissing() const;
     // the proximity sensor during a call (see CallState)
     Q_INVOKABLE void setCallNear(bool near);
     // other apps' music paused while a call rings or runs, and played
@@ -725,6 +733,7 @@ signals:
     void devUi(const QVariantMap &request);
     void stateChanged();
     void storeKeyLostChanged();
+    void keyStateChanged();
     // the image packs offered in a room (custom emoji and stickers)
     void imagePacks(const QString &roomId, const QVariantList &packs);
     void emoteReady(const QString &mxc, const QString &path);

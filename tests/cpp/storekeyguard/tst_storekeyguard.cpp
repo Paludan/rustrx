@@ -259,6 +259,21 @@ private slots:
         QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Refused));
         QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Lost));
         QVERIFY(!StoreKeyGuard::asksAgainByItself(SecretStore::Declined));
+        // the security prompt not running: no one said no, asked again too
+        QVERIFY(StoreKeyGuard::asksAgainByItself(SecretStore::NoPrompt));
+    }
+
+    // C4c (0.9.4): the extra line about the security prompt shows only for
+    // a failed lock check that came at once; a wrong code at a real prompt
+    // takes longer, and other errors are not it
+    void promptMissingOnlyWhenTheCheckFailsAtOnce()
+    {
+        QVERIFY(StoreKeyGuard::promptMissing(true, 0));
+        QVERIFY(StoreKeyGuard::promptMissing(true, StoreKeyGuard::kNoPromptMs - 1));
+        QVERIFY(!StoreKeyGuard::promptMissing(true, StoreKeyGuard::kNoPromptMs));
+        QVERIFY(!StoreKeyGuard::promptMissing(true, 20000));
+        QVERIFY(!StoreKeyGuard::promptMissing(false, 10));
+        QVERIFY(!StoreKeyGuard::promptMissing(true, -1));
     }
 
     void waitsGrowToAMinute()

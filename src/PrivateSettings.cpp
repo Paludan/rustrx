@@ -59,6 +59,9 @@ static const QList<Entry> &entries()
         { "lastRoomAccount", 0 },
         { "secretsNoticeSeen", false },
         { "callNoticeSeen", false },
+        // the accounts whose line about turning on key backup (after their
+        // first login, the main page) was shown, as a JSON list of user IDs
+        { "backupNoticeSeen", QStringLiteral("[]") },
         { "searchHistory", QStringLiteral("[]") },
         // the other servers whose room directories were searched (JoinPage),
         // per account, newest first: [{ server, account }]

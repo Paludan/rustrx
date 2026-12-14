@@ -30,6 +30,7 @@ enum State {
     Refused = 2,    // the collection's name is another app's (audit SEC2)
     Lost = 3,       // no key, but stores the old one encrypted: asks first (SEC3)
     Declined = 4,   // the device lock prompt cancelled or left unanswered: asked again only on Try again
+    NoPrompt = 5,   // like NoKey, but the device lock check failed at once: the phone's security prompt is not running
 };
 enum Flags {
     StartOver = 1,  // the user said "Start over": a new key, the old stores aside

@@ -155,16 +155,29 @@ inline QString redrawName(const QString &dataDir, const QString &random)
 
 // Asking again by itself (0.9.4): a session waiting for the key is asked
 // for again while the app is in front, with no tap, as long as nothing
-// said no. SecretStore::NoKey (1) is the only state for it: no Secrets
-// answer yet, or none that can be answered (the device lock prompt not
-// registered with polkit, the daemon or polkit not up after a hard boot);
+// said no. SecretStore::NoKey (1) and NoPrompt (5) are the states for
+// it: no Secrets answer yet, or none that can be answered (the device lock
+// prompt not registered with polkit: NoPrompt; the daemon or polkit not up
+// after a hard boot);
 // a cancel at the prompt (Declined), a collection of another app
 // (Refused) and a lost key (Lost) wait for the user. The waits grow from
 // 2 s to one minute and stay there; the app coming to the front or the
 // phone being unlocked asks at once and starts them over.
 inline bool asksAgainByItself(int keyState)
 {
-    return keyState == 1;
+    return keyState == 1 || keyState == 5;
+}
+
+// the device lock check failed without a prompt (SecretStore::NoPrompt, 5):
+// sailfish-secrets answers IncorrectAuthenticationCodeError at once when
+// polkit knows no authentication agent, i.e. lipstick-security-ui is not
+// running; a wrong code typed at a real prompt takes longer than a person
+// can type one. Still one of the states asked again by itself (above).
+static const qint64 kNoPromptMs = 3000;
+
+inline bool promptMissing(bool incorrectCode, qint64 elapsedMs)
+{
+    return incorrectCode && elapsedMs >= 0 && elapsedMs < kNoPromptMs;
 }
 
 // a failed ask that said no: the user's cancel, or a prompt that was up

@@ -1155,6 +1155,25 @@ Page {
                         }
                     }
 
+                    // after an account's first login here, once, while it has no
+                    // key backup (0.9.4, F6, the author's D3): to the Encryption
+                    // page; tapped, it is gone (app.checkBackupNotice)
+                    Loader {
+                        width: parent.width
+                        active: app.backupNoticeAccount.length > 0 && app.backupNoticeAccount === rustrx.userId
+                                && rustrx.recoveryState === "disabled"
+                        sourceComponent: BannerItem {
+                            objectName: "backup-notice"
+                            onClicked: {
+                                app.backupNoticeAccount = ""
+                                pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { showEncryption: true })
+                            }
+                            //: the main page, once after an account's first login while it has no key backup
+                            //% "Your account has no key backup yet. Tap to turn it on, so a new phone can read your encrypted messages."
+                            text: qsTrId("rustrx-la-banner-backup")
+                        }
+                    }
+
                     // one line while this phone cannot read encrypted rooms
                     Loader {
                         width: parent.width
@@ -1166,8 +1185,8 @@ Page {
                             // the missing key: the settings' encryption part
                             onClicked: {
                                 if (rustrx.verificationState === "unverified") {
-                                    rustrx.command({ cmd: "verification_request_self" })
-                                    pageStack.push(Qt.resolvedUrl("VerificationPage.qml"), { waiting: true })
+                                    // with no other device: the recovery key (app.verifyThisPhone)
+                                    app.verifyThisPhone()
                                 } else {
                                     pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { showEncryption: true })
                                 }

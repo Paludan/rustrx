@@ -185,8 +185,12 @@ Page {
     Timer {
         id: keyLater
         interval: 0
-        onTriggered: pageStack.busy ? restart()
-                     : pageStack.push(Qt.resolvedUrl("settings/RecoveryKeyDialog.qml"), { key: page.shownKey })
+        onTriggered: {
+            if (pageStack.busy) { restart(); return }
+            pageStack.push(Qt.resolvedUrl("settings/RecoveryKeyDialog.qml"), { key: page.shownKey })
+            // the dialog is the one place that shows it (0.9.4, F8)
+            page.shownKey = ""
+        }
     }
     Timer {
         id: encryptionLater
@@ -302,8 +306,8 @@ Page {
         onRecoveryKey: {
             recoveryError = ""
             resetApprovalUrl = ""
-            //% "Backup is on. Write this recovery key down and keep it safe; it is shown only now. Tap it to copy."
-            recoveryResult = qsTrId("rustrx-la-key-shown")
+            // the dialog shows the key; the state line above says the backup is on
+            recoveryResult = ""
             shownKey = key
             keyLater.start()
         }

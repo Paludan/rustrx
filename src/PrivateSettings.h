@@ -90,6 +90,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(int lastRoomAccount READ lastRoomAccount WRITE setLastRoomAccount NOTIFY lastRoomAccountChanged)
     Q_PROPERTY(bool secretsNoticeSeen READ secretsNoticeSeen WRITE setSecretsNoticeSeen NOTIFY secretsNoticeSeenChanged)
     Q_PROPERTY(bool callNoticeSeen READ callNoticeSeen WRITE setCallNoticeSeen NOTIFY callNoticeSeenChanged)
+    Q_PROPERTY(QString backupNoticeSeen READ backupNoticeSeen WRITE setBackupNoticeSeen NOTIFY backupNoticeSeenChanged)
     Q_PROPERTY(QString searchHistory READ searchHistory WRITE setSearchHistory NOTIFY searchHistoryChanged)
     Q_PROPERTY(QString silentAccounts READ silentAccounts WRITE setSilentAccounts NOTIFY silentAccountsChanged)
     Q_PROPERTY(QString directoryServers READ directoryServers WRITE setDirectoryServers NOTIFY directoryServersChanged)
@@ -138,6 +139,8 @@ public:
     void setSecretsNoticeSeen(bool v) { set("secretsNoticeSeen", v); }
     bool callNoticeSeen() const { return get("callNoticeSeen").toBool(); }
     void setCallNoticeSeen(bool v) { set("callNoticeSeen", v); }
+    QString backupNoticeSeen() const { return get("backupNoticeSeen").toString(); }
+    void setBackupNoticeSeen(const QString &v) { set("backupNoticeSeen", v); }
     QString searchHistory() const { return get("searchHistory").toString(); }
     void setSearchHistory(const QString &v) { set("searchHistory", v); }
     QString silentAccounts() const { return get("silentAccounts").toString(); }
@@ -182,6 +185,7 @@ signals:
     void lastRoomAccountChanged();
     void secretsNoticeSeenChanged();
     void callNoticeSeenChanged();
+    void backupNoticeSeenChanged();
     void searchHistoryChanged();
     void silentAccountsChanged();
     void directoryServersChanged();

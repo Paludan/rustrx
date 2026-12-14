@@ -85,6 +85,8 @@ static SecretManager::UserInteractionMode interaction()
 static bool s_failedBefore = false;
 // the last ask ended in the user's "cancel" at the device lock prompt
 static bool s_declined = false;
+// the last ask failed at the device lock check without a prompt (NoPrompt)
+static bool s_noPrompt = false;
 
 // the stored key, or empty when there is none (or the daemon cannot be reached)
 static QByteArray fetch(SecretManager &manager, StoreKeyGuard::Fetch *answer)
@@ -123,6 +125,8 @@ static QByteArray fetch(SecretManager &manager, StoreKeyGuard::Fetch *answer)
     // polkit did not start at boot. Asked again by itself (Rustrx.cpp).
     if (r.errorCode() == Result::IncorrectAuthenticationCodeError)
         qWarning() << "secrets: the device lock check failed; is the phone's security prompt (lipstick-security-ui) running?";
+    if (StoreKeyGuard::promptMissing(r.errorCode() == Result::IncorrectAuthenticationCodeError, asked.elapsed()))
+        s_noPrompt = true;
     return QByteArray();
 }
 
@@ -152,6 +156,7 @@ QByteArray SecretStore::storeKey(int flags, State *state)
 {
     *state = NoKey;
     s_declined = false;
+    s_noPrompt = false;
     const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     s_collection = StoreKeyGuard::collectionName(dataDir, !background(), randomName());
     if (s_collection.isEmpty()) {
@@ -188,6 +193,8 @@ QByteArray SecretStore::storeKey(int flags, State *state)
         *state = KeyOk;
     if (key.isEmpty() && s_declined)
         *state = Declined;
+    else if (key.isEmpty() && s_noPrompt)
+        *state = NoPrompt;
     if (!key.isEmpty() || first == StoreKeyGuard::Failed || background())
         return key;   // the key, or sailfish-secrets does not work: no key
 

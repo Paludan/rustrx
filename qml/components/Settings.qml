@@ -178,6 +178,8 @@ QtObject {
     property alias secretsNoticeSeen: own.secretsNoticeSeen
     // the one notice before the first call (CallNotice)
     property alias callNoticeSeen: own.callNoticeSeen
+    // the accounts the key backup line was shown to (JSON list of user IDs)
+    property alias backupNoticeSeen: own.backupNoticeSeen
 
     // Rustrx's own file; the defaults are in src/PrivateSettings.cpp
     property QtObject ownFile: PrivateSettings { id: own }

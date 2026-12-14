@@ -569,10 +569,6 @@
         <source>Encrypted messages restored. Rooms fill in as keys arrive.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-key-shown">
-        <source>Backup is on. Write this recovery key down and keep it safe; it is shown only now. Tap it to copy.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-la-ver-waiting">
         <source>Waiting for your other device to pick up the request…</source>
         <translation type="unfinished"></translation>
@@ -7359,6 +7355,36 @@
     <message id="rustrx-sw-space-shown">
         <source>Show in the Spaces tab</source>
         <extracomment>space settings: whether this space shows in the Spaces tab</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-restore-waiting">
+        <source>Waiting for the phone&apos;s key store</source>
+        <extracomment>the start page while Rustrx waits for Sailfish Secrets and asks it again by itself</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-restore-waiting-hint">
+        <source>Rustrx keeps the key to your messages in Sailfish Secrets, which is not ready yet. Rustrx opens your messages by itself as soon as it is. You are still logged in; nothing is lost.</source>
+        <extracomment>under &quot;Waiting for the phone&apos;s key store&quot;</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-restore-no-prompt">
+        <source>If this does not change, the phone&apos;s security prompt has stopped. Restarting the phone brings it back.</source>
+        <extracomment>on the start page, when the phone&apos;s security prompt (lipstick-security-ui) is not running</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-device-unverified-key">
+        <source>This phone is not verified yet. You have no other device to verify it with: enter your recovery key below.</source>
+        <extracomment>the account has no other device that could verify this phone; the recovery key field follows below</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-account-page-browser">
+        <source>These pages may not open in the Sailfish Browser. Then open them in another browser.</source>
+        <extracomment>under the links to the server&apos;s account pages (Change password, Manage account; also under Deactivate account)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-banner-backup">
+        <source>Your account has no key backup yet. Tap to turn it on, so a new phone can read your encrypted messages.</source>
+        <extracomment>the main page, once after an account&apos;s first login while it has no key backup</extracomment>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -161,8 +161,10 @@ SilicaFlickable {
                               : qsTrId("rustrx-la-arc-verified-ok"),
                        //% "This phone is not verified, so others cannot tell it is really you, and it may miss keys for older messages."
                        text: qsTrId("rustrx-la-risk-unverified"),
-                       //% "Tap to verify it with another device of yours."
-                       fix: qsTrId("rustrx-la-risk-unverified-fix") }
+                       // no other device to answer: the recovery key (app.verifyThisPhone)
+                       fix: app.verifyWithRecoveryKey() ? qsTrId("rustrx-la-risk-key-missing-fix")
+                            //% "Tap to verify it with another device of yours."
+                            : qsTrId("rustrx-la-risk-unverified-fix") }
         var recovery = { status: recoverySlice, weight: 1, go: "encryption",
                          title: recoverySlice !== "risk"
                                 //% "Key backup exists"
@@ -232,8 +234,8 @@ SilicaFlickable {
         else if (go === "encryption") settings.openEncryption()
         else if (go === "devices") pageStack.push(Qt.resolvedUrl("DevicesPage.qml"))
         else if (go === "verify") {
-            rustrx.command({ cmd: "verification_request_self" })
-            pageStack.push(Qt.resolvedUrl("../VerificationPage.qml"), { waiting: true })
+            if (app.verifyWithRecoveryKey()) settings.openEncryption()
+            else app.verifyThisPhone()
         } else if (go === "storage") settings.showTab("app", true)
         else if (go.length) settings.showTab(go)
     }
@@ -734,6 +736,15 @@ SilicaFlickable {
                 text: qsTrId("rustrx-bt-manage-account")
                 onClicked: app.openExternal(tab.manageUrl)
             }
+            // an account service's pages can need more than the Sailfish
+            // Browser has (MAS 1.29: Intl.Segmenter; 0.9.4, F41)
+            Note {
+                kind: "footnote"
+                visible: tab.manageUrl.length > 0
+                //: under the links to the server's account pages (Change password, Manage account; also under Deactivate account)
+                //% "These pages may not open in the Sailfish Browser. Then open them in another browser."
+                text: qsTrId("rustrx-la-account-page-browser")
+            }
         }
 
         // the rooms this account left: to read, rejoin or forget (LeftRoomsPage)
@@ -925,7 +936,7 @@ SilicaFlickable {
             hint: tab.manageUrl.length
                   //: under Deactivate account where the server has an account page
                   //% "Your server's account page closes the account for good."
-                  ? qsTrId("rustrx-la-deactivate-hint-page")
+                  ? qsTrId("rustrx-la-deactivate-hint-page") + " " + qsTrId("rustrx-la-account-page-browser")
                   //: under Deactivate account
                   //% "Closes the account on your server for good. It cannot be undone."
                   : qsTrId("rustrx-la-deactivate-hint")

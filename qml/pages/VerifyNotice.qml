@@ -27,7 +27,11 @@ ShortDialog {
     id: dialog
     objectName: "verifyNotice"
 
-    readonly property bool unverified: rustrx.verificationState === "unverified"
+    // a request to the other devices only where one can answer it; with
+    // none, the recovery key on the Encryption page (app.verifyThisPhone)
+    readonly property bool unverified: rustrx.verificationState === "unverified" && !app.verifyWithRecoveryKey()
+
+    Component.onCompleted: app.askOtherDevices(true)
 
     acceptDestination: unverified ? Qt.resolvedUrl("VerificationPage.qml") : Qt.resolvedUrl("SettingsPage.qml")
     acceptDestinationProperties: unverified ? { "waiting": true } : { "showEncryption": true }

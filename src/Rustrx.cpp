@@ -126,7 +126,11 @@ bool Rustrx::handStoreKeyOn(int flags)
         m_haveKey = true;
     }
     Wipe::bytes(key, sizeof key);
-    m_keyState = haveKey ? int(SecretStore::KeyOk) : state;
+    const int keyState = haveKey ? int(SecretStore::KeyOk) : state;
+    if (keyState != m_keyState) {
+        m_keyState = keyState;
+        emit keyStateChanged();
+    }
     // only the app asks; the stand-in and a push wake wait for it
     const bool lost = m_keyState == SecretStore::Lost && !m_handover.standIn() && !m_handover.pushWake();
     if (lost != m_storeKeyLost) {
@@ -134,6 +138,16 @@ bool Rustrx::handStoreKeyOn(int flags)
         emit storeKeyLostChanged();
     }
     return haveKey;
+}
+
+bool Rustrx::keyAskedByItself() const
+{
+    return StoreKeyGuard::asksAgainByItself(m_keyState);
+}
+
+bool Rustrx::securityPromptMissing() const
+{
+    return m_keyState == SecretStore::NoPrompt;
 }
 
 void Rustrx::keyBeforeLogin()
