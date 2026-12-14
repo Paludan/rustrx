@@ -1338,7 +1338,23 @@ ApplicationWindow {
         //: Login page, red, when the browser login ended with an error (another app can cause it)
         //% "The login in the browser was interrupted. Please try again."
         if (d.reason === "login_interrupted") return qsTrId("rustrx-la-login-interrupted")
+        // the server refused the password (M_FORBIDDEN; 0.9.4 F5)
+        //: Login page, red, when the server refused the user name or the password
+        //% "The user name or the password is not right."
+        if (d.reason === "wrong_password") return qsTrId("rustrx-la-login-wrong-password")
+        // the user's own Cancel on the account service's page: nothing to
+        // show, the login page stays as it was (0.9.4 C3)
+        if (d.reason === "browser_cancelled") return ""
         return message
+    }
+
+    // The page the browser shows once a browser login came back to Rustrx
+    // (0.9.4 C2; the core shows it on its loopback, the same page for every
+    // answer, since it is served before the answer is read)
+    function loginDonePage() {
+        //: The plain page the browser shows at the end of a login or sign-up in the browser, while Rustrx comes back to the front
+        //% "Rustrx is back in front; you can close this page."
+        return qsTrId("rustrx-la-login-done-page")
     }
 
     // A core error as one short, plain sentence: the one helper for every

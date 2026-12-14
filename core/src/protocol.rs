@@ -16,11 +16,14 @@ pub(crate) enum Command {
     /// What the server offers for login; answered by "server_info".
     ProbeServer { user: Option<String>, homeserver: Option<String> },
     LoginPassword { user: String, password: String, homeserver: Option<String> },
-    LoginSso { user: Option<String>, homeserver: Option<String>, idp: Option<String> },
+    /// In the browser through the server's single sign-on: open_url, then
+    /// logged_in or login_error. `done_page`: the text the browser shows
+    /// once it came back (the UI's translation; absent, the English one).
+    LoginSso { user: Option<String>, homeserver: Option<String>, idp: Option<String>, done_page: Option<String> },
     /// Through the server's account service (OAuth 2.0, MAS) in the
     /// browser: open_url, then logged_in or login_error. `signup` offers to
-    /// make an account first.
-    LoginOauth { user: Option<String>, homeserver: Option<String>, signup: Option<bool> },
+    /// make an account first; `done_page` as for login_sso.
+    LoginOauth { user: Option<String>, homeserver: Option<String>, signup: Option<bool>, done_page: Option<String> },
     /// With a QR code another, logged-in device scans: "qr_login" progress,
     /// then logged_in or login_error.
     LoginQr { user: Option<String>, homeserver: Option<String> },

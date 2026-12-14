@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Refusals the UI words itself (0.8.4 audit): a plain http server, a
 //! consent page on another host, a browser login as someone else or ended
-//! by an error on the loopback (0.8.6, NET-10); and when a session the
+//! by an error on the loopback (0.8.6, NET-10), cancelled on the account
+//! service's page, a refused password (0.9.4); and when a session the
 //! server ended counts as gone for good. Pure where it can be,
 //! so the tests below hold the rules.
 
@@ -123,8 +124,9 @@ pub(crate) fn other_account(typed: Option<&str>, got: &str) -> Option<Refusal> {
 /// A browser login (OAuth) whose loopback answer was an error (audit
 /// NET-10): any app on the phone can answer the loopback first, and the
 /// error's text is the answerer's own, so the UI words it itself and the
-/// text goes only to the log. Other errors (the user's cancel, a state no
-/// login waits for, a malformed answer) keep their texts: None.
+/// text goes only to the log. The user's cancel is cancelled_in_browser;
+/// other errors (a state no login waits for, a malformed answer) keep
+/// their texts: None.
 pub(crate) fn interrupted_login(err: &matrix_sdk::Error) -> Option<Refusal> {
     use matrix_sdk::authentication::oauth::{error::OAuthAuthorizationCodeError, OAuthError};
     let matrix_sdk::Error::OAuth(e) = err else { return None };
@@ -132,6 +134,34 @@ pub(crate) fn interrupted_login(err: &matrix_sdk::Error) -> Option<Refusal> {
         reason: "login_interrupted",
         fields: json!({}),
         message: "the browser login was interrupted".to_owned(),
+    })
+}
+
+/// The user's own Cancel on the account service's page (OAuth
+/// access_denied, which the SDK calls Cancelled; 0.9.4 C3): no error to
+/// show, the login page stays as it was. Not "login cancelled", the
+/// Cancel in Rustrx: that one does not bring Rustrx back to the front,
+/// and here the browser is in front.
+pub(crate) fn cancelled_in_browser(err: &matrix_sdk::Error) -> Option<Refusal> {
+    use matrix_sdk::authentication::oauth::{error::OAuthAuthorizationCodeError, OAuthError};
+    let matrix_sdk::Error::OAuth(e) = err else { return None };
+    matches!(&**e, OAuthError::AuthorizationCode(OAuthAuthorizationCodeError::Cancelled)).then(|| Refusal {
+        reason: "browser_cancelled",
+        fields: json!({}),
+        message: "the login was cancelled in the browser".to_owned(),
+    })
+}
+
+/// A password login the server refused with M_FORBIDDEN (Synapse:
+/// "Invalid username/password"): the UI says it in its own words (0.9.4
+/// F5), the server's text goes only to the log. Other refusals (a
+/// deactivated account, too many tries) keep their texts: None.
+pub(crate) fn wrong_password(kind: Option<&matrix_sdk::ruma::api::error::ErrorKind>) -> Option<Refusal> {
+    use matrix_sdk::ruma::api::error::ErrorKind;
+    matches!(kind, Some(ErrorKind::Forbidden)).then(|| Refusal {
+        reason: "wrong_password",
+        fields: json!({}),
+        message: "the server refused the user name or the password".to_owned(),
     })
 }
 
@@ -262,6 +292,45 @@ mod tests {
         assert!(interrupted_login(&cancel).is_none());
         let state = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::InvalidState));
         assert!(interrupted_login(&state).is_none());
+    }
+
+    /// The Cancel on the account service's own page (0.9.4 C3): a reason
+    /// the UI shows nothing for, and not the exact "login cancelled" (the
+    /// Cancel in Rustrx, which keeps Rustrx where it is: this one must
+    /// bring it back from the browser). Planted-bugs: the message made
+    /// "login cancelled", or every Authorization error taken as a cancel.
+    #[test]
+    fn a_cancel_in_the_browser_is_no_error() {
+        use matrix_sdk::authentication::oauth::error::{
+            AuthorizationCodeErrorResponseType as Kind, OAuthAuthorizationCodeError, StandardErrorResponse,
+        };
+        use matrix_sdk::authentication::oauth::OAuthError;
+        let denied = StandardErrorResponse::new(Kind::AccessDenied, None, None);
+        let cancel = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::from(denied)));
+        let e = anyhow::Error::new(cancelled_in_browser(&cancel).expect("access_denied is the user's cancel"));
+        let ev = with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e);
+        assert_eq!(ev["reason"], "browser_cancelled");
+        assert!(!ev["message"].as_str().unwrap().starts_with("login cancelled"), "{ev}");
+        let other = StandardErrorResponse::new(Kind::InvalidRequest, None, None);
+        let other = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::from(other)));
+        assert!(cancelled_in_browser(&other).is_none());
+        let state = matrix_sdk::Error::from(OAuthError::from(OAuthAuthorizationCodeError::InvalidState));
+        assert!(cancelled_in_browser(&state).is_none());
+    }
+
+    /// A refused password (0.9.4 F5): M_FORBIDDEN only, worded by the UI.
+    /// Planted-bugs: every refusal taken as a wrong password (a deactivated
+    /// account, a rate limit), or the server's text in the event.
+    #[test]
+    fn a_refused_password_is_worded_by_the_ui() {
+        use matrix_sdk::ruma::api::error::ErrorKind;
+        let e = anyhow::Error::new(wrong_password(Some(&ErrorKind::Forbidden)).expect("M_FORBIDDEN is a wrong password"));
+        let ev = with_refusal(json!({"ev": "login_error", "message": format!("{e:#}")}), &e);
+        assert_eq!(ev["reason"], "wrong_password");
+        assert!(!ev.to_string().contains("Invalid username"), "{ev}");
+        assert!(wrong_password(Some(&ErrorKind::UserDeactivated)).is_none());
+        assert!(wrong_password(Some(&ErrorKind::Unknown)).is_none());
+        assert!(wrong_password(None).is_none());
     }
 
     /// The consent page only on the account service's host, over https.

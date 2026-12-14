@@ -187,11 +187,18 @@ Page {
                 visible: page.oauth
                 //: %1 the server name
                 //% "Create the account at %1"
-                text: qsTrId("rustrx-bt-register-oauth").arg(page.server.name)
+                text: qsTrId("rustrx-bt-register-oauth").arg(nameFit.elidedText)
                 enabled: !rustrx.loggingIn
+                // a long server name is shortened in its middle (F3)
+                ButtonNameFit {
+                    id: nameFit
+                    name: page.server.name
+                    sentence: qsTrId("rustrx-bt-register-oauth").arg("")
+                    room: page.width - 2 * Theme.horizontalPageMargin
+                }
                 onClicked: {
                     errorText = ""
-                    rustrx.loginOauth("", page.serverName, true)
+                    rustrx.loginOauth("", page.serverName, true, app.loginDonePage())
                 }
             }
             Note {

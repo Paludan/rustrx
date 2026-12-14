@@ -546,10 +546,14 @@ public:
 
     Q_INVOKABLE void command(const QVariantMap &cmd);
     Q_INVOKABLE void loginPassword(const QString &user, const QString &password, const QString &homeserver);
-    Q_INVOKABLE void loginSso(const QString &user, const QString &homeserver, const QString &idp);
+    // donePage (also for loginOauth): the text the browser shows once it
+    // came back, translated in QML (qtTrId from here stays the raw id)
+    Q_INVOKABLE void loginSso(const QString &user, const QString &homeserver, const QString &idp,
+                              const QString &donePage);
     // through the server's account service in the browser (OAuth); signup:
     // its page offers to make an account first
-    Q_INVOKABLE void loginOauth(const QString &user, const QString &homeserver, bool signup);
+    Q_INVOKABLE void loginOauth(const QString &user, const QString &homeserver, bool signup,
+                                const QString &donePage);
     // with a QR code a logged-in device scans (qrLogin carries the progress)
     Q_INVOKABLE void loginQr(const QString &user, const QString &homeserver);
     // a picture of the camera page (grabToImage's result): a QR code in it

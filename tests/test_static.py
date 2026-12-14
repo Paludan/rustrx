@@ -1131,7 +1131,9 @@ def test_every_refusal_of_the_core_is_worded_by_the_login_page():
     words = s[s.index("function loginErrorText("):]
     words = words[:words.index("\n    }\n")]
     for r in reasons:
-        assert 'd.reason === "%s") return qsTrId(' % r in words, r
+        # the user's own Cancel in the browser is worded as nothing (0.9.4 C3)
+        shown = 'return ""' if r == "browser_cancelled" else "return qsTrId("
+        assert 'd.reason === "%s") %s' % (r, shown) in words, r
     ts = read("translations/harbour-rustrx.ts")
     assert '<message id="rustrx-la-login-interrupted">' in ts
 
@@ -2447,6 +2449,71 @@ def test_a_browser_login_brings_the_app_back():
     assert 'why.startsWith(QLatin1String("login cancelled"))' in acc
     assert 'why.startsWith(QLatin1String("no login from the browser within"))' in acc
     assert "if (!raise)\n        return;" in end
+
+
+def test_login_refusals_and_the_done_page():
+    """0.9.4 C1-C3: a refused password in the UI's words with the keyboard
+    closed, the browser's last page in the UI's words for every browser
+    login, and a Cancel on the account service's page shown as nothing.
+    Planted-bugs: the done page left out of one browser login, the cancel
+    turned into "login cancelled" (no raise from the browser), or the
+    keyboard left open."""
+    app = code(ROOT / "qml/harbour-rustrx.qml")
+    f = app[app.index("function loginErrorText("):app.index("function friendlyError(")]
+    assert 'd.reason === "wrong_password") return qsTrId("rustrx-la-login-wrong-password")' in f
+    assert 'd.reason === "browser_cancelled") return ""' in f
+    assert 'return qsTrId("rustrx-la-login-done-page")' in f
+    login = code(ROOT / "qml/pages/LoginPage.qml")
+    reg = code(ROOT / "qml/pages/RegisterPage.qml")
+    calls = re.findall(r"rustrx\.login(?:Oauth|Sso)\([^\n]*\)", login + reg)
+    assert len(calls) == 3 and all(c.endswith(", app.loginDonePage())") for c in calls), calls
+    err = login[login.index("onLoginError:"):login.index("onBrowserUrl:")]
+    hide = err[err.index('detail.reason === "wrong_password"'):]
+    assert "passwordField.focus = false" in hide and "Qt.inputMethod.hide()" in hide
+    assert "passwordField.text" not in err, "the password stays to be corrected"
+    cpp = code(ROOT / "src/Rustrx.cpp")
+    for f in ("void Rustrx::loginOauth(", "void Rustrx::loginSso("):
+        body = cpp[cpp.index(f):]
+        body = body[:body.index("\n}\n")]
+        assert '{"done_page", donePage}' in body, f
+    rust = code(ROOT / "core/src/core/session.rs")
+    assert rust.count(".response(done_page_response(done_page.as_deref()))") == 2
+    assert "super::checks::cancelled_in_browser(&e)" in rust
+    assert "super::checks::wrong_password(e.client_api_error_kind())" in rust
+
+
+def test_login_page_notes_are_footnotes():
+    """0.9.4 E1 (D3): the login page's hints were hand-made labels in
+    secondaryColor; they are Note footnotes now, one look for notes. Only
+    the sign-on link stays apart (an address, WrapAnywhere). Planted-bug:
+    one hint back as a hand-made label."""
+    login = code(ROOT / "qml/pages/LoginPage.qml")
+    assert login.count("color: Theme.secondaryColor") == 1
+    assert "text: page.ssoUrl" in login[login.index("color: Theme.secondaryColor"):][:200]
+    for tid in ("oauth-note", "password-note", "share-log-hint", "sso-note", "create-account-any", "qr-note"):
+        before = login[:login.index('qsTrId("rustrx-la-%s")' % tid)]
+        assert before.rstrip().rsplit("Note {", 1)[1].count("{") == 0, tid
+        assert 'kind: "footnote"' in before[before.rindex("Note {"):], tid
+
+
+def test_sign_up_button_keeps_the_margins():
+    """0.9.4 D1 (F3) and L3: a long server name ran the sign-up and the
+    "Log in at" buttons edge to edge; the name is shortened in its middle
+    to the room the sentence leaves (ButtonNameFit). Planted-bugs: a
+    button's text with the whole name again, or the fit measuring the
+    whole sentence with the name."""
+    for page, tid, fit, name in (("RegisterPage", "rustrx-bt-register-oauth", "nameFit", "page.server.name"),
+                                 ("LoginPage", "rustrx-bt-oauth", "oauthFit", "server.name")):
+        p = code(ROOT / ("qml/pages/%s.qml" % page))
+        assert 'qsTrId("%s").arg(%s.elidedText)' % (tid, fit) in p, page
+        block = p[p.index("id: %s" % fit):]
+        block = block[:block.index("}")]
+        assert "name: %s" % name in block, page
+        assert 'sentence: qsTrId("%s").arg("")' % tid in block, page
+        assert "room: page.width - 2 * Theme.horizontalPageMargin" in block, page
+    c = code(ROOT / "qml/components/ButtonNameFit.qml")
+    assert "elide: Text.ElideMiddle" in c and "text: name" in c
+    assert "elideWidth: room - 2 * Theme.paddingMedium - sentenceFit.advanceWidth" in c
 
 
 def test_sign_up_follows_the_typed_server():

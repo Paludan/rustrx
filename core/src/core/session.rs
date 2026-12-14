@@ -3,7 +3,20 @@
 //! (part of `impl Core`, split out of core.rs; the items it uses live there)
 
 use super::*;
+use matrix_sdk::utils::local_server::{LocalServerBuilder, LocalServerResponse};
 use zeroize::Zeroizing;
+
+/// The loopback page the browser shows once a browser login came back
+/// (0.9.4 C2), in the UI's words when it sent them (it translates). The
+/// SDK's own text says only that the page can be closed, nothing of going
+/// back. The page is the same for every answer: the SDK serves it before
+/// Rustrx reads the answer.
+const DONE_PAGE: &str = "Rustrx is back in front; you can close this page.";
+
+fn done_page_response(done_page: Option<&str>) -> LocalServerResponse {
+    let text = done_page.map(str::trim).filter(|t| !t.is_empty()).unwrap_or(DONE_PAGE);
+    LocalServerResponse::PlainText(text.to_owned())
+}
 
 /// In the store: its to-device position was checked for one the classic
 /// sync left (drop_classic_to_device_token).
@@ -980,14 +993,21 @@ impl Core {
             if let Some(d) = device.as_deref() {
                 login = login.device_id(d.trim());
             }
-            login.send().await.map_err(|e| anyhow!("{e}"))?;
+            // a refused password in the UI's words (F5), the server's in the log
+            login.send().await.map_err(|e| match super::checks::wrong_password(e.client_api_error_kind()) {
+                Some(r) => {
+                    tracing::info!("login: the server refused the password: {e}");
+                    anyhow::Error::new(r)
+                }
+                None => anyhow!("{e}"),
+            })?;
             Ok(client)
         }
         .await;
         self.finish_login(result).await
     }
 
-    pub(crate) async fn login_sso(&'static self, user: Option<String>, homeserver: Option<String>, idp: Option<String>) -> Result<()> {
+    pub(crate) async fn login_sso(&'static self, user: Option<String>, homeserver: Option<String>, idp: Option<String>, done_page: Option<String>) -> Result<()> {
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
         self.ensure_logged_out().await?;
         // made before anything awaits, so a cancel from now on reaches it
@@ -1012,7 +1032,8 @@ impl Core {
                     Ok(())
                 })
                 .initial_device_display_name(DEVICE_NAME)
-                .request_refresh_token();
+                .request_refresh_token()
+                .server_builder(LocalServerBuilder::new().response(done_page_response(done_page.as_deref())));
             if let Some(idp) = given(&idp) {
                 builder = builder.identity_provider_id(idp);
             }
@@ -1267,11 +1288,11 @@ impl Core {
     /// Rustrx. Rustrx registers itself with the service, opens the page, and
     /// takes the answer on a port of its own on 127.0.0.1. With `signup`
     /// the page offers to make an account first.
-    pub(crate) async fn login_oauth(&'static self, user: Option<String>, homeserver: Option<String>, signup: bool) -> Result<()> {
+    pub(crate) async fn login_oauth(&'static self, user: Option<String>, homeserver: Option<String>, signup: bool, done_page: Option<String>) -> Result<()> {
         use matrix_sdk::authentication::oauth::registration::{ApplicationType, ClientMetadata, Localized, OAuthGrantType};
         use matrix_sdk::authentication::oauth::ClientRegistrationData;
         use matrix_sdk::reqwest::Url;
-        use matrix_sdk::utils::local_server::{LocalServerBuilder, LocalServerIpAddress};
+        use matrix_sdk::utils::local_server::LocalServerIpAddress;
         let Some(_login) = self.login_or_refuse() else { return Ok(()) };
         self.ensure_logged_out().await?;
         let cancelled = self.sso_cancel.notified();
@@ -1287,6 +1308,7 @@ impl Core {
             let client = self.checked_client(&server, true).await?;
             let (redirect, answer) = LocalServerBuilder::new()
                 .ip_address(LocalServerIpAddress::Localhostv4)
+                .response(done_page_response(done_page.as_deref()))
                 .spawn()
                 .await?;
             // registered without the port: loopback ports are free for every
@@ -1325,12 +1347,19 @@ impl Core {
             };
             // an error answer's text is whoever answered the loopback's
             // (NET-10): the log has it, the page its own words
-            client.oauth().finish_login(query.into()).await.map_err(|e| match super::checks::interrupted_login(&e) {
-                Some(r) => {
-                    tracing::warn!("oauth: the browser login ended with an error: {e}");
-                    anyhow::Error::new(r)
+            // and the user's Cancel there no error at all (C3)
+            client.oauth().finish_login(query.into()).await.map_err(|e| {
+                if let Some(r) = super::checks::cancelled_in_browser(&e) {
+                    tracing::info!("oauth: cancelled on the account service's page");
+                    return anyhow::Error::new(r);
                 }
-                None => anyhow!("{e}"),
+                match super::checks::interrupted_login(&e) {
+                    Some(r) => {
+                        tracing::warn!("oauth: the browser login ended with an error: {e}");
+                        anyhow::Error::new(r)
+                    }
+                    None => anyhow!("{e}"),
+                }
             })?;
             let client = self.typed_account_or_undo(client, user.as_deref(), kept).await?;
             Ok(client)
@@ -1426,6 +1455,21 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The browser's last page after a browser login (0.9.4 C2): the UI's
+    /// text when it sent one, else the English one, never the SDK's.
+    /// Planted-bug: the text ignored, or a blank one shown as an empty page.
+    #[test]
+    fn the_done_page_says_rustrx_is_back() {
+        let plain = |r: LocalServerResponse| match r {
+            LocalServerResponse::PlainText(t) => t,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(plain(done_page_response(Some("Angemeldet."))), "Angemeldet.");
+        assert_eq!(plain(done_page_response(None)), DONE_PAGE);
+        assert_eq!(plain(done_page_response(Some("  "))), DONE_PAGE);
+        assert_ne!(LocalServerResponse::default(), done_page_response(None));
+    }
 
     /// Every opener of the store gets STORE_POOL_SIZE connections per
     /// database (one writer, two readers), not one per core.

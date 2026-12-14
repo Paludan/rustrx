@@ -60,8 +60,8 @@ impl Core {
             // --- session (session.rs) ---
             ProbeServer { user, homeserver } => self.probe_server(user, homeserver).await,
             LoginPassword { user, password, homeserver } => self.login_password(user, password, homeserver).await,
-            LoginSso { user, homeserver, idp } => self.login_sso(user, homeserver, idp).await,
-            LoginOauth { user, homeserver, signup } => self.login_oauth(user, homeserver, signup.unwrap_or(false)).await,
+            LoginSso { user, homeserver, idp, done_page } => self.login_sso(user, homeserver, idp, done_page).await,
+            LoginOauth { user, homeserver, signup, done_page } => self.login_oauth(user, homeserver, signup.unwrap_or(false), done_page).await,
             LoginQr { user, homeserver } => self.login_qr(user, homeserver).await,
             QrCheckCode { code } => self.qr_check_code(code).await,
             QrScanned { data } => self.qr_scanned(&data).await,

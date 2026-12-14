@@ -4363,6 +4363,16 @@
             <extracomment>Login page, red, when the browser login ended with an error (another app can cause it)</extracomment>
             <translation>Die Anmeldung im Browser wurde unterbrochen. Bitte versuche es erneut.</translation>
         </message>
+        <message id="rustrx-la-login-wrong-password">
+            <source>The user name or the password is not right.</source>
+            <extracomment>Login page, red, when the server refused the user name or the password</extracomment>
+            <translation>Benutzername oder Passwort stimmt nicht.</translation>
+        </message>
+        <message id="rustrx-la-login-done-page">
+            <source>Rustrx is back in front; you can close this page.</source>
+            <extracomment>The plain page the browser shows at the end of a login or sign-up in the browser, while Rustrx comes back to the front</extracomment>
+            <translation>Rustrx ist wieder im Vordergrund. Du kannst diese Seite schließen.</translation>
+        </message>
         <message id="rustrx-la-link-foreign-page">
             <source>The new device sent a page that is not your server's (%1). Nothing was linked.</source>
             <extracomment>%1 the host of the page the new device sent</extracomment>

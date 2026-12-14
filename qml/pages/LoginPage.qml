@@ -43,7 +43,7 @@ Page {
     function loginOauth(signup) {
         errorText = ""
         ssoUrl = ""
-        rustrx.loginOauth(userField.text, serverField.text, signup)
+        rustrx.loginOauth(userField.text, serverField.text, signup, app.loginDonePage())
     }
 
     Component.onCompleted: {
@@ -200,18 +200,21 @@ Page {
                 visible: page.oauth
                 //: %1 the server name
                 //% "Log in at %1"
-                text: qsTrId("rustrx-bt-oauth").arg(server.name)
+                text: qsTrId("rustrx-bt-oauth").arg(oauthFit.elidedText)
                 enabled: !rustrx.loggingIn
                 onClicked: page.loginOauth(false)
+                // a long server name is shortened in its middle (0.9.4 F3)
+                ButtonNameFit {
+                    id: oauthFit
+                    name: server.name
+                    sentence: qsTrId("rustrx-bt-oauth").arg("")
+                    room: page.width - 2 * Theme.horizontalPageMargin
+                }
             }
 
-            Label {
+            Note {
+                kind: "footnote"
                 visible: page.oauth
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 //: %1 the server name
                 //% "Opens the login page of %1 in the browser and brings you back here. Your password stays between you and %1; Rustrx only gets a token."
                 text: qsTrId("rustrx-la-oauth-note").arg(server.name)
@@ -250,13 +253,9 @@ Page {
                 EnterKey.onClicked: login()
             }
 
-            Label {
+            Note {
+                kind: "footnote"
                 visible: page.showPassword
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 //% "The password goes to the server once and is not kept on the phone; only a session token is."
                 text: qsTrId("rustrx-la-password-note")
             }
@@ -283,13 +282,9 @@ Page {
                     logShare.trigger()
                 }
             }
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
+            Note {
+                kind: "footnote"
                 visible: errorText.length > 0 && rustrx.debugLog
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
                 //% "It goes only to the app you pick, a mail for example. No copy stays in Downloads."
                 text: qsTrId("rustrx-la-share-log-hint")
             }
@@ -414,17 +409,13 @@ Page {
                 onClicked: {
                     errorText = ""
                     page.ssoUrl = ""
-                    rustrx.loginSso(userField.text, serverField.text, "")
+                    rustrx.loginSso(userField.text, serverField.text, "", app.loginDonePage())
                 }
             }
 
-            Label {
+            Note {
+                kind: "footnote"
                 visible: !page.oauth
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
                 //% "Single sign-on opens your server's login page in the browser and brings you back here. It becomes available once your server is known, so fill in your Matrix ID first."
                 text: qsTrId("rustrx-la-sso-note")
             }
@@ -446,12 +437,8 @@ Page {
                 })
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            Note {
+                kind: "footnote"
                 //% "On a server of your choice: on its own page in the browser, or here where it takes sign-ups from apps. You are logged in once the account is made."
                 text: qsTrId("rustrx-la-create-account-any")
             }
@@ -470,12 +457,8 @@ Page {
                 }
             }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
+            Note {
+                kind: "footnote"
                 //% "A device that is logged in shows the code: Rustrx under Settings, Account, Link a new device; Element under Link new device. This phone then comes in verified."
                 text: qsTrId("rustrx-la-qr-note")
             }
@@ -490,7 +473,17 @@ Page {
         target: rustrx
         // the user's own Cancel (or a new QR code) is no error to show in
         // red (0.8 audit)
-        onLoginError: if (message !== "login cancelled") errorText = app.loginErrorText(message, detail)
+        onLoginError: {
+            if (message === "login cancelled") return
+            errorText = app.loginErrorText(message, detail)
+            // a refused password: the keyboard goes, so the red line under
+            // the password is seen (0.9.4 F5); the password stays to correct
+            if (detail && detail.reason === "wrong_password") {
+                userField.focus = false
+                passwordField.focus = false
+                Qt.inputMethod.hide()
+            }
+        }
         // the sign-on page's address (the window's openUrl handler opens it too)
         onBrowserUrl: if (rustrx.loggingIn) page.ssoUrl = url
         onServerInfo: {

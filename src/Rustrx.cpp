@@ -1612,7 +1612,8 @@ void Rustrx::loginPassword(const QString &user, const QString &password, const Q
     command({{"cmd", "login_password"}, {"user", user}, {"password", password}, {"homeserver", homeserver}});
 }
 
-void Rustrx::loginSso(const QString &user, const QString &homeserver, const QString &idp)
+void Rustrx::loginSso(const QString &user, const QString &homeserver, const QString &idp,
+                      const QString &donePage)
 {
     if (m_cur->loggingIn)
         return;
@@ -1620,13 +1621,14 @@ void Rustrx::loginSso(const QString &user, const QString &homeserver, const QStr
     m_cur->loggingIn = true;
     emit stateChanged();
     m_cur->browserLogin = true;
-    QVariantMap cmd{{"cmd", "login_sso"}, {"user", user}, {"homeserver", homeserver}};
+    QVariantMap cmd{{"cmd", "login_sso"}, {"user", user}, {"homeserver", homeserver}, {"done_page", donePage}};
     if (!idp.isEmpty())
         cmd.insert("idp", idp);
     command(cmd);
 }
 
-void Rustrx::loginOauth(const QString &user, const QString &homeserver, bool signup)
+void Rustrx::loginOauth(const QString &user, const QString &homeserver, bool signup,
+                        const QString &donePage)
 {
     if (m_cur->loggingIn)
         return;
@@ -1634,7 +1636,8 @@ void Rustrx::loginOauth(const QString &user, const QString &homeserver, bool sig
     m_cur->loggingIn = true;
     emit stateChanged();
     m_cur->browserLogin = true;
-    command({{"cmd", "login_oauth"}, {"user", user}, {"homeserver", homeserver}, {"signup", signup}});
+    command({{"cmd", "login_oauth"}, {"user", user}, {"homeserver", homeserver}, {"signup", signup},
+             {"done_page", donePage}});
 }
 
 void Rustrx::loginQr(const QString &user, const QString &homeserver)
