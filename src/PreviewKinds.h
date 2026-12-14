@@ -39,7 +39,8 @@ inline QString shown(const QString &kind, const QString &text, const QStringList
     if (kind.isEmpty())
         return text;
     const QString a1 = args.value(0), a2 = args.value(1);
-    if (kind == QLatin1String("file") || kind.startsWith(QLatin1String("member_"))) {
+    if (kind == QLatin1String("file") || kind.startsWith(QLatin1String("member_")) || kind.startsWith(QLatin1String("call_"))
+            || kind == QLatin1String("state_other")) {
         if (a1.isEmpty() || (kind == QLatin1String("member_renamed") && a2.isEmpty()))
             return text;
     }
@@ -115,6 +116,73 @@ inline QString shown(const QString &kind, const QString &text, const QStringList
     //: in the room list and notifications: some other change of someone's membership; %1 their name
     //% "%1 changed their membership"
     if (kind == QLatin1String("member_changed")) return qtTrId("rustrx-la-kind-member-changed").arg(a1);
+    // the chat's own state rows (round 3)
+    //: in the chat: a member's ban was lifted; %1 their name
+    //% "%1 was unbanned"
+    if (kind == QLatin1String("member_unbanned")) return qtTrId("rustrx-la-kind-member-unbanned").arg(a1);
+    //: in the chat: a moderator removed someone and banned them; %1 their name
+    //% "%1 was removed and banned"
+    if (kind == QLatin1String("member_removed_banned")) return qtTrId("rustrx-la-kind-member-removed-banned").arg(a1);
+    //: in the chat: someone accepted the invitation to the room; %1 their name
+    //% "%1 accepted the invitation"
+    if (kind == QLatin1String("member_accepted")) return qtTrId("rustrx-la-kind-member-accepted").arg(a1);
+    //: in the chat: someone declined the invitation to the room; %1 their name
+    //% "%1 declined the invitation"
+    if (kind == QLatin1String("member_declined")) return qtTrId("rustrx-la-kind-member-declined").arg(a1);
+    //: in the chat: an invitation was taken back; %1 the name of the one who was invited
+    //% "%1 had the invitation withdrawn"
+    if (kind == QLatin1String("member_invite_withdrawn")) return qtTrId("rustrx-la-kind-member-invite-withdrawn").arg(a1);
+    //: in the chat: someone's request to join was accepted; %1 their name
+    //% "%1 was let in"
+    if (kind == QLatin1String("member_let_in")) return qtTrId("rustrx-la-kind-member-let-in").arg(a1);
+    //: in the chat: someone took back their request to join; %1 their name
+    //% "%1 withdrew the request to join"
+    if (kind == QLatin1String("member_knock_withdrawn")) return qtTrId("rustrx-la-kind-member-knock-withdrawn").arg(a1);
+    //: in the chat: someone's request to join was refused; %1 their name
+    //% "%1 was turned down"
+    if (kind == QLatin1String("member_turned_down")) return qtTrId("rustrx-la-kind-member-turned-down").arg(a1);
+    //: in the chat: someone joined the room's call (Element Call); %1 their name
+    //% "%1 joined the call"
+    if (kind == QLatin1String("call_joined")) return qtTrId("rustrx-la-kind-call-joined").arg(a1);
+    //: in the chat: someone left the room's call (Element Call); %1 their name
+    //% "%1 left the call"
+    if (kind == QLatin1String("call_left")) return qtTrId("rustrx-la-kind-call-left").arg(a1);
+    //: in the chat: the room's roles and permissions were changed
+    //% "Roles and permissions changed"
+    if (kind == QLatin1String("state_roles")) return qtTrId("rustrx-la-kind-state-roles");
+    //: in the chat: who may join the room was changed
+    //% "Who can join changed"
+    if (kind == QLatin1String("state_join_rule")) return qtTrId("rustrx-la-kind-state-join-rule");
+    //: in the chat: who may read the room's earlier messages was changed
+    //% "Who can read the history changed"
+    if (kind == QLatin1String("state_history")) return qtTrId("rustrx-la-kind-state-history");
+    //: in the chat: whether guests may join was changed
+    //% "Guest access changed"
+    if (kind == QLatin1String("state_guests")) return qtTrId("rustrx-la-kind-state-guests");
+    //: in the chat: the room's addresses (#name:server) were changed
+    //% "Addresses changed"
+    if (kind == QLatin1String("state_addresses")) return qtTrId("rustrx-la-kind-state-addresses");
+    //: in the chat: which servers may take part in the room was changed (server access list)
+    //% "Server access changed"
+    if (kind == QLatin1String("state_servers")) return qtTrId("rustrx-la-kind-state-servers");
+    //: in the chat: the room's encryption was turned on
+    //% "Encryption turned on"
+    if (kind == QLatin1String("state_encryption")) return qtTrId("rustrx-la-kind-state-encryption");
+    //: in the chat: the room was replaced by a new version of it
+    //% "Room upgraded"
+    if (kind == QLatin1String("state_upgraded")) return qtTrId("rustrx-la-kind-state-upgraded");
+    //: in the chat: the room's pinned messages were changed
+    //% "Pinned messages changed"
+    if (kind == QLatin1String("state_pins")) return qtTrId("rustrx-la-kind-state-pins");
+    //: in the chat: the room's first event, it was made
+    //% "Room created"
+    if (kind == QLatin1String("state_created")) return qtTrId("rustrx-la-kind-state-created");
+    //: in the chat of a space: its list of rooms was changed
+    //% "The space's rooms changed"
+    if (kind == QLatin1String("state_space_rooms")) return qtTrId("rustrx-la-kind-state-space-rooms");
+    //: in the chat: some other setting of the room changed; %1 its technical name, like im.vector.modular.widgets
+    //% "%1 changed"
+    if (kind == QLatin1String("state_other")) return qtTrId("rustrx-la-kind-state-other").arg(a1);
     return text;
 }
 
@@ -133,6 +201,19 @@ inline void apply(QVariantMap &m, const QString &textKey, const QString &kindKey
     const QString kind = m.value(kindKey).toString();
     if (!kind.isEmpty())
         m.insert(textKey, shown(kind, m.value(textKey).toString(), m.value(argsKey).toStringList()));
+}
+
+// a timeline row from the core: its line in the app's words (body_kind,
+// body_args; round 3 of the author's V1); a row without a kind as it came
+inline QVariant timelineRow(const QVariant &v)
+{
+    const QVariantMap in = v.toMap();
+    const QString kind = in.value(QStringLiteral("body_kind")).toString();
+    if (kind.isEmpty())
+        return v;
+    QVariantMap m = in;
+    apply(m, QStringLiteral("body"), QStringLiteral("body_kind"), QStringLiteral("body_args"));
+    return m;
 }
 
 // a room row from the core: its preview and its inbox mentions' previews

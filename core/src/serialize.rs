@@ -699,6 +699,10 @@ fn name_from_history(v: &mut Value, member: Option<(&str, &str)>, known: &HashMa
     if let Some((user, text)) = member {
         if let Some(n) = known.get(user) {
             v["body"] = json!(format!("{n} {text}"));
+            // the app's words take the name too
+            if v.get("body_kind").is_some() {
+                v["body_args"] = json!([n]);
+            }
         }
     }
 }
@@ -720,7 +724,42 @@ fn membership_text(change: Option<MembershipChange>) -> &'static str {
         Some(KnockAccepted) => "was let in",
         Some(KnockRetracted) => "withdrew the request to join",
         Some(KnockDenied) => "was turned down",
-        _ => "changed membership",
+        _ => "changed their membership",
+    }
+}
+
+/// A membership row's kind, which the app words with the member's name
+/// (round 3 of the author's V1; the room list's are `membership_line`'s).
+fn membership_kind(change: Option<MembershipChange>) -> &'static str {
+    use MembershipChange::*;
+    match change {
+        Some(Joined) => "member_joined",
+        Some(Left) => "member_left",
+        Some(Banned) => "member_banned",
+        Some(Unbanned) => "member_unbanned",
+        Some(Kicked) => "member_removed",
+        Some(Invited) => "member_invited",
+        Some(KickedAndBanned) => "member_removed_banned",
+        Some(InvitationAccepted) => "member_accepted",
+        Some(InvitationRejected) => "member_declined",
+        Some(InvitationRevoked) => "member_invite_withdrawn",
+        Some(Knocked) => "member_knocked",
+        Some(KnockAccepted) => "member_let_in",
+        Some(KnockRetracted) => "member_knock_withdrawn",
+        Some(KnockDenied) => "member_turned_down",
+        _ => "member_changed",
+    }
+}
+
+/// A timeline row's line: its English `body` (the fallback), and the kind
+/// and arguments the app words it with (`body_kind`, `body_args`)
+fn put_line(o: &mut Map<String, Value>, line: Preview) {
+    put(o, "body", line.text);
+    if let Some(kind) = line.kind {
+        put(o, "body_kind", kind);
+    }
+    if !line.args.is_empty() {
+        put(o, "body_args", line.args);
     }
 }
 
@@ -730,6 +769,13 @@ fn membership_text(change: Option<MembershipChange>) -> &'static str {
 /// thing. `name`: the display name before and after, when it changed.
 fn profile_change_text(user: &UserId, name: Option<(Option<&str>, Option<&str>)>, picture: bool,
                        current: Option<&str>, ambiguous: bool) -> String {
+    profile_change_line(user, name, picture, current, ambiguous).text
+}
+
+/// profile_change_text as a kind with its names (`member_renamed`: the
+/// name before and the new one; `member_picture`, `member_profile`: who)
+fn profile_change_line(user: &UserId, name: Option<(Option<&str>, Option<&str>)>, picture: bool,
+                       current: Option<&str>, ambiguous: bool) -> Preview {
     // on a rename the name before, none if there was none (the new one
     // would read "Bo changed their name to Bo")
     let shown = match name {
@@ -741,9 +787,11 @@ fn profile_change_text(user: &UserId, name: Option<(Option<&str>, Option<&str>)>
         None => user.to_string(),
     };
     match (name, picture) {
-        (Some((_, Some(new))), false) => format!("{who} changed their name to {new}"),
-        (None, true) => format!("{who} changed their picture"),
-        _ => format!("{who} changed their profile"),
+        (Some((_, Some(new))), false) => {
+            Preview::with(format!("{who} changed their name to {new}"), "member_renamed", vec![who.clone(), new.to_owned()])
+        }
+        (None, true) => Preview::with(format!("{who} changed their picture"), "member_picture", vec![who]),
+        _ => Preview::with(format!("{who} changed their profile"), "member_profile", vec![who]),
     }
 }
 
@@ -768,6 +816,28 @@ fn state_text(kind: &str) -> String {
         _ => return format!("{kind} changed"),
     }
     .to_owned()
+}
+
+/// state_text as a kind; another state event's type is the argument
+fn state_line(kind: &str) -> Preview {
+    let k = match kind {
+        "m.room.name" => "room_name",
+        "m.room.topic" => "topic",
+        "m.room.avatar" => "room_avatar",
+        "m.room.power_levels" => "state_roles",
+        "m.room.join_rules" => "state_join_rule",
+        "m.room.history_visibility" => "state_history",
+        "m.room.guest_access" => "state_guests",
+        "m.room.canonical_alias" | "m.room.aliases" => "state_addresses",
+        "m.room.server_acl" => "state_servers",
+        "m.room.encryption" => "state_encryption",
+        "m.room.tombstone" => "state_upgraded",
+        "m.room.pinned_events" => "state_pins",
+        "m.room.create" => "state_created",
+        "m.space.child" => "state_space_rooms",
+        _ => return Preview::with(state_text(kind), "state_other", vec![kind.to_owned()]),
+    };
+    Preview::kind(&state_text(kind), k)
 }
 
 /// A row's send_state ("sending", "failed", "sent") and whether it is
@@ -1157,7 +1227,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                     // this row was made: the UI checks the end itself), and
                     // the newest position and its time once one came
                     put(o, "type", "location");
-                    put(o, "body", "Live location");
+                    put_line(o, Preview::kind("Live location", "live_location"));
                     put(o, "live_until", ms(share.ts()).saturating_add(share.timeout().as_millis().min(u64::MAX as u128) as u64));
                     put(o, "live", share.is_live());
                     if let Some(last) = share.latest_location() {
@@ -1171,17 +1241,16 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
         TimelineItemContent::MembershipChange(ch) => {
             put(o, "type", "membership");
             let who = ch.display_name().unwrap_or_else(|| ch.user_id().to_string());
-            put(o, "body", format!("{who} {}", membership_text(ch.change())));
+            put_line(o, Preview::with(format!("{who} {}", membership_text(ch.change())), membership_kind(ch.change()), vec![who]));
         }
         TimelineItemContent::ProfileChange(p) => {
             put(o, "type", "state");
             let name = p.displayname_change().map(|c| (c.old.as_deref(), c.new.as_deref()));
-            let text = profile_change_text(p.user_id(), name, p.avatar_url_change().is_some(), sender.0, sender.1);
-            put(o, "body", text);
+            put_line(o, profile_change_line(p.user_id(), name, p.avatar_url_change().is_some(), sender.0, sender.1));
         }
         TimelineItemContent::OtherState(s) => {
             put(o, "type", "state");
-            put(o, "body", state_text(&s.content().event_type().to_string()));
+            put_line(o, state_line(&s.content().event_type().to_string()));
         }
         TimelineItemContent::FailedToParseMessageLike { .. }
         | TimelineItemContent::FailedToParseState { .. } => {
@@ -1189,7 +1258,7 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
         }
         TimelineItemContent::CallInvite | TimelineItemContent::RtcNotification { .. } => {
             put(o, "type", "call");
-            put(o, "body", "Call");
+            put_line(o, Preview::kind("Call", "call"));
         }
     }
 }
@@ -1321,7 +1390,12 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                         .and_then(|raw| raw.get_field::<Value>("content").ok().flatten())
                         .map_or(false, |c| c.as_object().map_or(true, |m| m.is_empty()));
                     let who = profile_name(e.sender_profile(), e.sender());
-                    put(&mut o, "body", format!("{who} {}", if left { "left the call" } else { "joined the call" }));
+                    let line = if left {
+                        Preview::with(format!("{who} left the call"), "call_left", vec![who.to_string()])
+                    } else {
+                        Preview::with(format!("{who} joined the call"), "call_joined", vec![who.to_string()])
+                    };
+                    put_line(&mut o, line);
                 }
             }
         }
@@ -2157,6 +2231,10 @@ mod tests {
         let mut ban = json!({"sender": "@mod:x", "sender_name": "Mod", "type": "membership", "body": "@dave:x was banned"});
         name_from_history(&mut ban, Some(("@dave:x", "was banned")), &known);
         assert_eq!((ban["body"].as_str(), ban["sender_name"].as_str()), (Some("dave was banned"), Some("Mod")));
+        // the app's words take the name from history too (round 3)
+        let mut kinded = json!({"type": "membership", "body": "@dave:x left", "body_kind": "member_left", "body_args": ["@dave:x"]});
+        name_from_history(&mut kinded, Some(("@dave:x", "left")), &known);
+        assert_eq!(kinded["body_args"], json!(["dave"]));
         let mut stranger = json!({"sender": "@eve:x", "body": "hi"});
         name_from_history(&mut stranger, Some(("@eve:x", "left")), &known);
         assert!(stranger.get("sender_name").is_none() && stranger["body"] == "hi");
@@ -2178,8 +2256,42 @@ mod tests {
             assert_eq!(membership_text(Some(change)), text, "{change:?}");
         }
         // (the glob import shadows Option's None with the change "None")
-        assert_eq!(membership_text(Option::None), "changed membership");
-        assert_eq!(membership_text(Some(NotImplemented)), "changed membership");
+        assert_eq!(membership_text(Option::None), "changed their membership");
+        assert_eq!(membership_text(Some(NotImplemented)), "changed their membership");
+    }
+
+    /// Each membership change its own kind for the app's words (round 3
+    /// of the author's V1), the room list's where the sentence is the same.
+    /// Planted-bugs: two changes on one kind; removed and banned swapped.
+    #[test]
+    fn membership_kinds() {
+        use MembershipChange::*;
+        let all = [Joined, Left, Banned, Unbanned, Kicked, Invited, KickedAndBanned, InvitationAccepted,
+                   InvitationRejected, InvitationRevoked, Knocked, KnockAccepted, KnockRetracted, KnockDenied];
+        let kinds: std::collections::HashSet<&str> = all.iter().map(|c| membership_kind(Some(c.clone()))).collect();
+        assert_eq!(kinds.len(), all.len());
+        assert_eq!(membership_kind(Some(Kicked)), "member_removed");
+        assert_eq!(membership_kind(Some(Banned)), "member_banned");
+        assert_eq!(membership_kind(Some(Joined)), "member_joined");
+        assert_eq!(membership_kind(Option::None), "member_changed");
+        assert!(kinds.iter().all(|k| k.starts_with("member_")));
+    }
+
+    /// A state row's kind; another state event keeps its type as the
+    /// argument. Planted-bug: the unknown type dropped.
+    #[test]
+    fn state_line_kinds() {
+        assert_eq!(state_line("m.room.encryption").kind, Some("state_encryption"));
+        assert_eq!(state_line("m.room.topic"), Preview::kind("Topic changed", "topic"));
+        assert_eq!(state_line("m.room.pinned_events").kind, Some("state_pins"));
+        let other = state_line("im.vector.modular.widgets");
+        assert_eq!((other.text.as_str(), other.kind, other.args), ("im.vector.modular.widgets changed", Some("state_other"),
+                   vec!["im.vector.modular.widgets".to_owned()]));
+        // a profile change with its names
+        let u = user_id!("@anna:x");
+        let renamed = profile_change_line(u, Some((Some("Anna"), Some("Bo"))), false, Some("Bo"), false);
+        assert_eq!((renamed.kind, renamed.args), (Some("member_renamed"), vec!["Anna".to_owned(), "Bo".to_owned()]));
+        assert_eq!(profile_change_line(u, None, true, Some("Anna"), false).kind, Some("member_picture"));
     }
 
     /// A profile change says who by name (the one before a rename), with

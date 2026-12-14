@@ -6086,6 +6086,116 @@
         <extracomment>in the room list: before one&apos;s own last message in a group, like "You: see you at six"</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-kind-member-unbanned">
+        <source>%1 was unbanned</source>
+        <extracomment>in the chat: a member&apos;s ban was lifted; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-removed-banned">
+        <source>%1 was removed and banned</source>
+        <extracomment>in the chat: a moderator removed someone and banned them; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-accepted">
+        <source>%1 accepted the invitation</source>
+        <extracomment>in the chat: someone accepted the invitation to the room; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-declined">
+        <source>%1 declined the invitation</source>
+        <extracomment>in the chat: someone declined the invitation to the room; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-invite-withdrawn">
+        <source>%1 had the invitation withdrawn</source>
+        <extracomment>in the chat: an invitation was taken back; %1 the name of the one who was invited</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-let-in">
+        <source>%1 was let in</source>
+        <extracomment>in the chat: someone&apos;s request to join was accepted; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-knock-withdrawn">
+        <source>%1 withdrew the request to join</source>
+        <extracomment>in the chat: someone took back their request to join; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-member-turned-down">
+        <source>%1 was turned down</source>
+        <extracomment>in the chat: someone&apos;s request to join was refused; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-call-joined">
+        <source>%1 joined the call</source>
+        <extracomment>in the chat: someone joined the room&apos;s call (Element Call); %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-call-left">
+        <source>%1 left the call</source>
+        <extracomment>in the chat: someone left the room&apos;s call (Element Call); %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-roles">
+        <source>Roles and permissions changed</source>
+        <extracomment>in the chat: the room&apos;s roles and permissions were changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-join-rule">
+        <source>Who can join changed</source>
+        <extracomment>in the chat: who may join the room was changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-history">
+        <source>Who can read the history changed</source>
+        <extracomment>in the chat: who may read the room&apos;s earlier messages was changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-guests">
+        <source>Guest access changed</source>
+        <extracomment>in the chat: whether guests may join was changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-addresses">
+        <source>Addresses changed</source>
+        <extracomment>in the chat: the room&apos;s addresses (#name:server) were changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-servers">
+        <source>Server access changed</source>
+        <extracomment>in the chat: which servers may take part in the room was changed (server access list)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-encryption">
+        <source>Encryption turned on</source>
+        <extracomment>in the chat: the room&apos;s encryption was turned on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-upgraded">
+        <source>Room upgraded</source>
+        <extracomment>in the chat: the room was replaced by a new version of it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-pins">
+        <source>Pinned messages changed</source>
+        <extracomment>in the chat: the room&apos;s pinned messages were changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-created">
+        <source>Room created</source>
+        <extracomment>in the chat: the room&apos;s first event, it was made</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-space-rooms">
+        <source>The space&apos;s rooms changed</source>
+        <extracomment>in the chat of a space: its list of rooms was changed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-kind-state-other">
+        <source>%1 changed</source>
+        <extracomment>in the chat: some other setting of the room changed; %1 its technical name, like im.vector.modular.widgets</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-live-row-until">
         <source>Live location until %1</source>
         <extracomment>a live location share in the chat; %1 the time it ends, e.g. 14:30</extracomment>

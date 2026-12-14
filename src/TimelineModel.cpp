@@ -17,6 +17,7 @@
 #include "TimelineModel.h"
 #include "Blurhash.h"
 #include "Perf.h"
+#include "PreviewKinds.h"
 #include "Twemoji.h"
 
 #include <QDebug>
@@ -1524,7 +1525,8 @@ bool TimelineModel::applyTimeline(const QVariantMap &ev)
     m_seq = seq;
     QSet<QString> changed;
     for (auto it = items.constBegin(); it != items.constEnd(); ++it) {
-        m_store.insert(it.key(), it.value());
+        // a state or membership line in the app's words (PreviewKinds.h)
+        m_store.insert(it.key(), PreviewKinds::timelineRow(it.value()));
         changed.insert(it.key());
     }
     QVariantList target;

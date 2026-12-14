@@ -57,6 +57,34 @@ private slots:
         QCOMPARE(shown(QStringLiteral("member_renamed"), QStringLiteral("x"), anna), QStringLiteral("x"));
     }
 
+    // the chat's own state and membership rows (round 3): the body in the
+    // app's words, with the names; a row without a kind unchanged; an
+    // unknown kind keeps the English line. Planted-bugs: a call line
+    // without its name; the state kinds mapped to one id
+    void timelineRowsInTheAppsWords()
+    {
+        const QStringList anna { QStringLiteral("Anna") };
+        QCOMPARE(shown(QStringLiteral("call_joined"), QStringLiteral("Anna joined the call"), anna),
+                 qtTrId("rustrx-la-kind-call-joined").arg(QStringLiteral("Anna")));
+        QCOMPARE(shown(QStringLiteral("call_joined"), QStringLiteral("Anna joined the call")), QStringLiteral("Anna joined the call"));
+        QCOMPARE(shown(QStringLiteral("member_unbanned"), QStringLiteral("x"), anna), qtTrId("rustrx-la-kind-member-unbanned").arg(QStringLiteral("Anna")));
+        QCOMPARE(shown(QStringLiteral("state_encryption"), QStringLiteral("Encryption turned on")), qtTrId("rustrx-la-kind-state-encryption"));
+        QCOMPARE(shown(QStringLiteral("state_pins"), QStringLiteral("x")), qtTrId("rustrx-la-kind-state-pins"));
+        QVERIFY(qtTrId("rustrx-la-kind-state-pins") != qtTrId("rustrx-la-kind-state-encryption"));
+        const QStringList widgets { QStringLiteral("im.vector.modular.widgets") };
+        QCOMPARE(shown(QStringLiteral("state_other"), QStringLiteral("x"), widgets),
+                 qtTrId("rustrx-la-kind-state-other").arg(QStringLiteral("im.vector.modular.widgets")));
+        const QVariantMap plain { { "id", "1" }, { "type", "text" }, { "body", "hi" } };
+        QCOMPARE(timelineRow(plain).toMap(), plain);
+        const QVariantMap left { { "id", "2" }, { "type", "membership" }, { "body", "Anna left" },
+                                 { "body_kind", "member_left" }, { "body_args", QStringList { "Anna" } } };
+        const QVariantMap out = timelineRow(left).toMap();
+        QCOMPARE(out.value("body").toString(), qtTrId("rustrx-la-kind-member-left").arg(QStringLiteral("Anna")));
+        QCOMPARE(out.value("type").toString(), QStringLiteral("membership"));
+        const QVariantMap future { { "id", "3" }, { "body", "Something new" }, { "body_kind", "hologram" } };
+        QCOMPARE(timelineRow(future).toMap().value("body").toString(), QStringLiteral("Something new"));
+    }
+
     // one's own last message in a group: "You" in the phone's language;
     // another's sender stays. Planted-bug: every sender replaced
     void ownSenderIsSaidByTheApp()

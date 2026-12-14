@@ -559,10 +559,11 @@ def test_state_and_profile_rows_get_words_and_levels_refresh_the_settings():
     ser = code(ROOT / "core/src/serialize.rs")
     arm = ser[ser.index("TimelineItemContent::OtherState(s) =>"):]
     arm = arm[:arm.index("}")]
-    assert "state_text(" in arm and "event_type()" in arm
+    # the words as a kind (state_line, round 3 of the author's V1), state_text the fallback
+    assert "state_line(" in arm and "event_type()" in arm
     prof = ser[ser.index("TimelineItemContent::ProfileChange(p) =>"):]
     prof = prof[:prof.index("TimelineItemContent::OtherState")]
-    assert "profile_change_text(" in prof and "changed their profile" not in prof
+    assert "profile_change_line(" in prof and "changed their profile" not in prof
     t = code(ROOT / "core/src/core/timeline.rs")
     task = t[t.index("async fn timeline_task("):]
     task = task[:task.index("\n    }\n")]
