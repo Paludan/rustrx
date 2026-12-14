@@ -17,7 +17,7 @@ connecting fibres, because Rust.
 
 **Contents:**
 [Why Rustrx](#why-rustrx) ·
-[What's new](#whats-new-in-093) ·
+[What's new](#whats-new-in-094) ·
 [Features](#features) ·
 [Install](#install) ·
 [Reporting problems](#reporting-problems) ·
@@ -41,24 +41,22 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.3
+## What's new in 0.9.4
 
-The rest of what the other Matrix clients had:
+A click-through of the whole app as a new user, and German:
 
-- **Search and export:** search finds older messages of encrypted rooms
-  through an encrypted index on the phone; export a whole chat as text,
-  web page and JSON; export the keys and log out.
-- **Messages:** mention chips, code blocks in colour, gallery messages.
-- **Calls:** call rooms, hold, a dial pad, ringtones per room, and every
-  call starts or joins with one tap.
-- **Rooms and spaces:** hide a space's rooms from the lists, change a role
-  or permission across a space, left spaces can be forgotten.
-- **Accounts and notifications:** sign up and reset a password in the app,
-  a homeserver list, "Check notifications" with a test push, a push rules
-  editor.
-- **Appearance:** monochrome mode.
-- **Fixed:** the crash on quit, and sync stopping for good after a token
-  refresh.
+- **German:** the whole app, including previews, notifications, the state
+  lines in a chat and Export chat.
+- **Login and encryption:** back to Rustrx after a browser login, a plain
+  wrong-password line, a one-time nudge to turn on Key-Backup, the
+  Recovery-Key shown once.
+- **Rooms:** search back to a date, Open on the join page once a room let
+  you in, declined invitations gone from Left rooms.
+- **Calls and notifications:** the volume keys set a call's volume, alarms
+  no longer mute Rustrx, notifications name the account when there are
+  several.
+- **Fixed:** the background stand-in on phones without Qt's minimal
+  platform plugin (thanks Mephisto), and many smaller things.
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -485,7 +483,8 @@ the tabs searches every setting and takes you to it.
 - **Online dots** show only where the server shares presence; matrix.org
   does not.
 - **Smaller videos** go out as WebM, which iPhone apps show as a file.
-- **English only** until a native reader has checked a translation.
+- **English and German.** Other languages ship once a native reader has
+  checked them.
 
 ## Reporting problems
 
@@ -567,9 +566,9 @@ instead of looking at what other clients do:
     [docs/MULTI-ACCOUNT.md](docs/MULTI-ACCOUNT.md),
     [docs/EMOJI.md](docs/EMOJI.md) and
     [docs/PROTOCOL.md](docs/PROTOCOL.md), the core's commands and events.
-- **Translations:** Rustrx ships in English only until a native reader has
-  checked a translation. No machine- or LLM-drafted `.ts` translation
-  ships unread. See
+- **Translations:** Rustrx ships in English and German. A language ships
+  only after a native reader has checked it; no machine- or LLM-drafted
+  `.ts` translation ships unread. See
   [Translations](review-and-architecture-hints.md#translations).
 
 ## Credits

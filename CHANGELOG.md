@@ -5,6 +5,43 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.4 (2026-12-15)
+
+**Translations**
+- German, checked by the author on the phone.
+- Everything Rustrx shows follows the phone's language now, also the room list's previews, notifications, the state lines in a chat ("Anna joined", "Topic changed") and Export chat.
+
+**Login and encryption**
+- After a login in the browser, Rustrx comes back to the front by itself; cancelling on the account service's page shows no error.
+- A wrong password says so plainly and closes the keyboard, so the line can be seen.
+- After the first login without Key-Backup, a line on the room list leads to turning it on, once per account; the Encryption page starts with it.
+- The Recovery-Key is shown once, its groups never broken.
+- "Verify this phone" with no other device leads straight to the Recovery-Key.
+- When the phone's key store is not ready after a start, Rustrx says so, asks again by itself and opens your messages as soon as it can.
+
+**Rooms and invitations**
+- Search in a room back to a date.
+- The join page offers Open as soon as a room has let you in, and looks an address up when you stop typing.
+- The invite dialog suggests @name:your-server for a bare name.
+- Invitations you declined no longer show in Left rooms; an invitation lights the account's dot and counts only on its own tab.
+
+**Messages**
+- Voice messages say "Voice message" everywhere, not their file name.
+- A thread reply in the main timeline no longer quotes the thread; a thread opened from a reply's link goes back to its first message.
+- Messages restored from Key-Backup no longer say "not verifiable" under the bubble.
+- A file the server refuses no longer holds back the messages after it; Save shows only once a message is sent.
+
+**Calls and notifications**
+- The volume keys set a classic call's volume.
+- Rustrx's own sounds are no longer muted by an alarm.
+- With several accounts, a notification's title names the account.
+- A push's first "1 new message" no longer sounds; the banner and sound come with the message itself.
+- A verification reaches every account on the phone and survives an account switch.
+
+**Fixed**
+- On some phones the background stand-in and push-woken Rustrx stopped at once; the missing Qt platform plugin is installed with Rustrx now. Thanks Mephisto!
+- Many smaller things found by clicking through the whole app as a new user, and a tidy-up of the code behind it.
+
 ## 0.9.3 (2026-12-09)
 
 **Search and export**

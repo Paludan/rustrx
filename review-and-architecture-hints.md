@@ -102,8 +102,8 @@ For a security review, start with [security-review-guide.md](security-review-gui
 
 ## Translations
 
-Rustrx ships in English only until a native reader has checked a
-translation. No machine- or LLM-drafted `.ts` translation ships unread
+Rustrx ships in English and German. A language ships only after a
+native reader has checked it. No machine- or LLM-drafted `.ts` translation ships unread
 (the author's rule, the same as for AsteroidOS). New texts go into
 `translations/harbour-rustrx.ts` as source strings with
 `type="unfinished"`. `translations/harbour-rustrx-de.ts` is German, read
