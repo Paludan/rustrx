@@ -181,7 +181,7 @@ pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Optio
         LatestEventValue::Remote(ev) => match ev.raw().deserialize() {
             // a membership change says whose: "Anna joined", no sender in front
             Ok(AnySyncTimelineEvent::State(matrix_sdk::ruma::events::AnySyncStateEvent::RoomMember(m))) => {
-                return (Some(Preview::text(membership_preview(room, &m).await)), None, None);
+                return (Some(membership_preview(room, &m).await), None, None);
             }
             Ok(event) => (event_preview(&event), ev.sender()),
             Err(_) => (None, None),
@@ -197,13 +197,17 @@ pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Optio
             (text, Some(room.own_user_id().to_owned()))
         }
     };
-    let Some(text) = text else { return (None, None, None) };
+    let Some(mut text) = text else { return (None, None, None) };
     // the sender only matters in a group
     if is_dm {
         return (Some(text), None, None);
     }
     let (who, picture) = match sender {
-        Some(user) if user == room.own_user_id() => (Some("You".to_owned()), None),
+        // one's own: the app says "You" in the phone's language (`preview_sender_own`)
+        Some(user) if user == room.own_user_id() => {
+            text.own = true;
+            (Some(OWN_SENDER.to_owned()), None)
+        }
         Some(user) => match room.get_member_no_sync(&user).await {
             Ok(Some(m)) => (Some(shown_name(m.name(), &user, m.name_ambiguous())), m.avatar_url().map(ToOwned::to_owned)),
             _ => (Some(user.localpart().to_owned()), None),
@@ -213,28 +217,56 @@ pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Optio
     (Some(text), who, picture)
 }
 
+/// The room list's English "You" before one's own last message; the app
+/// shows its own word for it where `preview_sender_own` is set.
+pub(crate) const OWN_SENDER: &str = "You";
+
 /// A membership event in the room list: who, and what happened to them.
-async fn membership_preview(room: &Room, event: &matrix_sdk::ruma::events::room::member::SyncRoomMemberEvent) -> String {
-    use matrix_sdk::ruma::events::room::member::MembershipState as M;
-    let Some(original) = event.as_original() else { return "Membership changed".to_owned() };
+async fn membership_preview(room: &Room, event: &matrix_sdk::ruma::events::room::member::SyncRoomMemberEvent) -> Preview {
+    let Some(original) = event.as_original() else { return Preview::kind("Membership changed", "membership") };
     let target = &original.state_key;
     let name = match original.content.displayname.clone() {
         Some(n) => n,
         None => member_name(room, target).await,
     };
-    let what = match original.content.membership {
-        M::Join => match original.unsigned.prev_content.as_ref().map(|p| &p.membership) {
-            Some(M::Join) => "changed their profile",
-            _ => "joined",
+    let prev = original.unsigned.prev_content.as_ref();
+    membership_line(
+        &original.content.membership,
+        prev.map(|p| &p.membership),
+        original.sender == *target,
+        &name,
+        prev.and_then(|p| p.displayname.as_deref()),
+        prev.is_some_and(|p| p.avatar_url != original.content.avatar_url),
+    )
+}
+
+/// A membership line as a kind with the names as its arguments, the
+/// English sentence as the fallback (0.9.4, the author's V1 round 2):
+/// `name` the member's name now, `old_name` the name before, `self_done`
+/// the member did it themselves, `picture` their picture changed.
+fn membership_line(now: &matrix_sdk::ruma::events::room::member::MembershipState,
+                   before: Option<&matrix_sdk::ruma::events::room::member::MembershipState>,
+                   self_done: bool, name: &str, old_name: Option<&str>, picture: bool) -> Preview {
+    use matrix_sdk::ruma::events::room::member::MembershipState as M;
+    let one = |what: &str, kind: &'static str| Preview::with(format!("{name} {what}"), kind, vec![name.to_owned()]);
+    match now {
+        M::Join => match before {
+            Some(M::Join) => match old_name {
+                Some(old) if old != name => {
+                    Preview::with(format!("{old} changed their name to {name}"), "member_renamed", vec![old.to_owned(), name.to_owned()])
+                }
+                _ if picture => one("changed their picture", "member_picture"),
+                _ => one("changed their profile", "member_profile"),
+            },
+            _ => one("joined", "member_joined"),
         },
-        M::Leave if original.sender == *target => "left",
-        M::Leave => "was removed",
-        M::Invite => "was invited",
-        M::Ban => "was banned",
-        M::Knock => "asked to join",
-        _ => "membership changed",
-    };
-    format!("{name} {what}")
+        M::Leave if self_done => one("left", "member_left"),
+        M::Leave => one("was removed", "member_removed"),
+        M::Invite => one("was invited", "member_invited"),
+        M::Ban => one("was banned", "member_banned"),
+        M::Knock => one("asked to join", "member_knocked"),
+        _ => one("changed their membership", "member_changed"),
+    }
 }
 
 fn event_preview(event: &AnySyncTimelineEvent) -> Option<Preview> {
@@ -281,14 +313,22 @@ pub(crate) const VOICE_MESSAGE: &str = "Voice message";
 pub(crate) struct Preview {
     pub(crate) text: String,
     pub(crate) kind: Option<&'static str>,
+    /// what goes into the app's words (%1, %2): a file's name, a member's
+    /// names
+    pub(crate) args: Vec<String>,
+    /// one's own in a group: the sender before it is "You"
+    pub(crate) own: bool,
 }
 
 impl Preview {
     pub(crate) fn text(text: String) -> Self {
-        Preview { text, kind: None }
+        Preview { text, kind: None, args: Vec::new(), own: false }
     }
     pub(crate) fn kind(text: &str, kind: &'static str) -> Self {
-        Preview { text: text.to_owned(), kind: Some(kind) }
+        Preview { text: text.to_owned(), kind: Some(kind), args: Vec::new(), own: false }
+    }
+    pub(crate) fn with(text: String, kind: &'static str, args: Vec<String>) -> Self {
+        Preview { text, kind: Some(kind), args, own: false }
     }
 }
 
@@ -312,8 +352,11 @@ fn message_preview(msg: &MessageType) -> Preview {
         // a voice message by its kind, not its file name (0.9.4, F44)
         MessageType::Audio(a) if a.voice.is_some() => Preview::kind(VOICE_MESSAGE, "voice"),
         MessageType::Audio(_) => Preview::kind("Audio", "audio"),
-        // the file's name; the app puts it into "File: %1"
-        MessageType::File(f) => Preview::kind(f.filename.as_deref().unwrap_or(&f.body), "file"),
+        // the app puts the file's name into "File: %1"
+        MessageType::File(f) => {
+            let name = f.filename.as_deref().unwrap_or(&f.body);
+            Preview::with(format!("File: {name}"), "file", vec![name.to_owned()])
+        }
         MessageType::Location(_) => Preview::kind("Location", "location"),
         other => Preview::text(lines(other.body())),
     }
@@ -450,7 +493,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "preview": preview.as_ref().map(|p| p.text.as_str()),
         // what the app says in place of the text, in the phone's language
         "preview_kind": preview.as_ref().and_then(|p| p.kind),
+        "preview_args": preview.as_ref().map(|p| p.args.as_slice()).filter(|a| !a.is_empty()),
         "preview_sender": preview_sender,
+        "preview_sender_own": preview.as_ref().is_some_and(|p| p.own),
         "preview_sender_avatar": sender_avatar.map(|f| f.to_string_lossy().into_owned()),
         "topic": room.topic(),
         "alias": room.canonical_alias().map(|a| a.to_string()),
@@ -1896,9 +1941,10 @@ mod tests {
         assert_eq!(p(json!({"msgtype": "m.audio", "body": "voice-1.ogg", "url": "mxc://s/a", "org.matrix.msc3245.voice": {}})),
                    kind("Voice message", "voice"));
         assert_eq!(p(json!({"msgtype": "m.location", "body": "here", "geo_uri": "geo:1,2"})), kind("Location", "location"));
-        // a file: its name, which the app puts into "File: %1"
-        assert_eq!(p(json!({"msgtype": "m.file", "body": "see this", "filename": "r.pdf", "url": "mxc://s/f"})), kind("r.pdf", "file"));
-        assert_eq!(p(json!({"msgtype": "m.file", "body": "r.pdf", "url": "mxc://s/f"})), kind("r.pdf", "file"));
+        // a file: its name the argument the app puts into "File: %1"
+        assert_eq!(p(json!({"msgtype": "m.file", "body": "see this", "filename": "r.pdf", "url": "mxc://s/f"})), kind("File: r.pdf", "file"));
+        let file = message_preview(&msg(json!({"msgtype": "m.file", "body": "r.pdf", "url": "mxc://s/f"})));
+        assert_eq!((file.text.as_str(), file.kind, file.args), ("File: r.pdf", Some("file"), vec!["r.pdf".to_owned()]));
         assert_eq!(p(json!({"msgtype": "org.example.custom", "body": " own kind "})), text("own kind"));
         assert_eq!(p(json!({"msgtype": "m.text", "body": ""})), text(""));
     }
@@ -2025,6 +2071,32 @@ mod tests {
         if let Ok(n) = notice {
             assert_eq!(custom_msgtype(&n), None);
         }
+    }
+
+    /// A membership line as a kind with its names (round 2 of the
+    /// author's V1): each change its kind, a rename both names, a new
+    /// picture only when the name stayed. Planted-bugs: a rename to the
+    /// same name read as a rename; removed and left swapped; the old and
+    /// new name in the wrong order.
+    #[test]
+    fn membership_lines() {
+        use matrix_sdk::ruma::events::room::member::MembershipState as M;
+        let l = |now: M, before: Option<M>, own: bool, old: Option<&str>, pic: bool| {
+            let p = membership_line(&now, before.as_ref(), own, "Anna", old, pic);
+            (p.text, p.kind.unwrap_or(""), p.args)
+        };
+        let anna = || vec!["Anna".to_owned()];
+        assert_eq!(l(M::Join, None, true, None, false), ("Anna joined".into(), "member_joined", anna()));
+        assert_eq!(l(M::Join, Some(M::Invite), true, None, false), ("Anna joined".into(), "member_joined", anna()));
+        assert_eq!(l(M::Join, Some(M::Join), true, Some("Ann"), false),
+                   ("Ann changed their name to Anna".into(), "member_renamed", vec!["Ann".to_owned(), "Anna".to_owned()]));
+        assert_eq!(l(M::Join, Some(M::Join), true, Some("Anna"), true), ("Anna changed their picture".into(), "member_picture", anna()));
+        assert_eq!(l(M::Join, Some(M::Join), true, Some("Anna"), false), ("Anna changed their profile".into(), "member_profile", anna()));
+        assert_eq!(l(M::Leave, Some(M::Join), true, None, false), ("Anna left".into(), "member_left", anna()));
+        assert_eq!(l(M::Leave, Some(M::Join), false, None, false), ("Anna was removed".into(), "member_removed", anna()));
+        assert_eq!(l(M::Invite, None, false, None, false), ("Anna was invited".into(), "member_invited", anna()));
+        assert_eq!(l(M::Ban, None, false, None, false), ("Anna was banned".into(), "member_banned", anna()));
+        assert_eq!(l(M::Knock, None, true, None, false), ("Anna asked to join".into(), "member_knocked", anna()));
     }
 
     /// The other events the room list names.

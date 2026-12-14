@@ -30,7 +30,41 @@ private slots:
         };
         for (const auto &k : kinds)
             QCOMPARE(shown(k.first, QStringLiteral("English")), qtTrId(k.second));
-        QCOMPARE(shown(QStringLiteral("file"), QStringLiteral("r.pdf")), qtTrId("rustrx-la-kind-file").arg(QStringLiteral("r.pdf")));
+        const QStringList pdf { QStringLiteral("r.pdf") };
+        QCOMPARE(shown(QStringLiteral("file"), QStringLiteral("File: r.pdf"), pdf), qtTrId("rustrx-la-kind-file").arg(QStringLiteral("r.pdf")));
+    }
+
+    // a membership line's kind with the member's names; without them the
+    // English line stays. Planted-bugs: the names swapped in a rename; a
+    // member kind shown without its name
+    void membershipLinesTakeTheNames()
+    {
+        const QStringList anna { QStringLiteral("Anna") };
+        const QList<QPair<QString, const char *>> kinds = {
+            { "member_joined", "rustrx-la-kind-member-joined" }, { "member_left", "rustrx-la-kind-member-left" },
+            { "member_removed", "rustrx-la-kind-member-removed" }, { "member_invited", "rustrx-la-kind-member-invited" },
+            { "member_banned", "rustrx-la-kind-member-banned" }, { "member_knocked", "rustrx-la-kind-member-knocked" },
+            { "member_picture", "rustrx-la-kind-member-picture" }, { "member_profile", "rustrx-la-kind-member-profile" },
+            { "member_changed", "rustrx-la-kind-member-changed" },
+        };
+        for (const auto &k : kinds) {
+            QCOMPARE(shown(k.first, QStringLiteral("Anna did"), anna), qtTrId(k.second).arg(QStringLiteral("Anna")));
+            QCOMPARE(shown(k.first, QStringLiteral("Anna did")), QStringLiteral("Anna did"));
+        }
+        const QStringList both { QStringLiteral("Ann"), QStringLiteral("Anna") };
+        QCOMPARE(shown(QStringLiteral("member_renamed"), QStringLiteral("x"), both),
+                 qtTrId("rustrx-la-kind-member-renamed").arg(QStringLiteral("Ann"), QStringLiteral("Anna")));
+        QCOMPARE(shown(QStringLiteral("member_renamed"), QStringLiteral("x"), anna), QStringLiteral("x"));
+    }
+
+    // one's own last message in a group: "You" in the phone's language;
+    // another's sender stays. Planted-bug: every sender replaced
+    void ownSenderIsSaidByTheApp()
+    {
+        const QVariantMap own { { "preview", "hi" }, { "preview_sender", "You" }, { "preview_sender_own", true } };
+        QCOMPARE(row(own).toMap().value("preview_sender").toString(), ownSender());
+        const QVariantMap other { { "preview", "hi" }, { "preview_sender", "Bo" }, { "preview_sender_own", false } };
+        QCOMPARE(row(other).toMap(), other);
     }
 
     // Planted-bug: an unknown kind (a newer core) shows nothing
@@ -48,7 +82,7 @@ private slots:
         const QVariantMap plain { { "room_id", "!a:x" }, { "preview", "hi" } };
         QCOMPARE(row(plain).toMap(), plain);
         QVariantMap r { { "room_id", "!a:x" }, { "preview", "Photo" }, { "preview_kind", "photo" },
-                        { "inbox", QVariantList { QVariantMap { { "event_id", "$1" }, { "preview", "r.pdf" }, { "preview_kind", "file" } },
+                        { "inbox", QVariantList { QVariantMap { { "event_id", "$1" }, { "preview", "File: r.pdf" }, { "preview_kind", "file" }, { "preview_args", QStringList { "r.pdf" } } },
                                                   QVariantMap { { "event_id", "$2" }, { "preview", "look" } } } } };
         const QVariantMap out = row(r).toMap();
         QCOMPARE(out.value("preview").toString(), qtTrId("rustrx-la-kind-photo"));

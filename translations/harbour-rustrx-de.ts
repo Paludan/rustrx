@@ -6031,6 +6031,61 @@
             <extracomment>the last event of a room changed its picture, in the room list</extracomment>
             <translation>Bild geändert</translation>
         </message>
+        <message id="rustrx-la-kind-member-joined">
+            <source>%1 joined</source>
+            <extracomment>in the room list and notifications: someone came into the room; %1 their name</extracomment>
+            <translation>%1 ist beigetreten</translation>
+        </message>
+        <message id="rustrx-la-kind-member-left">
+            <source>%1 left</source>
+            <extracomment>in the room list and notifications: someone left the room; %1 their name</extracomment>
+            <translation>%1 hat den Raum verlassen</translation>
+        </message>
+        <message id="rustrx-la-kind-member-removed">
+            <source>%1 was removed</source>
+            <extracomment>in the room list and notifications: a moderator removed someone from the room; %1 their name</extracomment>
+            <translation>%1 wurde entfernt</translation>
+        </message>
+        <message id="rustrx-la-kind-member-invited">
+            <source>%1 was invited</source>
+            <extracomment>in the room list and notifications: someone was invited into the room; %1 their name</extracomment>
+            <translation>%1 wurde eingeladen</translation>
+        </message>
+        <message id="rustrx-la-kind-member-banned">
+            <source>%1 was banned</source>
+            <extracomment>in the room list and notifications: someone was banned from the room; %1 their name</extracomment>
+            <translation>%1 wurde gebannt</translation>
+        </message>
+        <message id="rustrx-la-kind-member-knocked">
+            <source>%1 asked to join</source>
+            <extracomment>in the room list and notifications: someone asked to join the room; %1 their name</extracomment>
+            <translation>%1 möchte beitreten</translation>
+        </message>
+        <message id="rustrx-la-kind-member-renamed">
+            <source>%1 changed their name to %2</source>
+            <extracomment>in the room list and notifications: a member took a new name; %1 the name before, %2 the new one</extracomment>
+            <translation>%1 heißt jetzt %2</translation>
+        </message>
+        <message id="rustrx-la-kind-member-picture">
+            <source>%1 changed their picture</source>
+            <extracomment>in the room list and notifications: a member set a new picture; %1 their name</extracomment>
+            <translation>%1 hat das Profilbild geändert</translation>
+        </message>
+        <message id="rustrx-la-kind-member-profile">
+            <source>%1 changed their profile</source>
+            <extracomment>in the room list and notifications: a member changed their profile (name and picture, or something else); %1 their name</extracomment>
+            <translation>%1 hat das Profil geändert</translation>
+        </message>
+        <message id="rustrx-la-kind-member-changed">
+            <source>%1 changed their membership</source>
+            <extracomment>in the room list and notifications: some other change of someone's membership; %1 their name</extracomment>
+            <translation>%1 hat die Mitgliedschaft geändert</translation>
+        </message>
+        <message id="rustrx-la-preview-you">
+            <source>You</source>
+            <extracomment>in the room list: before one's own last message in a group, like "You: see you at six"</extracomment>
+            <translation>Du</translation>
+        </message>
         <message id="rustrx-la-live-row-until">
             <source>Live location until %1</source>
             <extracomment>a live location share in the chat; %1 the time it ends, e.g. 14:30</extracomment>

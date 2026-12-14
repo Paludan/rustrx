@@ -274,6 +274,7 @@ fn seen(ev: &TimelineEvent, own: &UserId, call_room: bool) -> Seen {
                 ts: v.get("origin_server_ts").and_then(Value::as_u64).unwrap_or(0),
                 preview: super::inbox::short_preview(&shown.text),
                 preview_kind: shown.kind.map(str::to_owned),
+                preview_args: shown.args,
             })
         }
         _ => None,
