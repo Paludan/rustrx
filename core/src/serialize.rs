@@ -769,6 +769,8 @@ fn put_line(o: &mut Map<String, Value>, line: Preview) {
 /// a rename (else the one they have now; their id where there is none; with the id after a name
 /// another member has too, audit UC7), and what changed when it is one
 /// thing. `name`: the display name before and after, when it changed.
+/// Only the tests read the English line on its own.
+#[cfg(test)]
 fn profile_change_text(user: &UserId, name: Option<(Option<&str>, Option<&str>)>, picture: bool,
                        current: Option<&str>, ambiguous: bool) -> String {
     profile_change_line(user, name, picture, current, ambiguous).text
