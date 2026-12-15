@@ -484,7 +484,8 @@ the tabs searches every setting and takes you to it.
   does not.
 - **Smaller videos** go out as WebM, which iPhone apps show as a file.
 - **English and German.** Other languages ship once a native reader has
-  checked them.
+  checked them. Want Rustrx in your language? Open an issue: you get a
+  draft to read and correct, and it ships with your name in About.
 
 ## Reporting problems
 

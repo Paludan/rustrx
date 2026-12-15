@@ -10,6 +10,7 @@ for every version, with the download.
 **Translations**
 - German, checked by the author on the phone.
 - Everything Rustrx shows follows the phone's language now, also the room list's previews, notifications, the state lines in a chat ("Anna joined", "Topic changed") and Export chat.
+- Rustrx in your language: open an issue on GitHub or write in the forum thread. You get a draft of the whole app in your language, with a note on where each text appears. You read it and correct what sounds wrong, and it ships with the next release, your name in About. German took about three hours of reading.
 
 **Login and encryption**
 - After a login in the browser, Rustrx comes back to the front by itself; cancelling on the account service's page shows no error.
