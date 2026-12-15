@@ -2069,8 +2069,14 @@ def test_a_waiting_push_notifies_at_once_and_updates_in_place():
     push = s[s.index("function notifyPush("):s.index("function retractPush(")]
     assert "var update = !!early && early.eventId === eventId" in push
     assert push.count("(update ? 0 : 1)") == 2, push
-    assert 'n.previewBody = provisional ? "" : n.body' in push
-    assert 'n.previewSummary = provisional ? "" : n.summary' in push
+    # the quiet line's empty preview set explicitly: the plugin fills a
+    # preview without a value with the title and text (9414 on the jp26)
+    assert "if (provisional) {\n            noPreview(n)" in push
+    service = (ROOT / "qml/Service.qml").read_text()
+    helper = service[service.index("function noPreview(n)"):]
+    helper = helper[:helper.index("\n    }")]
+    assert 'n.previewSummary = "-"\n        n.previewSummary = ""' in helper
+    assert 'n.previewBody = "-"\n        n.previewBody = ""' in helper
     assert 'update ? "" :' not in push
     # lipstick plays the category's feedback at every publish: the quiet
     # line goes in the category without one (planted: the line removed)
@@ -2574,6 +2580,9 @@ def test_the_join_page_looks_up_a_typed_address():
     assert "lookLater.restart()" in changed and "lookLater.stop()" in changed
     lookable = join[join.index("function lookable(t)"):].split("\n")[0]
     assert 'indexOf(".") > 0' in lookable
+    # room version 12 ids, no server part: an address too, looked up at once
+    assert "isBareRoomId(t) ||" in lookable
+    assert "/^![A-Za-z0-9_-]{43}$/" in join
 
 
 def test_no_directory_switch_in_a_direct_chat():

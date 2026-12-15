@@ -149,8 +149,11 @@ Page {
     // a server name as the directory takes it: name or IP, an optional port
     function isServerName(t) { return /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$/.test(t) }
     readonly property string ownServer: rustrx.userId.indexOf(":") > 0 ? rustrx.userId.slice(rustrx.userId.indexOf(":") + 1) : ""
-    // a full address or room ID goes to the preview; anything else is searched
-    function isAddress(t) { return /^[#!][^:\s]+:\S+$/.test(t) }
+    // a full address or room ID goes to the preview; anything else is searched.
+    // Room ids from room version 12 have no server part, only the 43
+    // characters of their hash (9414 test: such a room was not found by its ID)
+    function isAddress(t) { return /^[#!][^:\s]+:\S+$/.test(t) || isBareRoomId(t) }
+    function isBareRoomId(t) { return /^![A-Za-z0-9_-]{43}$/.test(t) }
     function search() {
         var term = addressField.text.trim().replace(/^#/, "")
         if (isAddress(addressField.text.trim())) return
@@ -191,7 +194,7 @@ Page {
     // probes its server (0.9.4 F22, the author's D11); only with a dot in
     // the server part, so "#room:ma" is not looked up half typed. Enter
     // still looks up any address at once.
-    function lookable(t) { return isAddress(t) && t.slice(t.indexOf(":") + 1).indexOf(".") > 0 }
+    function lookable(t) { return isBareRoomId(t) || (isAddress(t) && t.slice(t.indexOf(":") + 1).indexOf(".") > 0) }
     Timer {
         id: lookLater
         interval: Tunables.typingDebounceMs
