@@ -7,43 +7,66 @@ for every version, with the download.
 
 ## 0.9.4 (2026-12-15)
 
+The audit release, and the last of the work planned before 1.0. Since November Rustrx went from a first evening's client to calls, several accounts, push, spaces, search, export and its own sign-up; 0.9.4 went over all of it once more, as code and as a new user would meet it. From here on only reports from users and the quiet weeks before 1.0.
+
+**The audit**
+- The code: the QML pages, the C++ bridge, the Rust core and the tests searched for duplicates and dead code. 19 places now share one implementation (room rows for four lists, the logins' guard, the notice dialogs, counts and notifications of the room lists, a call's SDP, the gallery and poll history, and more), dead code is gone from the app and the core, and the test suites share their fixtures. Meant to change nothing you see, and checked on both test phones.
+- The click-through: the whole app used as a brand-new user on a Jolla C2, against a test server of our own with an account service: sign-up, login, encryption and verification, two accounts on one phone, invitations and requests to join, threads, members, spaces, export, calls, settings with restarts. 41 findings. The bugs are fixed, and the questions of look and wording went to the author, whose answers are built.
+- Then the behaviour that needs two phones, tested between a Jolla C2 and a Jolla Phone 2026: the few bugs that turned up there are fixed too.
+
 **Translations**
 - German, checked by the author on the phone.
 - Everything Rustrx shows follows the phone's language now, also the room list's previews, notifications, the state lines in a chat ("Anna joined", "Topic changed") and Export chat.
 - Rustrx in your language: open an issue on GitHub or write in the forum thread. You get a draft of the whole app in your language, with a note on where each text appears. You read it and correct what sounds wrong, and it ships with the next release, your name in About. German took about three hours of reading.
 
-**Login and encryption**
-- After a login in the browser, Rustrx comes back to the front by itself; cancelling on the account service's page shows no error.
+**Login, sign-up and accounts**
+- After a login or sign-up in the browser, Rustrx comes back to the front by itself, and the browser page says you can close it. Cancelling on the account service's page shows no error.
 - A wrong password says so plainly and closes the keyboard, so the line can be seen.
-- After the first login without Key-Backup, a line on the room list leads to turning it on, once per account; the Encryption page starts with it.
+- Sign-up follows the server as you type it after "Other", and a long server name no longer runs off the button.
+- Two accounts on one phone can verify each other: the request reaches the account that is not shown, and a verification survives switching accounts.
+- An account with only an invitation shows the dot in the account list.
+
+**Encryption**
+- After the first login without Key-Backup, a notice leads to turning it on, once per account; the Encryption page then starts with it.
 - The Recovery-Key is shown once, its groups never broken.
 - "Verify this phone" with no other device leads straight to the Recovery-Key.
+- Messages restored from Key-Backup, and your own verification request, no longer say "not verifiable".
 - When the phone's key store is not ready after a start, Rustrx says so, asks again by itself and opens your messages as soon as it can.
+- The account service's pages (deactivate the account, and others) carry a line that they may need another browser than the Sailfish Browser.
 
-**Rooms and invitations**
-- Search in a room back to a date.
-- The join page offers Open as soon as a room has let you in, and looks an address up when you stop typing.
+**Rooms, invitations and spaces**
+- Search in a room back to a date you pick.
+- The join page looks an address up when you stop typing, takes room IDs without a server part (newer rooms have them), and offers Open as soon as a room has let you in.
 - The invite dialog suggests @name:your-server for a bare name.
-- The join page takes a room ID without a server part, as newer rooms have them.
+- Invitations you declined no longer show in Left rooms, also after a restart.
+- An invitation counts only on its own tab.
 - Once someone you let in has joined, the room list says so instead of "asked to join".
-- Invitations you declined no longer show in Left rooms; an invitation lights the account's dot and counts only on its own tab.
+- A new direct chat shows the person's name at once, not their Matrix ID; names stay after a member is removed or banned.
+- A person's page follows a removal or ban done from it.
+- Direct chats no longer offer "Listed in the room directory".
+- With all accounts in one list, "Add an existing room" offers only the space's own account's rooms.
 
-**Messages**
+**Messages and threads**
 - Voice messages say "Voice message" everywhere, not their file name.
-- A thread reply in the main timeline no longer quotes the thread; a thread opened from a reply's link goes back to its first message.
-- Messages restored from Key-Backup no longer say "not verifiable" under the bubble.
-- A file the server refuses no longer holds back the messages after it; Save shows only once a message is sent.
+- A thread reply in the main timeline no longer quotes the thread; a thread opened from a reply's link goes back to its first message; its message field stays put when the keyboard opens.
+- An in-room verification request is no longer an unread message with a notification.
+- A file the server refuses no longer holds back the messages after it; it can be sent again or discarded. Save shows only once a message is sent, and saving a file twice gives the one saved before.
+- Export chat leaves out a reply's quoted fallback, as the timeline does.
 
 **Calls and notifications**
-- The volume keys set a classic call's volume.
+- The volume keys set a classic call's volume. Thanks dodoradio for the report.
+- The ringback plays without Qt Multimedia, so the call keeps its audio routing.
 - Rustrx's own sounds are no longer muted by an alarm.
 - With several accounts, a notification's title names the account.
-- A push's first "1 new message" no longer sounds; the banner and sound come with the message itself.
-- A verification reaches every account on the phone and survives an account switch.
+- A push's first "1 new message" stays quiet; the banner and sound come with the message itself.
+- The push rules list says "Jitsi calls" instead of a raw rule id, and the push path applies the rules to the decrypted message.
 
 **Fixed**
 - On some phones the background stand-in and push-woken Rustrx stopped at once; the missing Qt platform plugin is installed with Rustrx now. Thanks Mephisto!
-- Many smaller things found by clicking through the whole app as a new user, and a tidy-up of the code behind it.
+- Many smaller things from the click-through, such as a room's title that did not follow its new name, and an error line written to the log twice on every room open.
+
+**Thanks**
+- Brill and Mephisto are in the credits now, in About and the README.
 
 ## 0.9.3 (2026-12-09)
 

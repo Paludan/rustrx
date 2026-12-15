@@ -43,18 +43,30 @@ connecting fibres, because Rust.
 
 ## What's new in 0.9.4
 
-A click-through of the whole app as a new user, and German:
+The audit release, and the last of the work planned before 1.0:
 
+- **The audit:** the code searched for duplicates and dead code (19
+  places now share one implementation), then the whole app clicked
+  through as a brand-new user (41 findings, the bugs fixed, the look and
+  wording questions decided by the author), then tested between two
+  phones.
 - **German:** the whole app, including previews, notifications, the state
-  lines in a chat and Export chat.
-- **Login and encryption:** back to Rustrx after a browser login, a plain
-  wrong-password line, a one-time nudge to turn on Key-Backup, the
-  Recovery-Key shown once.
-- **Rooms:** search back to a date, Open on the join page once a room let
-  you in, declined invitations gone from Left rooms.
+  lines in a chat and Export chat. Want your language? Open an issue:
+  you get a draft to read and correct.
+- **Login and accounts:** back to Rustrx after a browser login or sign-up,
+  a plain wrong-password line, two accounts on one phone can verify each
+  other.
+- **Encryption:** a one-time nudge to turn on Key-Backup, the
+  Recovery-Key shown once, a clear page while the phone's key store is not
+  ready.
+- **Rooms:** search back to a date, a join page that looks addresses up
+  while you type, invitations counted where they show, declined ones gone
+  from Left rooms.
+- **Messages:** "Voice message" instead of file names, threads without
+  quoted fallbacks, a refused file no longer blocks the chat.
 - **Calls and notifications:** the volume keys set a call's volume, alarms
   no longer mute Rustrx, notifications name the account when there are
-  several.
+  several, a push stays quiet until its message is there.
 - **Fixed:** the background stand-in on phones without Qt's minimal
   platform plugin (thanks Mephisto), and many smaller things.
 
@@ -522,8 +534,9 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.0. From "let's build a client" to 0.2.0 in one evening, used
-  daily on the Jolla Phone 2026 since, and developed and maintained for the
+- **Now:** 0.9.4, the audit release: everything planned before 1.0 is
+  done. From "let's build a client" to 0.2.0 in one evening, used daily
+  on the Jolla Phone 2026 since, and developed and maintained for the
   long run.
 - **Tested** with several accounts at once, on matrix.org, tchncs.de and a
   server of our own with an account service (OAuth 2.0 login, QR login and
@@ -535,9 +548,10 @@ instead of looking at what other clients do:
   what users reported. 0.8.9 brought Element Call to encrypted rooms and
   video to direct calls; 0.9 the inbox, search across rooms and the app
   lock; 0.9.1 native MatrixRTC calls and headsets (Paludan's pull
-  requests).
-- **Next:** the rest of what the comparison with other clients found
-  (0.9.2 and on), then the weeks of testing by users.
+  requests); 0.9.2 and 0.9.3 the rest of the comparison with
+  other clients; 0.9.4 the audit.
+- **Next:** nothing new is planned before 1.0: reports from users and
+  their fixes only (0.9.x).
 - **1.0** comes after some quiet weeks.
 
 ## For developers
