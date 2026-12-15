@@ -192,7 +192,7 @@ Page {
                 // a long server name is shortened in its middle (F3)
                 ButtonNameFit {
                     id: nameFit
-                    name: page.server.name
+                    name: page.server.name || ""
                     sentence: qsTrId("rustrx-bt-register-oauth").arg("")
                     room: page.width - 2 * Theme.horizontalPageMargin
                 }
@@ -206,7 +206,7 @@ Page {
                 kind: "footnote"
                 //: %1 the server name
                 //% "Makes the account on the page of %1 in the browser and logs you in here."
-                text: qsTrId("rustrx-la-create-account-oauth").arg(page.server.name)
+                text: qsTrId("rustrx-la-create-account-oauth").arg(page.server.name || "")
             }
 
             // the server's own steps, in the app
