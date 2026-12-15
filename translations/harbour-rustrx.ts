@@ -2664,6 +2664,7 @@
     </message>
     <message id="rustrx-me-notification-read">
         <source>Mark as read</source>
+            <extracomment>notification button: keep it as short as you can, a notification's buttons stand in one row only while all of them fit</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-notify-reply">

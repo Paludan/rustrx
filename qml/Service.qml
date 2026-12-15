@@ -346,6 +346,7 @@ Item {
             reply["type"] = "input"
             actions.push(reply)
         }
+        //: notification button: keep it as short as you can, a notification's buttons stand in one row only while all of them fit
         //% "Mark as read"
         actions.push(action("mark_read", "markAccountRoomRead", [ a, roomId ], qsTrId("rustrx-me-notification-read"), viaPush))
         if (cfg.notifyReactions && eventId && eventId.length) {

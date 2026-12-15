@@ -905,6 +905,27 @@ def test_every_translation_has_its_source_text():
     assert not empty, empty[:20]
 
 
+def test_notification_buttons_fit_one_row_in_every_shipped_language():
+    """lipstick puts a notification's buttons in one row only while all of
+    them fit, and stacks every one of them otherwise. The English Reply and
+    Mark as read (and three emoji) take 871 of the Jolla Phone 2026's 972
+    px, so a shipped translation's two labels may be no longer than the
+    English ones. Planted-bug: German "Als gelesen markieren", which
+    stacked the buttons on the jp26 (the author, 12-15)."""
+    ids = ["rustrx-me-notification-reply", "rustrx-me-notification-read"]
+    english = sum(len(re.search(rf'<message id="{i}">\s*<source>([^<]*)</source>', read("translations/harbour-rustrx.ts")).group(1)) for i in ids)
+    pro = read("harbour-rustrx.pro")
+    shipped = re.findall(r"translations/(harbour-rustrx-[\w-]+\.ts)", pro)
+    assert shipped
+    long = {}
+    for ts in shipped:
+        text = read(f"translations/{ts}")
+        labels = [re.search(rf'<message id="{i}">.*?<translation[^>]*>([^<]*)</translation>', text, re.S).group(1) for i in ids]
+        if sum(len(t) for t in labels) > english:
+            long[ts] = labels
+    assert not long, long
+
+
 def test_qml_that_uses_tunables_imports_them():
     """Tunables is a singleton of the Rustrx module: a file that uses it
     imports Rustrx 1.0, or every binding to it fails at run time.

@@ -276,7 +276,7 @@
         </message>
         <message id="rustrx-he-people">
             <source>People</source>
-            <translation>Personen</translation>
+            <translation>Leute</translation>
         </message>
         <message id="rustrx-he-favs">
             <source>Favs</source>
@@ -487,7 +487,7 @@
         </message>
         <message id="rustrx-he-settings-privacy">
             <source>Privacy</source>
-            <translation>Privatsphäre</translation>
+            <translation>Privates</translation>
         </message>
         <message id="rustrx-he-settings-app">
             <source>App</source>
@@ -880,7 +880,7 @@
         </message>
         <message id="rustrx-la-direct-chat-desc">
             <source>Listed with your people, not with the rooms.</source>
-            <translation>Bei deinen Personen gelistet, nicht bei den Räumen.</translation>
+            <translation>Bei deinen Leuten gelistet, nicht bei den Räumen.</translation>
         </message>
         <message id="rustrx-sw-ring-room">
             <source>Ring me in this room</source>
@@ -1239,7 +1239,7 @@
         <message id="rustrx-no-err-picture-metadata">
             <source>The picture was not sent: Rustrx cannot take the location and camera data out of this kind of picture (HEIC, for example). To send it as it is, set Leave out when sending to Nothing (Settings, Privacy).</source>
             <extracomment>Leave out when sending and Nothing are the setting's words in Settings &gt; Privacy</extracomment>
-            <translation>Das Bild wurde nicht gesendet: Rustrx kann aus dieser Art Bild (z.B. HEIC) die Orts- und Kameradaten nicht entfernen. Um es unverändert zu senden, setze Beim Senden weglassen auf Nichts (Einstellungen, Privatsphäre).</translation>
+            <translation>Das Bild wurde nicht gesendet: Rustrx kann aus dieser Art Bild (z.B. HEIC) die Orts- und Kameradaten nicht entfernen. Um es unverändert zu senden, setze Beim Senden weglassen auf Nichts (Einstellungen, Privates).</translation>
         </message>
         <message id="rustrx-la-notify-text">
             <source>Message text in notifications</source>
@@ -2216,11 +2216,11 @@
         </message>
         <message id="rustrx-la-separate-lists">
             <source>Separate People tab</source>
-            <translation>Eigener Personen-Tab</translation>
+            <translation>Eigener Leute-Tab</translation>
         </message>
         <message id="rustrx-la-separate-lists-hint">
             <source>Rooms and people as two tabs. When off, they share one list; the filter menu sorts and searches it.</source>
-            <translation>Räume und Personen als zwei Tabs. Wenn „Aus“, teilen sie eine Liste. Das Filtermenü sortiert und durchsucht sie.</translation>
+            <translation>Räume und Leute als zwei Tabs. Wenn „Aus“, teilen sie eine Liste. Das Filtermenü sortiert und durchsucht sie.</translation>
         </message>
         <message id="rustrx-la-separate-favs">
             <source>Favs tab</source>
@@ -2664,7 +2664,8 @@
         </message>
         <message id="rustrx-me-notification-read">
             <source>Mark as read</source>
-            <translation>Als gelesen markieren</translation>
+            <extracomment>notification button: keep it as short as you can, a notification's buttons stand in one row only while all of them fit</extracomment>
+            <translation>gelesen</translation>
         </message>
         <message id="rustrx-la-notify-reply">
             <source>Reply in notifications</source>
@@ -3506,7 +3507,7 @@
         </message>
         <message id="rustrx-la-voip-no-relay">
             <source>Calls go only through a relay (Settings &gt; Privacy), and your server offers none</source>
-            <translation>Anrufe laufen nur über ein Relay (Einstellungen &gt; Privatsphäre), und dein Server bietet keins an</translation>
+            <translation>Anrufe laufen nur über ein Relay (Einstellungen &gt; Privates), und dein Server bietet keins an</translation>
         </message>
         <message id="rustrx-me-metadata-all">
             <source>All metadata</source>
@@ -3688,7 +3689,7 @@
         </message>
         <message id="rustrx-la-merged-view-hint">
             <source>The tabs show the rooms and people of every account together. A room opens in its own account.</source>
-            <translation>Die Tabs zeigen die Räume und Personen aller Konten zusammen. Ein Raum öffnet sich in seinem eigenen Konto.</translation>
+            <translation>Die Tabs zeigen die Räume und Leute aller Konten zusammen. Ein Raum öffnet sich in seinem eigenen Konto.</translation>
         </message>
         <message id="rustrx-la-classic-sync">
             <source>Classic sync</source>
@@ -5375,7 +5376,7 @@
         </message>
         <message id="rustrx-la-presence-online-off">
             <source>Show me as online is off in Privacy: others see you as offline.</source>
-            <translation>Mich als online anzeigen ist in Privatsphäre aus: andere sehen dich als offline.</translation>
+            <translation>Mich als online anzeigen ist unter Privates aus: andere sehen dich als offline.</translation>
         </message>
         <message id="rustrx-la-presence-auto-hint">
             <source>Online while Rustrx is open in front, away while it is in the background.</source>
@@ -6975,7 +6976,7 @@
         <message id="rustrx-la-hidden-lists-hint">
             <source>Hidden here means out of Rooms, People, Favs and All on this phone. Filtering by the space or tag shows its rooms, invitations always show, and their unread messages still count.</source>
             <extracomment>Favs is a name in Rustrx: keep it untranslated (the main tab bar's width depends on it).</extracomment>
-            <translation>Ausgeblendet heißt hier: nicht in Räume, Personen, Favs und Alle auf diesem Telefon. Filtern nach dem Space oder Tag zeigt seine Räume. Einladungen erscheinen immer, und ihre ungelesenen Nachrichten zählen weiter mit.</translation>
+            <translation>Ausgeblendet heißt hier: nicht in Räume, Leute, Favs und Alle auf diesem Telefon. Filtern nach dem Space oder Tag zeigt seine Räume. Einladungen erscheinen immer, und ihre ungelesenen Nachrichten zählen weiter mit.</translation>
         </message>
         <message id="rustrx-la-hidden-lists-row">
             <source>Spaces and tags whose rooms stay out of the lists, on this phone.</source>
