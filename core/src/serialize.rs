@@ -230,6 +230,15 @@ async fn membership_preview(room: &Room, event: &matrix_sdk::ruma::events::room:
         None => member_name(room, target).await,
     };
     let prev = original.unsigned.prev_content.as_ref();
+    // a request to join that was let in: the member's join, as the SDK's
+    // latest event skips plain joins and kept "asked to join" (0.9.4, the
+    // author's yes after the 9414 test)
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    if original.content.membership == MembershipState::Knock
+        && matches!(room.get_member_no_sync(target).await, Ok(Some(m)) if *m.membership() == MembershipState::Join)
+    {
+        return membership_line(&MembershipState::Join, Some(&MembershipState::Knock), true, &name, None, false);
+    }
     membership_line(
         &original.content.membership,
         prev.map(|p| &p.membership),
