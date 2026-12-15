@@ -237,6 +237,14 @@ impl Core {
         Ok(())
     }
 
+    /// A forgotten room's note goes with it
+    fn unnote_declined(&self, room_id: &str) {
+        let path = self.data_dir.join(DECLINED_FILE);
+        if path.exists() {
+            declined_change(&path, |d| { d.remove(room_id); });
+        }
+    }
+
     /// A declined invitation noted in DECLINED_FILE: the store may hold no
     /// member event of ours for it after a restart (seen on the C2, 0.9.4
     /// test of D12), and left_rooms then has nothing to tell it by.
@@ -258,9 +266,17 @@ impl Core {
         let dir = self.data_dir.join(AVATAR_DIR);
         let declined_path = self.data_dir.join(DECLINED_FILE);
         let declined = declined_load(&declined_path);
-        let mut still_declined = HashSet::new();
+        // notes no longer needed: the room joined since, or listed again.
+        // A room the SDK does not know keeps its note: right after the
+        // decline it is gone from the rooms until a restart brings it back
+        // as left (9418 test on the C2)
+        let mut stale = HashSet::new();
         let mut rows = Vec::new();
         for room in client.rooms() {
+            let noted = declined.contains(room.room_id().as_str());
+            if noted && room.state() == RoomState::Joined {
+                stale.insert(room.room_id().to_string());
+            }
             if !matches!(room.state(), RoomState::Left | RoomState::Banned) {
                 continue;
             }
@@ -268,12 +284,11 @@ impl Core {
                 Ok(Some(RawAnySyncOrStrippedState::Sync(raw))) => raw_value(&raw),
                 _ => Value::Null,
             };
-            let noted = declined.contains(room.room_id().as_str());
             if declined_invite(&member, own.as_str()) || (noted && still_noted(&member, own.as_str())) {
-                if noted {
-                    still_declined.insert(room.room_id().to_string());
-                }
                 continue;
+            }
+            if noted {
+                stale.insert(room.room_id().to_string());
             }
             let avatar = avatar_file(&dir, &room);
             let avatar = avatar.exists().then(|| avatar.to_string_lossy().into_owned());
@@ -289,10 +304,8 @@ impl Core {
             rows.push(row);
         }
         rows.sort_by_key(|r| std::cmp::Reverse(r["left_ts"].as_u64().unwrap_or(0)));
-        // the note keeps only rooms still hidden by it: one joined, forgotten
-        // or left some other way since drops out
-        if still_declined != declined {
-            declined_change(&declined_path, |d| d.retain(|id| still_declined.contains(id)));
+        if !stale.is_empty() {
+            declined_change(&declined_path, |d| d.retain(|id| !stale.contains(id)));
         }
         self.emit(json!({"ev": "left_rooms", "rooms": rows}));
         Ok(())
@@ -303,6 +316,7 @@ impl Core {
     pub(crate) async fn forget_room(&self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;
         room.forget().await?;
+        self.unnote_declined(room.room_id().as_str());
         tracing::info!("left room forgotten");
         self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
         self.left_rooms().await
@@ -326,6 +340,7 @@ impl Core {
             match room.forget().await {
                 Ok(()) => {
                     done += 1;
+                    self.unnote_declined(room.room_id().as_str());
                     self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
                 }
                 Err(e) => {
@@ -1381,7 +1396,8 @@ pub(crate) fn declined_invite(member: &Value, own: &str) -> bool {
 /// The declined invitations noted by this login (room ids), for
 /// left_rooms when the store keeps no member event of ours for them
 pub(crate) const DECLINED_FILE: &str = "declined-invites.json";
-/// a note larger than this is not read (it is pruned at each listing)
+/// a note larger than this is not read (joined, listed and forgotten rooms
+/// leave it)
 const DECLINED_MAX: u64 = 256 * 1024;
 
 pub(crate) fn declined_load(path: &std::path::Path) -> HashSet<String> {
