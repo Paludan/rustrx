@@ -316,6 +316,17 @@ Item {
     }
     // a room line goes up: its Reply, Mark as read and emoji are taken only
     // while it is (rustrx.notePosted, the audit's IPC1)
+    // a line without a banner: the preview set empty explicitly, as the
+    // notifications plugin fills a preview it has no value for with the
+    // title and text at publish (0.9.4 B5: the quiet line's banner on the
+    // jp26); an empty value on a new line is no change to it, so it is set
+    // to something first
+    function noPreview(n) {
+        n.previewSummary = "-"
+        n.previewSummary = ""
+        n.previewBody = "-"
+        n.previewBody = ""
+    }
     function publishRoom(n, account, roomId, eventId) {
         rustrx.notePosted(account, roomId, eventId || "", offeredEmoji(eventId))
         n.publish()
@@ -589,8 +600,7 @@ Item {
         else n.close()
         n.silenced = true
         n.replacesId = 0
-        n.previewSummary = ""
-        n.previewBody = ""
+        noPreview(n)
         n.publish()
         console.log("call: ring silenced by a volume key")
     }
@@ -815,8 +825,12 @@ Item {
         n.summary = chatDetails ? roomName : "Rustrx"
         n.body = body && notifyText ? who + body : qsTrId("rustrx-no-new-messages", pending)
         n.summary = titled(n.summary, account)
-        n.previewSummary = provisional ? "" : n.summary
-        n.previewBody = provisional ? "" : n.body
+        if (provisional) {
+            noPreview(n)
+        } else {
+            n.previewSummary = n.summary
+            n.previewBody = n.body
+        }
         n.itemCount = pending
         publishRoom(n, account, roomId, eventId)
     }
@@ -861,8 +875,7 @@ Item {
         roomPending[k] = early.pending
         n.summary = early.summary
         n.body = early.body
-        n.previewSummary = ""
-        n.previewBody = ""
+        noPreview(n)
         n.itemCount = early.pending
         n.publish()
     }

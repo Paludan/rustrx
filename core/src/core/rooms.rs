@@ -10,6 +10,7 @@ use matrix_sdk::ruma::events::tag::{TagInfo, TagName, Tags, UserTagName};
 use matrix_sdk::ruma::events::space::{child::SpaceChildEventContent, parent::SpaceParentEventContent};
 use matrix_sdk::ruma::{OwnedRoomOrAliasId, OwnedServerName, RoomAliasId};
 use std::str::FromStr;
+use std::collections::HashSet;
 
 impl Core {
     /// The room's own notification rule, "default" without one: "notification_mode".
@@ -228,8 +229,20 @@ impl Core {
 
     pub(crate) async fn leave_room(&self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;
+        let invited = room.state() == RoomState::Invited;
         room.leave().await?;
+        if invited {
+            self.remember_declined(&room);
+        }
         Ok(())
+    }
+
+    /// A declined invitation noted in DECLINED_FILE: the store may hold no
+    /// member event of ours for it after a restart (seen on the C2, 0.9.4
+    /// test of D12), and left_rooms then has nothing to tell it by.
+    fn remember_declined(&self, room: &Room) {
+        let id = room.room_id().to_string();
+        declined_change(&self.data_dir.join(DECLINED_FILE), |d| { d.insert(id); });
     }
 
     /// The rooms this account left or was removed from, as the store
@@ -243,6 +256,9 @@ impl Core {
         let client = self.client().await?;
         let own = client.user_id().context("no user id")?.to_owned();
         let dir = self.data_dir.join(AVATAR_DIR);
+        let declined_path = self.data_dir.join(DECLINED_FILE);
+        let declined = declined_load(&declined_path);
+        let mut still_declined = HashSet::new();
         let mut rows = Vec::new();
         for room in client.rooms() {
             if !matches!(room.state(), RoomState::Left | RoomState::Banned) {
@@ -252,7 +268,11 @@ impl Core {
                 Ok(Some(RawAnySyncOrStrippedState::Sync(raw))) => raw_value(&raw),
                 _ => Value::Null,
             };
-            if declined_invite(&member, own.as_str()) {
+            let noted = declined.contains(room.room_id().as_str());
+            if declined_invite(&member, own.as_str()) || (noted && still_noted(&member, own.as_str())) {
+                if noted {
+                    still_declined.insert(room.room_id().to_string());
+                }
                 continue;
             }
             let avatar = avatar_file(&dir, &room);
@@ -269,6 +289,11 @@ impl Core {
             rows.push(row);
         }
         rows.sort_by_key(|r| std::cmp::Reverse(r["left_ts"].as_u64().unwrap_or(0)));
+        // the note keeps only rooms still hidden by it: one joined, forgotten
+        // or left some other way since drops out
+        if still_declined != declined {
+            declined_change(&declined_path, |d| d.retain(|id| still_declined.contains(id)));
+        }
         self.emit(json!({"ev": "left_rooms", "rooms": rows}));
         Ok(())
     }
@@ -327,6 +352,7 @@ impl Core {
         }
         let inviter = room.invite_details().await?.inviter_id;
         room.leave().await?;
+        self.remember_declined(&room);
         let client = room.client();
         if Some(inviter.as_ref()) != client.user_id() {
             client.account().ignore_user(&inviter).await?;
@@ -1352,6 +1378,44 @@ pub(crate) fn declined_invite(member: &Value, own: &str) -> bool {
         && member.pointer("/unsigned/prev_content/membership").and_then(Value::as_str) == Some("invite")
 }
 
+/// The declined invitations noted by this login (room ids), for
+/// left_rooms when the store keeps no member event of ours for them
+pub(crate) const DECLINED_FILE: &str = "declined-invites.json";
+/// a note larger than this is not read (it is pruned at each listing)
+const DECLINED_MAX: u64 = 256 * 1024;
+
+pub(crate) fn declined_load(path: &std::path::Path) -> HashSet<String> {
+    crate::core::json_file_read(path, DECLINED_MAX)
+}
+
+/// Changes the noted declined invitations; the file goes when none is
+/// left. Read and written under one lock, as the commands run at once.
+pub(crate) fn declined_change(path: &std::path::Path, change: impl FnOnce(&mut HashSet<String>)) {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _held = LOCK.lock();
+    let mut declined = declined_load(path);
+    change(&mut declined);
+    if declined.is_empty() {
+        std::fs::remove_file(path).ok();
+        return;
+    }
+    if !crate::core::json_file_write(path, &declined) {
+        tracing::info!("left rooms: declined invitations not saved");
+    }
+}
+
+/// A noted declined invitation stays hidden while our member event is
+/// missing or still our own leave; any other (a kick or ban after a later
+/// join, a leave after joining) lists it again.
+pub(crate) fn still_noted(member: &Value, own: &str) -> bool {
+    if member.is_null() {
+        return true;
+    }
+    member.pointer("/content/membership").and_then(Value::as_str) == Some("leave")
+        && member.get("sender").and_then(Value::as_str) == Some(own)
+        && member.pointer("/unsigned/prev_content/membership").and_then(Value::as_str) != Some("join")
+}
+
 /// A left room's row from the own member event (Null: none stored):
 /// when it was left (`left_ts`, ms; absent when unknown), and whether
 /// someone else removed us (`removed`) or banned us (`banned`).
@@ -1475,6 +1539,22 @@ mod tests {
     /// refused request to join and an invitation taken back stay in.
     /// Planted-bug: drop the sender check (an invitation taken back goes),
     /// or hide rooms with no member event.
+    #[test]
+    fn a_noted_declined_invitation_stays_hidden() {
+        let own = "@me:x";
+        // nothing stored after a restart: hidden by the note
+        assert!(still_noted(&Value::Null, own));
+        // our own leave, its previous state unknown: still hidden
+        assert!(still_noted(&json!({"sender": own, "content": {"membership": "leave"}}), own));
+        // joined later and left: listed
+        let left = json!({"sender": own, "content": {"membership": "leave"},
+                          "unsigned": {"prev_content": {"membership": "join"}}});
+        assert!(!still_noted(&left, own));
+        // removed or banned by someone else: listed
+        assert!(!still_noted(&json!({"sender": "@mod:x", "content": {"membership": "leave"}}), own));
+        assert!(!still_noted(&json!({"sender": "@mod:x", "content": {"membership": "ban"}}), own));
+    }
+
     #[test]
     fn a_declined_invitation_is_no_left_room() {
         let own = "@me:x";
