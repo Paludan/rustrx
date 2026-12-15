@@ -23,6 +23,8 @@ for every version, with the download.
 - Search in a room back to a date.
 - The join page offers Open as soon as a room has let you in, and looks an address up when you stop typing.
 - The invite dialog suggests @name:your-server for a bare name.
+- The join page takes a room ID without a server part, as newer rooms have them.
+- Once someone you let in has joined, the room list says so instead of "asked to join".
 - Invitations you declined no longer show in Left rooms; an invitation lights the account's dot and counts only on its own tab.
 
 **Messages**
