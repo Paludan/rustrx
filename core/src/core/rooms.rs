@@ -1405,10 +1405,11 @@ pub(crate) fn declined_change(path: &std::path::Path, change: impl FnOnce(&mut H
 }
 
 /// A noted declined invitation stays hidden while our member event is
-/// missing or still our own leave; any other (a kick or ban after a later
-/// join, a leave after joining) lists it again.
+/// missing, still the invitation (what the store holds after a restart:
+/// 9417 test on the C2) or our own leave; any other (a kick or ban after a
+/// later join, a leave after joining) lists it again.
 pub(crate) fn still_noted(member: &Value, own: &str) -> bool {
-    if member.is_null() {
+    if member.is_null() || member.pointer("/content/membership").and_then(Value::as_str) == Some("invite") {
         return true;
     }
     member.pointer("/content/membership").and_then(Value::as_str) == Some("leave")
@@ -1544,6 +1545,8 @@ mod tests {
         let own = "@me:x";
         // nothing stored after a restart: hidden by the note
         assert!(still_noted(&Value::Null, own));
+        // the invitation itself, what the store holds after a restart
+        assert!(still_noted(&json!({"sender": "@them:x", "content": {"membership": "invite"}}), own));
         // our own leave, its previous state unknown: still hidden
         assert!(still_noted(&json!({"sender": own, "content": {"membership": "leave"}}), own));
         // joined later and left: listed
